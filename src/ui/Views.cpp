@@ -1,5 +1,7 @@
 #include "ui/Views.h"
 
+#include "state/NumberText.h"
+
 namespace polybrisk::ui
 {
 
@@ -640,6 +642,14 @@ void MacroEditor::rebuild()
                     s->setRange (-100.0, 100.0, 1.0);
                     s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 44, 18);
                     s->setTextValueSuffix ("%");
+
+                    // 数値として読めない入力 ("abc"、"12abc"、空欄) では、割当の量を動かさない (LEGACY-004)
+                    s->valueFromTextFunction = [s] (const juce::String& typed)
+                    {
+                        const auto value = polybrisk::text::parseValueText (typed.toStdString(), "%");
+                        return value.has_value() ? *value : s->getValue();
+                    };
+
                     s->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
                     s->setDoubleClickReturnValue (true, 0.0);
                     s->onValueChange = [this, m, raw] { commitRow (m, *raw); };
@@ -1181,6 +1191,7 @@ PresetBrowser::PresetBrowser (PolyBriskAudioProcessor& p) : processor (p), manag
         {
             // 確認待ち: ボタン自体を目立つ色と文言に変える (メッセージ欄だけでは、もう一度押すことに気づきにくい)
             deleteArmedId = info.id;
+            deleteArmedRevision = manager.getEntry (index).revision;    // いま見せている版。確認のあいだに変わったら消さない
             remove.setButtonText ("Click again to delete");
             remove.setColour (juce::TextButton::buttonColourId, colours::accentHot);
             remove.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
@@ -1188,15 +1199,22 @@ PresetBrowser::PresetBrowser (PolyBriskAudioProcessor& p) : processor (p), manag
             return;
         }
 
+        const auto confirmedRevision = deleteArmedRevision;
         disarmDelete();
-        const auto result = manager.deleteUser (index);
+        const auto result = manager.deleteUser (index, confirmedRevision);
         setMessage (result.wasOk() ? "Deleted." : result.getErrorMessage(), result.failed());
         updateList();
     };
 
     lock.setClickingTogglesState (true);
     lock.setTooltip ("Keep Pitch Bend range and Vibrato settings when changing presets");
-    lock.onClick = [this] { manager.setPerformanceLock (lock.getToggleState()); };
+    lock.onClick = [this]
+    {
+        if (const auto result = manager.setPerformanceLock (lock.getToggleState()); result.failed())
+            setMessage (result.getErrorMessage(), true);
+
+        lock.setToggleState (manager.getPerformanceLock(), juce::dontSendNotification);
+    };
 
     importButton.onClick = [this]
     {
@@ -1223,7 +1241,10 @@ PresetBrowser::PresetBrowser (PolyBriskAudioProcessor& p) : processor (p), manag
             if (safe == nullptr || fc.getResult() == juce::File())
                 return;
 
-            const auto result = safe->manager.exportCurrent (fc.getResult().withFileExtension ("json"));
+            // 保存ダイアログが「置き換えますか」と確認したのは、ダイアログが返した名前のファイルだけ。
+            // 拡張子を補って別の名前になった場合は、既にあるファイルを置き換えない (LEGACY-005)
+            // 名前が同じかどうかは、文字列を厳密に比べて決める (PresetManager::exportToChosenFile)
+            const auto result = safe->manager.exportToChosenFile (fc.getResult());
             safe->setMessage (result.wasOk() ? "Exported." : result.getErrorMessage(), result.failed());
         });
     };
@@ -1263,7 +1284,28 @@ PresetBrowser::PresetBrowser (PolyBriskAudioProcessor& p) : processor (p), manag
         tags.trim();
         tags.removeEmptyStrings();
 
-        const auto result = manager.saveUser (saveName.getText(), saveCategory.getText(), tags, saveDescription.getText());
+        // 同じ名前のプリセットを置き換えるのは、確認を取ったあとだけ (Delete と同じ 2 回押し)。
+        // 置き換えるのは、確認のときに見せた版に限る: そのあいだに変わっていれば、保存しない (LEGACY-005)
+        const auto name = saveName.getText().trim().substring (0, 64);
+        polybrisk::PresetSaveIntent intent;
+
+        if (replaceArmedRevision.isNotEmpty() && replaceArmedName == name)
+            intent = { replaceArmedRevision, true };
+
+        disarmReplace();
+        const auto result = manager.saveUser (name, saveCategory.getText(), tags, saveDescription.getText(), intent);
+
+        if (result.needsConfirmation())
+        {
+            replaceArmedName = name;
+            replaceArmedRevision = result.revision;
+            saveConfirm.setButtonText ("Replace");
+            saveConfirm.setColour (juce::TextButton::buttonColourId, colours::accentHot);
+            saveConfirm.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+            setMessage (result.message, true);
+            return;
+        }
+
         setMessage (result.wasOk() ? "Saved to User presets." : result.getErrorMessage(), result.failed());
 
         if (result.wasOk())
@@ -1272,6 +1314,7 @@ PresetBrowser::PresetBrowser (PolyBriskAudioProcessor& p) : processor (p), manag
         updateList();
     };
     saveCancel.onClick = [this] { showSavePanel (false); };
+    saveName.onTextChange = [this] { disarmReplace(); };    // 名前を変えたら、確認は取り直し
 
     for (auto* c : std::initializer_list<juce::Component*> { &saveName, &saveCategory, &saveTags, &saveDescription, &saveConfirm, &saveCancel })
         savePanel.addAndMakeVisible (*c);
@@ -1294,11 +1337,24 @@ int PresetBrowser::currentPreset() const
     return manager.getCurrentIndex();
 }
 
+void PresetBrowser::disarmReplace()
+{
+    if (replaceArmedRevision.isNotEmpty())
+    {
+        replaceArmedName.clear();
+        replaceArmedRevision.clear();
+        saveConfirm.setButtonText ("Save");
+        saveConfirm.removeColour (juce::TextButton::buttonColourId);
+        saveConfirm.removeColour (juce::TextButton::textColourOffId);
+    }
+}
+
 void PresetBrowser::disarmDelete()
 {
     if (deleteArmedId.isNotEmpty())
     {
         deleteArmedId.clear();
+        deleteArmedRevision.clear();
         remove.setButtonText ("Delete");
         remove.removeColour (juce::TextButton::buttonColourId);
         remove.removeColour (juce::TextButton::textColourOffId);
@@ -1338,6 +1394,8 @@ void PresetBrowser::setMessage (const juce::String& text, bool isError)
 
 void PresetBrowser::showSavePanel (bool show)
 {
+    disarmReplace();
+
     if (show)
     {
         const auto info = processor.getMetaState().getPresetInfo();
@@ -1518,7 +1576,10 @@ void PresetBrowser::listBoxItemClicked (int row, const juce::MouseEvent& e)
     if (e.x < starColumnWidth)
     {
         const auto id = manager.getEntry (visible[static_cast<size_t> (row)]).info.id;
-        manager.setFavourite (id, ! manager.isFavourite (id));
+
+        if (const auto result = manager.setFavourite (id, ! manager.isFavourite (id)); result.failed())
+            setMessage (result.getErrorMessage(), true);
+
         return;
     }
 

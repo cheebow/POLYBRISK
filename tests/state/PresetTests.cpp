@@ -741,7 +741,15 @@ public:
             expectEquals (userFiles(), before + 4);
             expect (idsAreUnique());
 
-            // 同じ名前なら上書き (件数は増えない)
+            // 同じ名前でも、いまの音色の元になっているプリセットでなければ、確認なしでは上書きしない (LEGACY-005)。
+            // 確認すれば上書きする (件数は増えない)
+            const auto asked = manager.saveUser ("A/B", "Bass", {}, {});
+            expect (asked.needsConfirmation());
+            expectEquals (userFiles(), before + 4);
+            expect (manager.saveUser ("A/B", "Bass", {}, {}, { asked.revision, true }).wasOk());
+            expectEquals (userFiles(), before + 4);
+
+            // いま保存したばかりの音色 (このインスタンス自身の版) の保存し直しは、確認なし
             expect (manager.saveUser ("A/B", "Bass", {}, {}).wasOk());
             expectEquals (userFiles(), before + 4);
 

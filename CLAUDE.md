@@ -15,6 +15,69 @@
 9. 失敗したコマンド・未テスト項目は隠さず報告する。
 10. JUCEの採用バージョン、ライセンス、Xcode/CMake環境は実装開始時に検証する。
 
+## ビルドと検証: インストール済みプラグインを変えない（最重要）
+
+`POLYBRISK_COPY_PLUGIN` の既定値は `ON` です。有効なままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がコピーされ、そこにある「POLYBRISK Dev」が置き換わります。FXtend では 2026-12-01 に、引数の渡し方の誤りでこの種の事故が起きました（`../FXtend/docs/MAINTENANCE_COMPLETION_REPORT.md` §8）。
+
+検証用のビルドでは、必ず次の順に行います。
+
+1. **CMake の引数は、配列または個別の引数として渡す。** 複数の `-D…` を 1 つの文字列の変数にまとめない。zsh は引用符のない変数を分割しないので、全体が 1 つ目のオプションの値になり、`OFF` のつもりが「有効」と解釈される。
+
+   ```sh
+   args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF)
+   cmake -S . -B "$build" "${args[@]}"
+   ```
+
+   検証用のビルドのジェネレーターは **Unix Makefiles** にします（下の手順 3 の検索が、この形式の生成物を前提にしているため）。
+
+   `CMakeLists.txt` は、次の 3 つで構成を止めます（どれも、依存ライブラリの取得より前）。ただし、これは最後の歯止めです。手順 2〜3 の確認は、必ず行います。
+
+   - `POLYBRISK_COPY_PLUGIN` が厳密に `ON` か `OFF` でない（`OFF -DFOO=…` のような値を「有効」として通さない）。
+   - どれかの変数の値に、ほかの `-D名前=…` が紛れ込んでいる（1 つの文字列にまとめた引数。`POLYBRISK_COPY_PLUGIN` が先頭でなくても止まる。`-D 名前=…` のように、`-D` のあとに空白がある形も止まる。例: `CMAKE_BUILD_TYPE` が `Release -DPOLYBRISK_COPY_PLUGIN=OFF`）。止まったあとのビルドフォルダーは、消してから構成し直す。
+   - 製品版の識別子（`POLYBRISK_DEV_IDENTITY=OFF`）と自動コピー `ON` の組み合わせ。
+
+   この検査は `scripts/test_cmake_guards.sh` で確かめられます（構成だけを行い、ビルドはしない）。
+
+2. **ビルドの前に `CMakeCache.txt` を確かめる。** 次の行が、厳密にこのとおりであること。
+
+   ```
+   POLYBRISK_COPY_PLUGIN:BOOL=OFF
+   ```
+
+   **決め手は、この `POLYBRISK_COPY_PLUGIN` の行です。** コピーの手順を生成するかどうかは、この値だけで決まります（`juce_add_plugin` の `COPY_PLUGIN_AFTER_BUILD` に渡している）。`JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF` の行は、コピーの手順が生成された構成でも `OFF` のままなので、安全の根拠にはなりません（`ON` になっていれば、意図しない指定があったということなので、やはり中止する）。
+
+3. **厳密に `OFF` でなければ、ビルドを中止する。** 値のあとに余分な文字がある、行がない、`ON` である、のどれでも中止する。ジェネレーターが Unix Makefiles であることと、生成されたビルド設定にコピーの手順（`copyDir.cmake`、`Audio/Plug-Ins`）がないことも確かめる。
+
+   ```sh
+   grep -qx 'POLYBRISK_COPY_PLUGIN:BOOL=OFF' "$build/CMakeCache.txt" \
+     && ! grep -qx 'JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=ON' "$build/CMakeCache.txt" \
+     || { echo "auto-copy is not OFF: stop"; exit 1; }
+   grep -qx 'CMAKE_GENERATOR:INTERNAL=Unix Makefiles' "$build/CMakeCache.txt" \
+     || { echo "not a Unix Makefiles build folder (the search below would see nothing): stop"; exit 1; }
+   ! grep -rl -e 'copyDir.cmake' -e 'Audio/Plug-Ins' "$build" --include='*.make' --include='Makefile' \
+     || { echo "a plug-in copy step was generated: stop"; exit 1; }
+   ```
+
+   コピーの手順が生成された場合、Unix Makefiles では `CMakeFiles/PolyBrisk_AU.dir/build.make` と `CMakeFiles/PolyBrisk_VST3.dir/build.make` に現れます。Ninja や Xcode の生成物（`build.ninja`、`*.pbxproj`）は、この検索の対象外です。それらのジェネレーターを使う場合は、同じ 2 つの文字列を、その生成物の中で探してください。
+
+4. **検証の前後で、インストール済みプラグインが変わっていないことを確かめる。** システム側とユーザー側の両方を見る。ファイルの一覧、更新時刻、ハッシュを前後で比べ、違えば作業を止めて報告する（独断で戻したり消したりしない）。
+
+   - `/Library/Audio/Plug-Ins/VST3/POLYBRISK.vst3`、`/Library/Audio/Plug-Ins/Components/POLYBRISK.component`、`/Applications/POLYBRISK.app`（製品版。インストーラーが入れる場所）
+   - `~/Library/Audio/Plug-Ins/VST3/POLYBRISK Dev.vst3`、`~/Library/Audio/Plug-Ins/Components/POLYBRISK Dev.component`（開発用。自動コピーの行き先）
+
+5. **明示的な許可なしに、プラグインをインストールしない。** コピー、上書き、削除、インストーラーの実行のどれも、その都度の許可が要る。以前の許可は、次の作業には及ばない。製品版だけでなく、既存の「POLYBRISK Dev」にも触れない。ビルド成果物を、インストール済みプラグインの場所へコピーしない。
+
+6. **既存の `build/Debug`・`build/Release` は、自動コピーが `ON` で構成されている。** 検証には使わず、別のビルドフォルダー（`build/qa…`。`build/` は Git 管理外）を新しく構成する。`scripts/build.sh` も既定でコピーするので、検証には使わない（使う場合は `POLYBRISK_COPY_PLUGIN=OFF` を付け、上の 2〜3 を行う）。
+
+テストだけが必要な場合は、`--target polybrisk_tests` でテストだけをビルドする（プラグインのコピーは走らない）。
+
+### 検証で守ること
+
+- 依存ライブラリは取得し直さない: `-DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/external/_deps/juce-src"` と `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` で、取得済みの JUCE を参照する。ビルドフォルダーごとに `-DFETCHCONTENT_BASE_DIR="$build/_deps"` を付けると、既存のビルドと中間生成物を共有しない。
+- ユーザーの実際のデータ（`~/Library/Application Support/POLYBRISK`）を使わない・変えない。テストは一時フォルダーを使う（`POLYBRISK_TEST_TEMP_DIR` で場所を変えられる）。テストや開発ツールを実行するときに `CFFIXED_USER_HOME` を一時フォルダーに向けると、プリセットの場所を省略したコードも実際のフォルダーを読まない。
+- 開発ツール（`polybrisk_render`）は、既にあるファイルを置き換えない。毎回新しい出力先を指定する。意図して上書きするときだけ `--overwrite` を付ける。
+- 事故や意図しない変更が起きたら、それ以上の操作を止めて、状況を報告する。
+
 ## 開始時に実行すること
 - 現在のリポジトリと開発環境を検査する。
 - `docs/ARCHITECTURE.md`、`docs/PARAMETER_IDS.md`、`docs/DECISIONS.md`、`docs/TEST_PLAN.md` を作成・更新する。

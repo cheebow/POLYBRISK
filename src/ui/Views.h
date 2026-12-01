@@ -235,6 +235,9 @@ public:
     /** Save As のパネルを開く (ヘッダーの Save を Factory / 未保存の音色で押したとき)。 */
     void openSaveAs();
 
+    /** メッセージ欄に知らせを出す (ヘッダーの Save の結果など)。 */
+    void showNotice (const juce::String& text, bool isError) { setMessage (text, isError); }
+
     void visibilityChanged() override;
 
     static constexpr int starColumnWidth = 30;   // 行の左端。ここをクリックするとお気に入りを付け外しする
@@ -252,6 +255,7 @@ private:
     void setMessage (const juce::String& text, bool isError);
     int currentPreset() const;     // いま読み込んでいる音色の添字 (一覧の選択行ではない)
     void disarmDelete();
+    void disarmReplace();
 
     PolyBriskAudioProcessor& processor;
     polybrisk::PresetManager& manager;
@@ -279,6 +283,10 @@ private:
     juce::TextButton saveConfirm { "Save" }, saveCancel { "Cancel" };
 
     juce::String deleteArmedId;     // Delete の確認待ちの音色 (空なら待っていない)
+    juce::String deleteArmedRevision;   // 確認を求めたときに見せていた版。消すのは、この版のままのときだけ (LEGACY-005)
+
+    // Save As で同じ名前のプリセットがあったときの確認待ち: 対象の名前と、置き換えることになる版
+    juce::String replaceArmedName, replaceArmedRevision;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 

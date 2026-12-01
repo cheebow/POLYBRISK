@@ -1,5 +1,6 @@
 #include "state/PresetSerializer.h"
 
+#include "state/NumberText.h"
 #include "state/Parameters.h"
 #include "state/StateSerializer.h"
 
@@ -79,9 +80,21 @@ bool readInfo (const juce::var& root, PresetInfo& info)
     return true;
 }
 
+/** JSON の値を数値として読む。文字列は、全体が十進数の形のときだけ (変換は、これまでと同じ JUCE の関数)。 */
+double numberOr (const juce::var& v, double fallback)
+{
+    if (v.isInt() || v.isInt64() || v.isDouble() || v.isBool())
+        return static_cast<double> (v);
+
+    if (v.isString() && text::isDecimal (v.toString().trim().toStdString()))
+        return v.toString().trim().getDoubleValue();
+
+    return fallback;
+}
+
 juce::Result checkRoot (const juce::String& jsonText, juce::var& root)
 {
-    const auto result = juce::JSON::parse (jsonText, root);
+    const auto result = parseJson (jsonText, root);
 
     if (result.failed())
         return juce::Result::fail ("Not valid JSON: " + result.getErrorMessage());
@@ -116,20 +129,21 @@ bool toRealValue (const params::Definition& d, const juce::var& value, double& r
 
     if (value.isString())
     {
-        const auto text = value.toString().trim();
+        const auto string = value.toString().trim();
 
         // 選択肢は名前で書ける (人が読め、選択肢の追加にも強い)
         if (d.kind == params::Kind::choice)
             for (size_t i = 0; i < d.choices.size(); ++i)
-                if (text.equalsIgnoreCase (d.choices[i]))
+                if (string.equalsIgnoreCase (d.choices[i]))
                 {
                     real = static_cast<double> (i);
                     return true;
                 }
 
-        if (text.isNotEmpty() && text.containsOnly ("0123456789.-+eE"))
+        // 全体が数値のときだけ ("1.5.2" や "--5"、桁あふれする指数は、数値ではない → そのパラメーターは既定値)
+        if (text::isDecimal (string.toStdString()))
         {
-            real = text.getDoubleValue();
+            real = string.getDoubleValue();
             return std::isfinite (real);
         }
 
@@ -145,6 +159,17 @@ bool toRealValue (const params::Definition& d, const juce::var& value, double& r
     return false;
 }
 } // namespace
+
+juce::Result parseJson (const juce::String& jsonText, juce::var& result)
+{
+    // JUCE のパーサーは、数値の桁を整数に足し込む。桁の多すぎる数値はあふれる (未定義動作) ので、渡す前に断る
+    const auto utf8 = jsonText.toStdString();
+
+    if (text::jsonHasUnsafeNumber (utf8))
+        return juce::Result::fail ("a number has too many digits");
+
+    return juce::JSON::parse (jsonText, result);
+}
 
 juce::String toJson (juce::AudioProcessorValueTreeState& apvts, const MetaState& meta, const PresetInfo& info)
 {
@@ -330,8 +355,8 @@ juce::Result parse (const juce::String& jsonText, Parsed& result)
 
                     juce::ValueTree child { "MAPPING" };
                     child.setProperty ("target", mapping["target"].toString(), nullptr);
-                    child.setProperty ("deltaMin", static_cast<double> (mapping["deltaMin"]), nullptr);
-                    child.setProperty ("deltaMax", static_cast<double> (mapping["deltaMax"]), nullptr);
+                    child.setProperty ("deltaMin", numberOr (mapping["deltaMin"], 0.0), nullptr);
+                    child.setProperty ("deltaMax", numberOr (mapping["deltaMax"], 0.0), nullptr);
                     child.setProperty ("curve", curveFromVar (mapping["curve"]), nullptr);
                     macroTree.appendChild (child, nullptr);
                 }
@@ -421,7 +446,7 @@ bool apply (const Parsed& parsed, juce::AudioProcessorValueTreeState& apvts, Met
 
     const bool advanced = meta.isAdvancedView();   // 表示モードはプリセットで変えない
 
-    if (! state::fromTree (tree, apvts, meta))
+    if (! state::fromTree (tree, apvts, meta, state::MetaReading::lenient))
         return false;
 
     meta.setPresetInfo (parsed.info);

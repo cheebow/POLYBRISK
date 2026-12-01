@@ -33,7 +33,8 @@
 | `PolyBrisk` | `juce_add_plugin`。`_AU` / `_VST3` / `_Standalone` を生成 | `polybrisk_dsp`、`PolyBriskPresets`、JUCE |
 | `polybrisk_tests` | JUCE UnitTest ランナー。CTest に登録 | `polybrisk_dsp`、JUCE、state/processor のソース |
 | `polybrisk_bench` | DSP ベンチマーク（`scripts/bench.sh`） | `polybrisk_dsp` のみ |
-| `polybrisk_render` | Factory プリセットの WAV 書き出し（`scripts/render_presets.sh`）、音量の計測（`tools/level_presets.py`）、UI の画像書き出し | `polybrisk_dsp`、JUCE、state/processor/ui のソース |
+| `polybrisk_render` | Factory プリセットの WAV 書き出し（`scripts/render_presets.sh`）、音量の計測（`tools/level_presets.py`）、UI の画像書き出し。既にあるファイルは置き換えない（`--overwrite` を付けたときだけ） | `polybrisk_dsp`、JUCE、state/processor/ui のソース |
+| `polybrisk_qa` | 修正の前後を比べるための出力（パラメーター定義、状態、全音色とテンポ同期のレンダリングのハッシュ、状態復元の順序による差）。標準出力だけに書く | 同上 |
 
 ## スレッドモデル
 
@@ -45,18 +46,22 @@
 `processBlock` の流れ:
 
 1. `ScopedNoDenormals`。
-2. 画面内鍵盤（Standalone）のノートを MIDI に混ぜる。プリセット切替の直後なら Arp をリセットする。
+2. 画面内鍵盤（Standalone）で弾いたノートを、固定長の受け渡しから取り出す（下の 6 で、ホストの MIDI と位置の順に混ぜる。ホストの MIDI バッファには足さない）。プリセット切替の直後なら Arp をリセットする。
 3. 新しいマクロ設定 / Gate パターンがあれば取り込む（**try-lock のみ。取れなければ次のブロック**）。
 4. APVTS の `std::atomic<float>` から Base 値を読み、マクロのオフセットを正規化空間で加えて Effective 値にする（スタック上の配列）。そこから `EngineParams`（POD）を組み立てる。
 5. `AudioPlayHead` からテンポ・再生状態・PPQ を読み、`TransportInfo`（POD）として `SynthEngine` に渡す。
-6. MIDI イベントのサンプル位置でブロックを分割し、区間ごとに `SynthEngine::render`。イベントは位置に達した時点で適用（サンプル精度）。
+6. MIDI イベントのサンプル位置でブロックを分割し、区間ごとに `SynthEngine::render`。イベントは位置に達した時点で適用（サンプル精度）。3 バイトを超えるメッセージ（SysEx など）は `juce::MidiMessage` にせず読み飛ばす。
+
+オーディオスレッドは `juce::MidiKeyboardState` に触れない（D-081 / LEGACY-001。以前は `processNextMidiBuffer` を呼んでおり、ロックを取り、長い SysEx でヒープを確保した）。画面内鍵盤のない形式（AU / VST3）では、鍵盤の経路そのものを通らない。
 
 ### メッセージスレッドとの受け渡し
 
 | 向き | 内容 | 方法 |
 |---|---|---|
 | メッセージ → オーディオ | マクロ割当（32 エントリ固定の POD）、Gate パターン（32 要素） | `MetaState` の変更時にスナップショットを作り、スピンロックで保護した領域へコピー。オーディオ側は try-lock でコピーを取る（確保・解放なし、待機なし） |
-| メッセージ → オーディオ | 「Arp をリセットせよ」（プリセット切替・状態復元） | atomic フラグ |
+| メッセージ → オーディオ | 「Arp をリセットせよ」「CC で動かしたマクロの値を捨てよ」（プリセット切替・状態復元） | atomic フラグ |
+| メッセージ → オーディオ | 画面内鍵盤で弾いたノート（Standalone） | `MidiKeyboardState` のリスナーが、1 書き手・1 読み手の固定長 FIFO（入るのは 511 件）へ書く。同じ鍵の Note On が重ねて通知されても、渡すのは 1 回（1 つの鍵は、押下と解放が 1 対 1）。オーディオ側は、弾いた時刻の間隔を保ってブロックの中に並べる。最後のノートより 500 ms 以上古い Note On は捨てるが、Note Off は捨てない。画面の Note Off をエンジンへ渡すのは、対応する Note On を渡してあるときだけ（外部 MIDI が鳴らしている同じ高さの音を止めない）。一杯で落とした場合は、画面内鍵盤で鳴らしているノートを止める |
+| オーディオ → メッセージ | 外部 MIDI の Note On / Off / All Notes Off（Standalone の鍵盤の表示用） | 固定長 FIFO（入るのは 1023 件）。30 Hz のタイマーが `MidiKeyboardState` へ反映する |
 | オーディオ → メッセージ | CC で動かしたマクロの値、MIDI Learn の結果、「パラメーターが変わった」（Dirty 表示用） | atomic に書き、30 Hz のタイマーが読んでホストパラメーター / `MetaState` に反映 |
 | オーディオ → UI | Gate の現在ステップ、マクロ適用後の実効値 | atomic（UI は 20 Hz のタイマーで読む） |
 
@@ -68,7 +73,10 @@
 ## 状態保存
 
 - `StateSerializer` がホスト state とプリセット（Phase 5）の共通経路。形式と互換ルールは `docs/DECISIONS.md` D-010。
-- `getStateInformation` / `setStateInformation` は `StateSerializer` を呼ぶだけ。
+- `getStateInformation` / `setStateInformation` は `StateSerializer` を呼ぶ。どちらも、プリセットの適用・書き出しと同じロック（`PresetManager::getStateLock()`）の中で行う: ホストは別々のスレッドから呼ぶことがあり、別々の音色の値が混ざった状態を返さない・作らないため。オーディオスレッドは、このロックを取らない。30 Hz のタイマー（CC で動いたマクロの反映）も同じロックを取る。
+- **このロックを持ったまま、ホストを同期的に呼ばない**（`state/HostNotifier.*`）。プロセッサーは `addListener` / `removeListener` を上書きして、ホスト（ラッパー）のリスナーを中継に預かり、JUCE 側の一覧には中継だけを登録する。音色全体の入れ替えは、ロックの中でパラメーターと APVTS まで確定する。そのあいだに出た「パラメーターが変わった」という通知は中継が貯め、ロックを離してから、同じスレッドで、同じ順序・同じ値で渡す（`HostNotifier::Deferral`。ロックより先に作る）。貯めているあいだに別の入れ替えが確定していたら、残りは渡さない（あとの入れ替えが、全パラメーターを通知し直す）。ホストが通知の中で、状態を取得・復元している別のスレッドを待っても、待ち合いにならない。ファイルの読み書きも、このロックの外で行う。
+- 復元は「全体を調べる → 適用する」の 2 段階（`state::fromTree`）。壊れた状態は何も変えない。数値は、形を調べてから、これまでと同じ JUCE の変換で読む（正常な値は旧バージョンと 1 ビットも違わない）。
+- 状態の復元とプリセットの読込では、その前にオーディオスレッドが受けた結果（CC で動かしたマクロの値、MIDI Learn）を捨てる。
 
 ## DSP
 
@@ -128,7 +136,10 @@ SynthEngine (ホスト側レート)
 | `state/MetaState.*` | ホストパラメーターにしない状態: マクロ名・CC・割当、Gate パターン、現在のプリセット情報、Dirty、表示モード |
 | `state/StateSerializer.*` | ホスト状態 ⇄ ツリー（`POLYBRISK_STATE`）。プリセットも同じ経路で適用する |
 | `state/PresetSerializer.*` | プリセット JSON ⇄ ツリー（`docs/PRESET_SCHEMA.md`） |
-| `state/PresetManager.*` | Factory / User の一覧、検索、保存・削除・Import / Export、お気に入り、Performance Lock |
+| `state/PresetManager.*` | Factory / User の一覧、検索、保存・削除・Import / Export、お気に入り、Performance Lock。User のフォルダーを変える操作は、フォルダーのロック → 読み直し → 版の照合 → 書き込み、の順（D-081） |
+| `state/SafeFile.*` | 安全なファイル書き込み（排他的に作る一時ファイル、書き込み・フラッシュ・クローズの確認、置き換えない公開 / 版を確かめた置き換え）と、フォルダーのロック（`flock`） |
+| `state/HostNotifier.*` | ホスト（ラッパー）への通知の中継。音色全体を入れ替えるあいだのパラメーターの通知を、状態のロックを離してから渡す |
+| `state/NumberText.*` | 文字列としての数値（入力欄、ホストの文字列、状態・プリセットの数値）。全体が数値のときだけ値にする。JUCE 非依存 |
 
 ## UI（`src/ui`）
 

@@ -2,7 +2,7 @@
 # 製品ページの OGP 画像 (SNS などでリンクを貼ったときに出る画像) を作り直す。
 #   scripts/make_og_image.sh
 # tools/og_image.html (ロゴ + Simple の画面) を、Google Chrome のヘッドレスモードで 1200×630 の PNG にする。
-# 画面の見た目を変えたら、先に polybrisk_render --screenshots で site/assets/screens/ を更新してから実行する。
+# 画面の見た目を変えたら、先に polybrisk_render --screenshots site/assets/screens --overwrite で site/assets/screens/ を更新してから実行する。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

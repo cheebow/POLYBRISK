@@ -212,4 +212,75 @@ juce::AudioBuffer<float> renderProcessor (juce::AudioProcessor& processor,
     return output;
 }
 
+TempFolder::TempFolder (const juce::String& label)
+{
+    const auto base = juce::SystemStats::getEnvironmentVariable ("POLYBRISK_TEST_TEMP_DIR", {});
+    const auto parent = base.isNotEmpty() ? juce::File (base) : juce::File::getSpecialLocation (juce::File::tempDirectory);
+    folder = parent.getChildFile ("polybrisk_" + label + "_" + juce::Uuid().toString());
+    folder.createDirectory();
+}
+
+TempFolder::~TempFolder()
+{
+    folder.deleteRecursively();
+}
+
+juce::String folderFingerprint (const juce::File& folder)
+{
+    // 隠しファイル (書きかけの一時ファイル ".polybrisk-*.tmp" など) も含める
+    const auto files = folder.findChildFiles (juce::File::findFilesAndDirectories, true);
+    juce::StringArray lines;
+
+    for (const auto& file : files)
+    {
+        if (file.getFileName() == ".lock")
+            continue;       // フォルダーのロック用のファイル。中身はなく、残り続ける
+
+        juce::MemoryBlock bytes;
+        if (file.existsAsFile())
+            file.loadFileAsData (bytes);
+
+        lines.addIfNotAlreadyThere (file.getRelativePathFrom (folder) + (file.isDirectory() ? "/" : (" " + juce::String (bytes.getSize()) + " "
+                                    + juce::String::toHexString (juce::String::createStringFromData (bytes.getData(), static_cast<int> (bytes.getSize())).hashCode64()))));
+    }
+
+    lines.sort (false);
+    return lines.joinIntoString ("\n");
+}
+
+juce::String stateAsXml (juce::AudioProcessor& processor)
+{
+    juce::MemoryBlock block;
+    processor.getStateInformation (block);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (block.getData(), static_cast<int> (block.getSize()));
+    return xml != nullptr ? xml->toString (juce::XmlElement::TextFormat().singleLine()) : juce::String();
+}
+
+void restoreStateFromXml (juce::AudioProcessor& processor, const juce::String& xmlText)
+{
+    juce::MemoryBlock block;
+
+    if (const auto xml = juce::parseXML (xmlText))
+        juce::AudioProcessor::copyXmlToBinary (*xml, block);
+
+    processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
+}
+
+juce::String readFixture (const juce::String& name)
+{
+   #ifdef POLYBRISK_SOURCE_DIR
+    return juce::File (POLYBRISK_SOURCE_DIR).getChildFile ("tests").getChildFile ("fixtures").getChildFile (name).loadFileAsString();
+   #else
+    juce::ignoreUnused (name);
+    return {};
+   #endif
+}
+
+bool startPresetWorker (juce::ChildProcess& process, const juce::StringArray& arguments)
+{
+    juce::StringArray command { juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName(), "--preset-worker" };
+    command.addArray (arguments);
+    return process.start (command);
+}
+
 } // namespace polybrisk::test

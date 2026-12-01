@@ -12,6 +12,14 @@ namespace polybrisk::preset
 
 inline constexpr int currentSchemaVersion = 1;
 
+/** プリセットファイル 1 つの大きさの上限。読む側 (一覧・読込・Import) と書く側 (保存・改名・Import) で同じ値を使う:
+    読めない大きさのファイルは書かない。 */
+inline constexpr juce::int64 maxFileBytes = 1024 * 1024;
+
+/** JSON を解釈する。JUCE のパーサーへ渡す前に、桁あふれを起こす数値 (長すぎる指数や整数) がないことを確かめる。
+    プリセットと設定ファイルの JSON は、すべてこれで読む。 */
+juce::Result parseJson (const juce::String& jsonText, juce::var& result);
+
 /** 現在の全状態を JSON テキストにする。info はメタデータ (ID・名前・カテゴリなど)。 */
 juce::String toJson (juce::AudioProcessorValueTreeState& apvts, const MetaState& meta, const PresetInfo& info);
 

@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <optional>
 #include <span>
 
 /** パラメーターの単一レジストリ (CLAUDE.md ルール6 / SPEC §19)。
@@ -219,6 +220,15 @@ int indexOf (juce::StringRef parameterId) noexcept;
 /** 実値 ⇄ 正規化値 (0..1)。APVTS のパラメーターと同じスキューを使う。確保なし・リアルタイム安全。 */
 float toNormalised (const Definition& definition, float realValue) noexcept;
 float fromNormalised (const Definition& definition, float normalised) noexcept;
+
+/** 文字列を、そのパラメーターの実値として読む (LEGACY-004)。全体が「数値」または「数値 + そのパラメーターの単位」で
+    あるときだけ値を返す ("12abc34" や空の文字列は値ではない)。範囲の外の数値は、近い側の端にする。
+    allowKilohertz: 単位が Hz のパラメーターで "1.2 kHz" も受け取る (画面の表示と同じ書き方)。 */
+std::optional<float> parseValueText (const juce::RangedAudioParameter& parameter, const juce::String& text, bool allowKilohertz);
+
+/** スライダーの数値入力を parseValueText で検証する。値として読めない入力では、いまの値のままにする
+    (値は動かず、オートメーションのジェスチャーもホストへの通知も起きない)。SliderAttachment を作ったあとに呼ぶ。 */
+void useCheckedTextEntry (juce::Slider& slider, juce::RangedAudioParameter& parameter);
 
 /** レジストリから APVTS レイアウトを生成する。 */
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

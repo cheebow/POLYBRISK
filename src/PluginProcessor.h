@@ -8,10 +8,12 @@
 #include "synth/SynthEngine.h"
 
 #include <array>
+#include <bitset>
 #include <vector>
 
 class PolyBriskAudioProcessor final : public juce::AudioProcessor,
                                       private juce::AudioProcessorValueTreeState::Listener,
+                                      private juce::MidiKeyboardState::Listener,
                                       private juce::Timer
 {
 public:
@@ -55,8 +57,19 @@ public:
 
     polybrisk::PresetManager& getPresetManager() noexcept { return presets; }
 
-    /** Standalone の画面内鍵盤・UI からのノート入力。 */
+    /** ホスト (ラッパー) のリスナーは、中継 (HostNotifier) が預かる。音色全体を入れ替えるあいだのパラメーターの通知を、
+        状態のロックを離してから渡すため (ロックを持ったままホストを呼ばない。R-1)。 */
+    void addListener (juce::AudioProcessorListener* listener) override { hostNotifier.add (listener); }
+    void removeListener (juce::AudioProcessorListener* listener) override { hostNotifier.remove (listener); }
+
+    /** Standalone の画面内鍵盤・UI からのノート入力。メッセージスレッド専用。
+        オーディオスレッドは、この状態に触れない (LEGACY-001): 画面で弾いたノートは、確保も待機もしない受け渡しで
+        次のブロックへ渡り、外部の MIDI で届いたノートは、タイマーでここへ反映される (鍵盤の表示用)。
+        画面内鍵盤のない形式 (AU / VST3) では、どちらも行わない。 */
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
+
+    /** 画面内鍵盤があるか (Standalone)。生成時のラッパーの種類で決まる。 */
+    bool hasOnScreenKeyboard() const noexcept { return onScreenKeyboard; }
 
     /** 画面内のホイール (Standalone) からのピッチベンド (-1..1) とモジュレーション (0..1)。
         次のブロックの先頭でエンジンへ渡す。外部の MIDI と同じ値を上書きする (後から来た方が有効)。 */
@@ -101,15 +114,47 @@ private:
     void timerCallback() override { syncFromAudioThread(); }
     void parameterChanged (const juce::String&, float) override { parametersTouched.store (true, std::memory_order_relaxed); }
 
+    // 画面内鍵盤 (メッセージスレッド) → オーディオスレッド
+    void handleNoteOn (juce::MidiKeyboardState*, int midiChannel, int midiNoteNumber, float velocity) override;
+    void handleNoteOff (juce::MidiKeyboardState*, int midiChannel, int midiNoteNumber, float velocity) override;
+    void queueUiKey (const juce::MidiMessage& message) noexcept;
+    int takeUiKeys (int numSamples) noexcept;                       // オーディオスレッド: このブロックで処理する分を並べる
+    void noteForKeyboardDisplay (const juce::MidiMessageMetadata& metadata) noexcept;   // オーディオスレッド
+    void showExternalNotesOnKeyboard();                             // メッセージスレッド
+    void discardStaleAudioThreadResults() noexcept;                 // 音色全体を入れ替えたとき
+
     void pushMacroSnapshot();
     void handleMidiMessage (const juce::MidiMessage& message) noexcept;
     void computeEffectiveValues (int numSamples) noexcept;
     polybrisk::EngineParams makeEngineParams() const noexcept;
 
+    polybrisk::HostNotifier hostNotifier;       // ほかのメンバーより先に作り、あとに壊す
     juce::AudioProcessorValueTreeState apvts;
     polybrisk::MetaState meta;
     polybrisk::PresetManager presets;
-    juce::MidiKeyboardState keyboardState;
+    juce::MidiKeyboardState keyboardState;                      // メッセージスレッド専用 (LEGACY-001)
+    const bool onScreenKeyboard;
+
+    // --- 画面内鍵盤の受け渡し (どちらも 1 書き手・1 読み手、固定長、確保なし・待機なし) ---
+    struct ShortMidi { juce::uint8 bytes[3]; };
+    struct UiKey { juce::uint32 timeMs; ShortMidi midi; };
+    struct TimedKey { int position; ShortMidi midi; };
+    static constexpr int uiKeyCapacity = 512, displayCapacity = 1024;    // 入るのは、それぞれ 511 件と 1023 件 (AbstractFifo は 1 つ空ける)
+
+    juce::AbstractFifo uiKeyFifo { uiKeyCapacity };             // メッセージスレッド → オーディオスレッド
+    std::array<UiKey, uiKeyCapacity> uiKeyQueue {};
+    std::atomic<bool> uiKeyOverflow { false };                  // 受け渡しが一杯でノートを落とした (音声が止まっていた)
+    std::array<TimedKey, uiKeyCapacity> uiKeysThisBlock {};     // オーディオスレッド専用
+    // オーディオスレッド専用: 画面内鍵盤の Note On をエンジンへ渡して、まだ Note Off を渡していない数 (ノートごと)。
+    // 鍵は 1 つにつき押下と解放が 1 対 1 なので、ふつうは 0 か 1 (複数のチャンネルで同じ音を押したときだけ 2 以上)
+    std::array<juce::uint8, 128> uiHeldNotes {};
+
+    juce::AbstractFifo displayFifo { displayCapacity };         // オーディオスレッド → メッセージスレッド (鍵盤の表示)
+    std::array<ShortMidi, displayCapacity> displayQueue {};
+    std::atomic<bool> displayOverflow { false };
+    bool showingExternalNotes = false;                          // メッセージスレッド専用: 表示への反映中 (弾いたノートとして扱わない)
+    std::array<std::bitset<128>, 16> externallyLitKeys;         // メッセージスレッド専用: 外部 MIDI が表示させている鍵 (チャンネルごと)
+    std::array<std::bitset<128>, 16> screenHeldKeys;            // メッセージスレッド専用: 画面で押している鍵
 
     std::atomic<bool> parametersTouched { false };  // 任意のスレッドから立つ。Dirty 表示への反映はタイマーで行う
     std::atomic<float> uiPitchBend { 0.0f }, uiModWheel { 0.0f };             // 画面内のホイール (D-067)
@@ -117,6 +162,7 @@ private:
     std::atomic<float> midiPitchBend { 0.0f }, midiModWheel { 0.0f };         // 外部 MIDI の値 (表示用)
     std::atomic<bool> midiPitchBendDirty { false }, midiModWheelDirty { false };
     std::atomic<bool> arpResetRequested { false };  // プリセット切替・状態復元の後、オーディオスレッドで処理する
+    std::atomic<bool> macroCcResetRequested { false };  // 同上: CC で動かしたマクロの値より、読み込んだ値を優先する
 
     // --- パラメーター: レジストリ順の atomic と、その添字 (構築時に一度だけ解決) ---
     static constexpr int maxParameters = 256;

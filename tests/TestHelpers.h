@@ -43,4 +43,30 @@ juce::AudioBuffer<float> renderProcessor (juce::AudioProcessor& processor,
                                           const std::vector<TimedMidi>& events,
                                           double hostBpm = 0.0);
 
+/** テストごとの一時フォルダー (ユーザーの実際のフォルダーには触れない)。消えるときに中身ごと削除する。
+    場所は環境変数 POLYBRISK_TEST_TEMP_DIR で変えられる。 */
+struct TempFolder
+{
+    explicit TempFolder (const juce::String& label = "test");
+    ~TempFolder();
+
+    juce::File folder;
+};
+
+/** フォルダーの中身 (相対パスと内容のハッシュ) を 1 つの文字列にする。操作の前後で「何も変わっていない」ことを確かめる。 */
+juce::String folderFingerprint (const juce::File& folder);
+
+/** プロセッサーの状態を XML の文字列として取り出す / 文字列から復元する。 */
+juce::String stateAsXml (juce::AudioProcessor& processor);
+void restoreStateFromXml (juce::AudioProcessor& processor, const juce::String& xmlText);
+
+/** テスト用の fixture (tests/fixtures/) を読む。 */
+juce::String readFixture (const juce::String& name);
+
+/** 別プロセスとして起動されたときの処理 (TestMain の --preset-worker)。PresetGuardTests.cpp にある。 */
+int runPresetWorker (const juce::StringArray& arguments);
+
+/** このテストプログラム自身を、--preset-worker 付きで起動する。 */
+bool startPresetWorker (juce::ChildProcess& process, const juce::StringArray& arguments);
+
 } // namespace polybrisk::test

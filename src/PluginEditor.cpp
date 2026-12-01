@@ -24,6 +24,11 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
     outputGain.setNumDecimalPlacesToDisplay (1);
     outputAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.getValueTreeState(), polybrisk::params::id::outputGain, outputGain);
     outputGain.textFromValueFunction = [] (double v) { return juce::String (std::abs (v) < 0.05 ? 0.0 : v, 1) + " dB"; };   // "-0.0" と出さない
+
+    // 数値として読めない入力では、値を動かさない (LEGACY-004)
+    if (auto* parameter = p.getValueTreeState().getParameter (polybrisk::params::id::outputGain))
+        polybrisk::params::useCheckedTextEntry (outputGain, *parameter);
+
     outputGain.setDoubleClickReturnValue (true, 0.0);
     outputGain.updateText();
     outputLabel.setText ("OUT", juce::dontSendNotification);
@@ -58,11 +63,37 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
     // 失敗したとき (フォルダーが書き込み不可など) は、ブラウザーの Save As を開く
     save.onClick = [this]
     {
-        if (polyBrisk.getPresetManager().saveCurrent().failed())
+        // ファイルが、このインスタンスが読み込んだ・保存した版でないとき (プロジェクトと一緒に来た音色、別の POLYBRISK が
+        // 変更したファイル) は、1 回目は確認の文を出すだけにする。同じ音色のままもう一度押すと、確認のときに見せた版を
+        // 置き換える (そのあいだに変わっていれば、保存しない。LEGACY-005)
+        const auto presetId = polyBrisk.getMetaState().getPresetInfo().id;
+        polybrisk::PresetSaveIntent intent;
+
+        if (saveArmedRevision.isNotEmpty() && saveArmedId == presetId)
+            intent = { saveArmedRevision, true };
+
+        saveArmedId.clear();
+        saveArmedRevision.clear();
+
+        const auto result = polyBrisk.getPresetManager().saveCurrent (intent);
+
+        if (result.wasOk())
+            return;
+
+        showBrowser (true);
+
+        if (result.needsConfirmation())
         {
-            showBrowser (true);
-            browser.openSaveAs();
+            saveArmedId = presetId;
+            saveArmedRevision = result.revision;
+            browser.showNotice (result.message, true);
+            return;
         }
+
+        browser.openSaveAs();
+
+        if (! result.notAUserPreset)
+            browser.showNotice (result.message, true);      // 何が起きたかを伝える (Factory / 未保存の音色では、これまでどおり何も出さない)
     };
 
     simpleTab.setRadioGroupId (1);

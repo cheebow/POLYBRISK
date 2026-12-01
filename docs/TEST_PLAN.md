@@ -11,11 +11,22 @@ scripts/test.sh Debug       # ctest (JUCE UnitTest ランナー)
 scripts/test.sh Release
 scripts/validate.sh Release # auval (+ pluginval があれば)
 scripts/bench.sh            # DSP の CPU 計測 (Release)
-scripts/render_presets.sh   # Factory プリセット 128 音色を build/renders/*.wav に書き出す (試聴用)
+scripts/render_presets.sh   # Factory プリセット 128 音色を build/renders/*.wav に書き出す (試聴用。同じ名前の WAV だけを置き換える)
 python3 tools/preset_similarity.py   # 書き出した WAV から、同じカテゴリ内で似ている音色の組を挙げる
 PLUGINVAL_STRICTNESS=10 scripts/validate.sh   # リリース前の厳しい検証
 scripts/package.sh          # インストーラー (.pkg) の作成
 ```
+
+検証用のビルドは、必ず `CLAUDE.md`「ビルドと検証」の手順で行う（自動コピーを OFF にし、`CMakeCache.txt` を確かめる）。`scripts/build.sh` は既定でプラグインを `~/Library/Audio/Plug-Ins` へコピーする。
+
+テストランナーは、カテゴリを指定して一部だけ実行できる（サニタイザーで回すとき）:
+
+```bash
+polybrisk_tests                                   # すべて
+polybrisk_tests --category realtime statesafety   # 指定したカテゴリだけ
+```
+
+カテゴリ: `dsp` `fx` `midi` `rhythm` `state` `ui`（既存）、`text` `files` `statesafety` `presetguard` `realtime` `numberinput` `tools` `hostnotify`（2026-12 の品質改善で追加）。テストは、ユーザーの実際のプリセットフォルダーを読まない（プリセットの場所を省略したプロセッサーは、テスト用の一時フォルダーを使う）。一時フォルダーの場所は `POLYBRISK_TEST_TEMP_DIR` で変えられる。
 
 ## 自動テスト（SPEC §15）
 
@@ -34,6 +45,18 @@ scripts/package.sh          # インストーラー (.pkg) の作成
 | 11 | Trance Gate（追加仕様 §10 Gate 1〜7） | 4.5a | ✅ | `tests/rhythm/TranceGateTests.cpp` |
 | 12 | Arpeggiator（追加仕様 §10 Arp 1〜8） | 4.5b | ✅ | `tests/rhythm/ArpeggiatorTests.cpp` |
 | 13 | Host/Timing（追加仕様 §10 Host/Timing 1〜7） | 4.5a / 4.5b | ✅（実ホストでの確認は未実施） | `tests/rhythm/RhythmClockTests.cpp`、上の 2 ファイル |
+
+| 14 | 数値として読む文字列の規則（LEGACY-004 / 008） | 2026-12 | ✅ | `tests/state/NumberTextTests.cpp` |
+| 15 | 数値入力: 値でない文字列では何も動かさない（ホストの文字列、全ノブ、OUT、マクロの量） | 2026-12 | ✅ | `tests/ui/NumberInputTests.cpp` |
+| 16 | 安全なファイル書き込みとフォルダーのロック（失敗の注入、別プロセス） | 2026-12 | ✅ | `tests/state/SafeFileTests.cpp` |
+| 17 | User プリセットの保護: 同名保存の確認、確認中の変更・削除・改名、古い一覧、プロジェクト由来の音色、Import、ロック失敗、複数プロセス（LEGACY-005） | 2026-12 | ✅ | `tests/state/PresetGuardTests.cpp` |
+| 18 | 状態の復元: 0.1.0 の状態の fixture、壊れた状態を一部だけ適用しない、スレッド間の取得・復元、メッセージループなしの復元（LEGACY-008） | 2026-12 | ✅ | `tests/state/StateSafetyTests.cpp`、`tests/fixtures/` |
+| 19 | オーディオスレッドのヒープ使用 0（`malloc_logger`）、長い SysEx、申告より大きいブロック、画面内鍵盤の受け渡し（LEGACY-001） | 2026-12 | ✅ | `tests/midi/RealtimeTests.cpp` |
+| 20 | 開発ツールが既存のファイルを置き換えない（LEGACY-012） | 2026-12 | ✅ | `tests/tools/RenderToolTests.cpp` |
+| 21 | ホストへの通知: 状態のロックを持ったままホストを呼ばない（通知の中で別スレッドの状態の取得・復元を待つホスト、同じスレッドからの再入、CC のマクロ、並行）。通知の順序と値は変わらない | 2026-12 | ✅ | `tests/state/HostNotificationTests.cpp` |
+| 23 | CMake の構成の検査: 1 つの文字列にまとめた引数、`ON` / `OFF` でない値、製品の識別子 + 自動コピー ON で止まる（構成だけ。ビルドしない） | 2026-12 | ✅ | `scripts/test_cmake_guards.sh`（自動テストのランナーとは別に実行する） |
+
+`tests/fixtures/state-0.1.0-*.xml` は 0.1.0 のソースのビルドが書く形の状態、`*.expected.xml` は同じビルドがそれを復元して保存し直した結果（`polybrisk_qa resave`）。修正前との比較には `polybrisk_qa`（`params` / `states` / `audio` / `tempo` / `restore`）を使う。
 
 ### テスト内容（全フェーズ実装後、アサーション 224,017 件）
 - **Oscillator waveforms**（`tests/dsp/OscillatorTests.cpp`）: Saw / Square / Pulse / Triangle / Sine × 44.1/48/96 kHz × 27.5〜7040 Hz のピッチ（誤差 1 cent 未満）・DC・ピーク、位相 0 での立ち上がり、Pulse Width とデューティー比（5〜95 %）、PolyBLEP / PolyBLAMP が単純波形より折り返しを減らすこと。

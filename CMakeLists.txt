@@ -20,6 +20,33 @@ option(POLYBRISK_COPY_PLUGIN "Copy built AU/VST3 into ~/Library/Audio/Plug-Ins" 
 option(POLYBRISK_DEV_IDENTITY "Build as the separate plugin 'POLYBRISK Dev' (own name and IDs) instead of the release identity" ON)
 option(POLYBRISK_BUILD_TESTS "Build the unit test runner" ON)
 
+# 自動コピーの設定は、厳密に ON か OFF でなければ構成を止める (LEGACY-014 / CLAUDE.md「ビルドと検証」)。
+# シェルで複数の -D を 1 つの文字列にまとめて渡すと、"OFF -DFOO=..." のような値になる。CMake はそれを「有効」と解釈し、
+# 意図せずプラグインを ~/Library/Audio/Plug-Ins へコピーする。
+if(NOT "${POLYBRISK_COPY_PLUGIN}" MATCHES "^(ON|OFF)$")
+    message(FATAL_ERROR "POLYBRISK_COPY_PLUGIN must be exactly ON or OFF, but is \"${POLYBRISK_COPY_PLUGIN}\". "
+                        "Pass each -D option as a separate argument (see CLAUDE.md).")
+endif()
+
+# 複数の -D を 1 つの文字列にまとめて渡すと、先頭のオプションの値に、残り全部が入る
+# (例: CMAKE_BUILD_TYPE が "Release -DPOLYBRISK_COPY_PLUGIN=OFF ...")。POLYBRISK_COPY_PLUGIN が先頭でなければ、
+# 上の検査は通ってしまい、自動コピーは既定の ON のままになる。そこで、キャッシュの変数の値 (と、値の一部が紛れ込んだ名前) に
+# 「空白 + -D名前=」の形があれば、構成を止める。-D と名前のあいだに空白を置く形 (-D 名前=値) も同じ。依存ライブラリの取得より前に調べる。
+get_cmake_property(POLYBRISK_CACHE_VARIABLES CACHE_VARIABLES)
+foreach(POLYBRISK_CACHE_VARIABLE IN LISTS POLYBRISK_CACHE_VARIABLES)
+    if("${POLYBRISK_CACHE_VARIABLE} ${${POLYBRISK_CACHE_VARIABLE}}" MATCHES "[ \t]-D[ \t]*[A-Za-z_][A-Za-z0-9_]*(:[A-Za-z]+)?=")
+        message(FATAL_ERROR "Several -D options were passed as one string: \"${POLYBRISK_CACHE_VARIABLE}\" is "
+                            "\"${${POLYBRISK_CACHE_VARIABLE}}\". Pass each -D option as a separate argument (see CLAUDE.md). "
+                            "Nothing was configured; delete this build folder before trying again.")
+    endif()
+endforeach()
+
+# 製品版の名前と識別子のビルドは、自動コピーしない (インストーラーで入れた製品版と重複させない。D-078)。
+if(POLYBRISK_COPY_PLUGIN AND NOT POLYBRISK_DEV_IDENTITY)
+    message(FATAL_ERROR "POLYBRISK_COPY_PLUGIN=ON cannot be combined with POLYBRISK_DEV_IDENTITY=OFF: "
+                        "the release identity is installed only by the installer.")
+endif()
+
 # ---------------------------------------------------------------------------
 # JUCE 9 (コミットハッシュで固定。docs/DECISIONS.md D-001)
 # ---------------------------------------------------------------------------
@@ -52,10 +79,13 @@ set_target_properties(polybrisk_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # プラグインとテストが共有する JUCE 依存ソース (state + processor)
 # ---------------------------------------------------------------------------
 set(POLYBRISK_SHARED_SOURCES
+    src/state/HostNotifier.cpp
     src/state/MetaState.cpp
+    src/state/NumberText.cpp
     src/state/Parameters.cpp
     src/state/PresetManager.cpp
     src/state/PresetSerializer.cpp
+    src/state/SafeFile.cpp
     src/state/StateSerializer.cpp
     src/ui/Controls.cpp
     src/ui/Theme.cpp
@@ -119,6 +149,7 @@ target_link_libraries(PolyBrisk
         polybrisk_dsp
         PolyBriskPresets
         juce::juce_audio_utils
+        juce::juce_cryptography     # プリセットの版 (SHA-256)。LEGACY-005
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -148,11 +179,19 @@ if(POLYBRISK_BUILD_TESTS)
         tests/rhythm/RhythmClockTests.cpp
         tests/rhythm/TranceGateTests.cpp
         tests/midi/ProcessorMidiTests.cpp
+        tests/midi/RealtimeTests.cpp
+        tests/state/HostNotificationTests.cpp
         tests/state/MacroTests.cpp
+        tests/state/NumberTextTests.cpp
+        tests/state/PresetGuardTests.cpp
         tests/state/PresetTests.cpp
+        tests/state/SafeFileTests.cpp
+        tests/state/StateSafetyTests.cpp
         tests/state/StateTests.cpp
         tests/state/ParameterRegistryTests.cpp
-        tests/ui/KeyboardFocusTests.cpp)
+        tests/tools/RenderToolTests.cpp
+        tests/ui/KeyboardFocusTests.cpp
+        tests/ui/NumberInputTests.cpp)
     target_include_directories(polybrisk_tests PRIVATE src tests)
     target_compile_definitions(polybrisk_tests PRIVATE
         ${POLYBRISK_JUCE_DEFINITIONS}
@@ -162,6 +201,7 @@ if(POLYBRISK_BUILD_TESTS)
             polybrisk_dsp
             PolyBriskPresets
             juce::juce_audio_utils
+            juce::juce_cryptography
             juce::juce_dsp
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
@@ -180,6 +220,29 @@ if(POLYBRISK_BUILD_TESTS)
             polybrisk_dsp
             PolyBriskPresets
             juce::juce_audio_utils
+            juce::juce_cryptography
+            juce::juce_dsp
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+    # 開発ツールの回帰テスト (LEGACY-012) は、ビルドした polybrisk_render を別プロセスとして実行する
+    add_dependencies(polybrisk_tests polybrisk_render)
+    target_compile_definitions(polybrisk_tests PRIVATE POLYBRISK_RENDER_TOOL="$<TARGET_FILE:polybrisk_render>")
+
+    # 修正の前後を比べるための出力ツール (パラメーター定義・状態・レンダリングのハッシュ)。標準出力だけに書く。
+    juce_add_console_app(polybrisk_qa PRODUCT_NAME "polybrisk_qa")
+    target_sources(polybrisk_qa PRIVATE
+        ${POLYBRISK_SHARED_SOURCES}
+        tests/TestHelpers.cpp
+        tools/QaDump.cpp)
+    target_include_directories(polybrisk_qa PRIVATE src tests)
+    target_compile_definitions(polybrisk_qa PRIVATE ${POLYBRISK_JUCE_DEFINITIONS})
+    target_link_libraries(polybrisk_qa
+        PRIVATE
+            polybrisk_dsp
+            PolyBriskPresets
+            juce::juce_audio_utils
+            juce::juce_cryptography
             juce::juce_dsp
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)

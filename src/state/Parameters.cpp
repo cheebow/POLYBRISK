@@ -1,5 +1,7 @@
 #include "state/Parameters.h"
 
+#include "state/NumberText.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -338,6 +340,69 @@ float fromNormalised (const Definition& d, float normalised) noexcept
     return d.min + (d.max - d.min) * proportion;
 }
 
+std::optional<float> parseValueText (const juce::RangedAudioParameter& parameter, const juce::String& text, bool allowKilohertz)
+{
+    const auto unit = parameter.getLabel();
+    auto value = text::parseValueText (text.toStdString(), unit.toStdString());
+
+    // 画面は 1000 Hz 以上を "1.20 kHz" と表示する。表示されている文字を打ち直しても、同じ値になるようにする
+    if (! value.has_value() && allowKilohertz && unit == "Hz")
+    {
+        value = text::parseValueText (text.toStdString(), "kHz");
+
+        if (value.has_value())
+            value = *value * 1000.0;
+    }
+
+    if (! value.has_value() || ! std::isfinite (*value))
+        return std::nullopt;
+
+    // 範囲の外の数値は、これまでどおり、近い側の端にする
+    const auto& range = parameter.getNormalisableRange();
+    return range.snapToLegalValue (static_cast<float> (juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), *value)));
+}
+
+void useCheckedTextEntry (juce::Slider& slider, juce::RangedAudioParameter& parameter)
+{
+    // スライダーは、ここが返した値をいまの値と比べ、同じなら何もしない (ジェスチャーも、ホストへの通知も起きない)
+    slider.valueFromTextFunction = [&slider, &parameter] (const juce::String& text)
+    {
+        const auto value = parseValueText (parameter, text, true);
+        return value.has_value() ? static_cast<double> (*value) : slider.getValue();
+    };
+}
+
+namespace
+{
+/** juce::AudioParameterFloat と ...Int は、どんな文字列も数値にする: "loud" は 0、"12abc" は 12 になり、パラメーターが
+    そこへ動いて、ホストがオートメーションとして記録する (LEGACY-004)。この 2 つは、全体が 1 つの値である文字列だけを
+    値として受け取る。ホストがそれ以外の文字列の値を尋ねてきたら、いまの値を返す (プラグインの形式には「それは値では
+    ない」と答える手段がない) ので、その答えを適用しても何も変わらない。ID・範囲・既定値・表示など、ほかはすべて JUCE のまま。 */
+class CheckedFloatParameter final : public juce::AudioParameterFloat
+{
+public:
+    using juce::AudioParameterFloat::AudioParameterFloat;
+
+    float getValueForText (const juce::String& text) const override
+    {
+        const auto value = parseValueText (*this, text, false);
+        return convertTo0to1 (value.has_value() ? *value : get());
+    }
+};
+
+class CheckedIntParameter final : public juce::AudioParameterInt
+{
+public:
+    using juce::AudioParameterInt::AudioParameterInt;
+
+    float getValueForText (const juce::String& text) const override
+    {
+        const auto value = parseValueText (*this, text, false);
+        return convertTo0to1 (value.has_value() ? *value : static_cast<float> (get()));
+    }
+};
+} // namespace
+
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -363,7 +428,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 break;
 
             case Kind::integer:
-                layout.add (std::make_unique<juce::AudioParameterInt> (
+                layout.add (std::make_unique<CheckedIntParameter> (
                     pid, d.name, static_cast<int> (d.min), static_cast<int> (d.max), static_cast<int> (d.defaultValue),
                     juce::AudioParameterIntAttributes().withLabel (d.unit)));
                 break;
@@ -374,7 +439,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 if (d.skewCentre > d.min && d.skewCentre < d.max)
                     range.setSkewForCentre (d.skewCentre);
 
-                layout.add (std::make_unique<juce::AudioParameterFloat> (
+                layout.add (std::make_unique<CheckedFloatParameter> (
                     pid, d.name, range, d.defaultValue,
                     juce::AudioParameterFloatAttributes().withLabel (d.unit)));
                 break;

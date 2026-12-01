@@ -2,6 +2,11 @@
 
 #include "PresetData.h"
 #include "state/PresetSerializer.h"
+#include "state/SafeFile.h"
+
+#include <juce_cryptography/juce_cryptography.h>
+
+#include <cstdio>
 
 namespace polybrisk
 {
@@ -38,6 +43,67 @@ juce::StringArray tidyTags (const juce::StringArray& tags)
 }
 
 constexpr int maxUserPresetFiles = 5000;     // これを超える分は一覧に入れない (ホストの起動を止めないため)
+constexpr const char* folderName = "The preset folder";
+
+juce::File& defaultRootOverride()
+{
+    static juce::File root;
+    return root;
+}
+
+/** 版: どのファイルの、どの中身か。 */
+juce::String revisionOf (const juce::String& fileName, const juce::MemoryBlock& bytes)
+{
+    return juce::SHA256 (bytes.getData(), bytes.getSize()).toHexString() + ":" + fileName;
+}
+
+/** プリセットファイルを読む。プリセットであり得る大きさ (preset::maxFileBytes) を超えるものは読まない。 */
+bool readLimited (const juce::File& file, juce::MemoryBlock& bytes)
+{
+    bytes.reset();
+    return file.existsAsFile() && file.getSize() <= preset::maxFileBytes && file.loadFileAsData (bytes)
+        && static_cast<juce::int64> (bytes.getSize()) <= preset::maxFileBytes;
+}
+
+juce::String textOf (const juce::MemoryBlock& bytes)
+{
+    return juce::String::createStringFromData (bytes.getData(), static_cast<int> (bytes.getSize()));
+}
+
+/** その名前のファイルの版。プリセットとして読めなくても (大きすぎる・開けない)、何かの版は返す。 */
+juce::String revisionOfFile (const juce::File& file)
+{
+    juce::MemoryBlock bytes;
+
+    if (! readLimited (file, bytes))
+        return "unread:" + juce::String (file.getSize()) + ":" + juce::String (file.getLastModificationTime().toMilliseconds()) + ":" + file.getFileName();
+
+    return revisionOf (file.getFileName(), bytes);
+}
+
+/** 書く前の確認: 読む側が受け付けない大きさ・内容のファイルは書かない。 */
+juce::Result checkWritable (const juce::String& json, juce::MemoryBlock& bytes)
+{
+    bytes.reset();
+    bytes.append (json.toRawUTF8(), json.getNumBytesAsUTF8());
+
+    if (static_cast<juce::int64> (bytes.getSize()) > preset::maxFileBytes)
+        return juce::Result::fail ("The preset is too large to save.");
+
+    PresetInfo readBack;
+
+    if (preset::parseInfo (json, readBack).failed())
+        return juce::Result::fail ("The preset could not be prepared for saving.");
+
+    return juce::Result::ok();
+}
+
+PresetSaveResult failure (const juce::String& message)
+{
+    PresetSaveResult result;
+    result.message = message;
+    return result;
+}
 } // namespace
 
 const juce::StringArray& PresetManager::standardCategories()
@@ -56,8 +122,16 @@ PresetManager::PresetManager (juce::AudioProcessorValueTreeState& state, MetaSta
     rescan();
 }
 
+void PresetManager::setDefaultRootForTests (const juce::File& rootToUse)
+{
+    defaultRootOverride() = rootToUse;
+}
+
 juce::File PresetManager::defaultRoot()
 {
+    if (defaultRootOverride() != juce::File())
+        return defaultRootOverride();
+
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                .getChildFile ("Application Support").getChildFile ("POLYBRISK");
 }
@@ -127,15 +201,18 @@ void PresetManager::rescan()
                 break;
 
             // 大きすぎるファイルは読まない (破損・誤配置への備え)
-            if (file.getSize() > 1024 * 1024)
+            juce::MemoryBlock bytes;
+
+            if (! readLimited (file, bytes))
                 continue;
 
             Entry entry;
 
-            if (preset::parseInfo (file.loadFileAsString(), entry.info).wasOk())
+            if (preset::parseInfo (textOf (bytes), entry.info).wasOk())
             {
                 entry.info.factory = false;
                 entry.file = file;
+                entry.revision = revisionOf (file.getFileName(), bytes);
 
                 // ID は一覧の中で一意にする。空、または既にある ID (Factory を書き出して取り込んだコピー、
                 // 同じファイルを二度取り込んだもの、手でコピーしたファイル) は、ファイル名から作る。
@@ -299,7 +376,51 @@ bool PresetManager::isInsideUserFolder (const juce::File& file) const
     return file.getParentDirectory() == getUserPresetFolder();
 }
 
-juce::Result PresetManager::loadJson (const juce::String& json, bool factory)
+const PresetManager::Entry* PresetManager::findUserEntry (const juce::File& file) const
+{
+    for (const auto& e : entries)
+        if (! e.info.factory && e.file.getFileName() == file.getFileName())
+            return &e;
+
+    return nullptr;
+}
+
+// 読み込んだ版の記録は、ホストのスレッド (状態の復元) からも消される。stateLock で守る
+void PresetManager::forgetLoadedRevision()
+{
+    const juce::ScopedLock sl (stateLock);
+    loadedFileName.clear();
+    loadedRevision.clear();
+    ++soundGeneration;      // プロセッサーが、状態を復元したときに呼ぶ: 音色全体が入れ替わった
+}
+
+void PresetManager::clearLoadedRevision()
+{
+    const juce::ScopedLock sl (stateLock);
+    loadedFileName.clear();
+    loadedRevision.clear();
+}
+
+void PresetManager::rememberLoaded (const juce::String& fileName, const juce::String& revision)
+{
+    const juce::ScopedLock sl (stateLock);
+    loadedFileName = fileName;
+    loadedRevision = revision;
+}
+
+juce::String PresetManager::getLoadedRevision() const
+{
+    const juce::ScopedLock sl (stateLock);
+    return loadedRevision;
+}
+
+juce::String PresetManager::ownRevisionOf (const juce::File& file) const
+{
+    const juce::ScopedLock sl (stateLock);
+    return loadedFileName == file.getFileName() ? loadedRevision : juce::String();
+}
+
+juce::Result PresetManager::loadJson (const juce::String& json, bool factory, const juce::String* id, const LoadedFile* loadedFrom)
 {
     preset::Parsed parsed;
     const auto result = preset::parse (json, parsed);
@@ -309,14 +430,33 @@ juce::Result PresetManager::loadJson (const juce::String& json, bool factory)
 
     parsed.info.factory = factory;
 
+    if (id != nullptr)
+        parsed.info.id = *id;
+
     // Performance Lock は別のインスタンスが切り替えているかもしれないので、適用の前に読み直す
     loadSettings();
 
-    if (! preset::apply (parsed, apvts, meta, performanceLock))
-        return juce::Result::fail ("Could not apply the preset");
+    // ホストへのパラメーターの通知は、ロックを離してから渡す (ロックを持ったままホストを呼ばない。R-1)。
+    // ロックより先に作るので、ロックのあとで消える
+    HostNotifier::Deferral notifications (hostNotifier);
 
-    if (onPresetLoaded != nullptr)
-        onPresetLoaded();
+    {
+        // ホストの状態の取得・復元と重ならないようにする (別々の音色の値が混ざった状態を、保存させない・作らない)
+        const juce::ScopedLock sl (stateLock);
+
+        if (! preset::apply (parsed, apvts, meta, performanceLock))
+            return juce::Result::fail ("Could not apply the preset");
+
+        // 音色の由来は、適用と同じロック区間で書き換える: あいだにホストが状態を復元しても、
+        // 復元された音色が「このファイルから読み込んだもの」になることはない (P-5)
+        ++soundGeneration;
+        loadedFileName = loadedFrom != nullptr ? loadedFrom->fileName : juce::String();
+        loadedRevision = loadedFrom != nullptr ? loadedFrom->revision : juce::String();
+        notifications.soundReplaced();
+
+        if (onPresetLoaded != nullptr)
+            onPresetLoaded();
+    }
 
     return juce::Result::ok();
 }
@@ -327,18 +467,19 @@ juce::Result PresetManager::load (int index)
         return juce::Result::fail ("No presets");
 
     const auto entry = entries[static_cast<size_t> (index)];
-    const auto json = entry.info.factory ? getEmbeddedPresetJson (entry.factoryIndex) : entry.file.loadFileAsString();
-    const auto result = loadJson (json, entry.info.factory);
+    juce::MemoryBlock bytes;
+
+    if (! entry.info.factory && ! readLimited (entry.file, bytes))
+        return juce::Result::fail ("The preset file could not be read: " + entry.file.getFileName());
+
+    // 一覧と同じ ID を使う (ファイルに id がない場合のフォールバックを含む)
+    // 覚えるのは、いま実際に読んだ版 (一覧を作ったあとに、別のインスタンスが保存しているかもしれない)
+    const LoadedFile loadedFrom { entry.file.getFileName(), entry.info.factory ? juce::String() : revisionOf (entry.file.getFileName(), bytes) };
+    const auto result = loadJson (entry.info.factory ? getEmbeddedPresetJson (entry.factoryIndex) : textOf (bytes), entry.info.factory, &entry.info.id,
+                                  entry.info.factory ? nullptr : &loadedFrom);
 
     if (result.wasOk())
-    {
-        // 一覧と同じ ID を使う (ファイルに id がない場合のフォールバックを含む)
-        auto info = meta.getPresetInfo();
-        info.id = entry.info.id;
-        meta.setPresetInfo (info);
-        meta.setDirty (false);
         sendChangeMessage();
-    }
 
     return result;
 }
@@ -346,16 +487,11 @@ juce::Result PresetManager::load (int index)
 juce::Result PresetManager::loadInit()
 {
     // 項目のないプリセットを読むと、すべて既定値になる (欠落は既定値で補う)。一覧の音色ではないので ID は空
-    const auto result = loadJson (R"({ "schemaVersion": 1, "name": "Init", "parameters": {} })", false);
+    const juce::String noId;
+    const auto result = loadJson (R"({ "schemaVersion": 1, "name": "Init", "parameters": {} })", false, &noId, nullptr);
 
     if (result.wasOk())
-    {
-        auto info = meta.getPresetInfo();
-        info.id = {};
-        meta.setPresetInfo (info);
-        meta.setDirty (false);
         sendChangeMessage();
-    }
 
     return result;
 }
@@ -378,14 +514,14 @@ juce::File PresetManager::fileForName (const juce::String& name) const
     const auto stem = safeFileName (name);
     auto file = folder.getChildFile (stem + ".json");
 
-    // 既にあるファイルを上書きしてよいのは、中身が同じ名前の音色のときだけ。
+    // 既にあるファイルが保存先になるのは、中身が同じ名前の音色のときだけ (置き換えてよいかは、呼び出し側が版で決める)。
     // 名前が違う ("A/B" と "AB"、大文字小文字だけ違う、60 文字より先だけ違う)、または読めないファイルなら、番号を付けて避ける。
     for (int n = 2; file.exists() && n < 1000; ++n)
     {
         PresetInfo existing;
+        juce::MemoryBlock bytes;
 
-        if (file.existsAsFile() && file.getSize() <= 1024 * 1024
-            && preset::parseInfo (file.loadFileAsString(), existing).wasOk() && existing.name == name)
+        if (readLimited (file, bytes) && preset::parseInfo (textOf (bytes), existing).wasOk() && existing.name == name)
             break;
 
         file = folder.getChildFile (stem + " (" + juce::String (n) + ").json");
@@ -394,35 +530,82 @@ juce::File PresetManager::fileForName (const juce::String& name) const
     return file;
 }
 
-juce::Result PresetManager::writePreset (const juce::File& file, const PresetInfo& info)
+PresetSaveResult PresetManager::writePreset (const juce::File& file, PresetInfo info, bool replacing)
 {
     // User フォルダーの直下以外には書かない (名前の処理に漏れがあっても、外へは出さない)
     if (! isInsideUserFolder (file))
-        return juce::Result::fail ("That name cannot be used");
+        return failure ("That name cannot be used");
 
-    if (! file.replaceWithText (preset::toJson (apvts, meta, info)))
-        return juce::Result::fail ("Could not save: " + file.getFullPathName());
+    juce::String json;
+    std::uint64_t writtenGeneration = 0;
+    {
+        // 書き出すあいだに、ホストの状態の復元やプリセットの読込が割り込まないようにする (ファイルを書くあいだは持たない)
+        const juce::ScopedLock sl (stateLock);
+        json = preset::toJson (apvts, meta, info);
+        writtenGeneration = soundGeneration;
+    }
 
-    meta.setPresetInfo (info);
-    meta.setDirty (false);
+    juce::MemoryBlock bytes;
+
+    if (const auto check = checkWritable (json, bytes); check.failed())
+        return failure (check.getErrorMessage());
+
+    // 置き換えは、フォルダーのロックの中で、そこにある版を確かめたあとにだけ行う。新しいプリセットは、何も持っていない名前を取る
+    const auto published = files::writeFile (file, bytes.getData(), bytes.getSize(),
+                                             replacing ? files::PublishMode::overUnderLock : files::PublishMode::asNew);
+
+    if (published.status == files::PublishResult::Status::targetExists)
+        return failure ("Another program created " + file.getFileName() + " a moment ago; nothing was saved. Please try again.");
+
+    if (! published.wasOk())
+        return failure ("Could not save " + file.getFileName() + " (is the disk full?). Nothing was changed.");
+
+    PresetSaveResult result;
+    result.status = PresetSaveResult::Status::saved;
+    result.name = info.name;
+    result.revision = revisionOf (file.getFileName(), bytes);
+
+    {
+        // ファイルを書いているあいだに音色全体が入れ替わっていたら (ホストが別スレッドで状態を復元した)、いまの音色は
+        // 保存したものではない: 名前も「保存済み」の印も「読み込んだ版」も、いまの音色には付けない (P-5)。
+        // 保存そのものは済んでいる
+        const juce::ScopedLock sl (stateLock);
+
+        if (soundGeneration == writtenGeneration)
+        {
+            meta.setPresetInfo (info);
+            meta.setDirty (false);
+            loadedFileName = file.getFileName();
+            loadedRevision = result.revision;
+        }
+    }
+
     rescan();
-    return juce::Result::ok();
+    return result;
 }
 
-juce::Result PresetManager::saveUser (const juce::String& name, const juce::String& category, const juce::StringArray& tags,
-                                      const juce::String& description)
+PresetSaveResult PresetManager::saveUser (const juce::String& name, const juce::String& category, const juce::StringArray& tags,
+                                          const juce::String& description, const PresetSaveIntent& intent)
 {
     const auto trimmed = name.trim().substring (0, 64);
 
     if (trimmed.isEmpty())
-        return juce::Result::fail ("Enter a name");
+        return failure ("Enter a name");
+
+    // ここから終わりまで: ほかのだれもフォルダーを変えない。判断は、いまのフォルダーの中身から行う
+    const files::FolderLock lock (root, folderName);
+
+    if (! lock.held)
+        return failure (lock.reason);
 
     const auto folder = getUserPresetFolder();
 
     if (! folder.createDirectory())
-        return juce::Result::fail ("Could not create the folder: " + folder.getFullPathName());
+        return failure ("Could not create the folder: " + folder.getFullPathName());
 
+    rescan();
     const auto file = fileForName (trimmed);
+    const bool exists = file.exists();
 
     PresetInfo info;
     info.name = trimmed;
@@ -432,44 +615,154 @@ juce::Result PresetManager::saveUser (const juce::String& name, const juce::Stri
     info.author = "User";
     info.factory = false;
 
-    // 同名を上書きする場合は、一覧上の ID を引き継ぐ (お気に入りを保つ)
-    for (const auto& e : entries)
-        if (! e.info.factory && e.file == file)
-            info.id = e.info.id;
+    if (intent.confirmedByUser && intent.replaceRevision.isNotEmpty())
+    {
+        // 確認を取ったのは、ある 1 つの版について。そのファイルが消えた・変わったなら、答えはもう当てはまらない
+        // (消されたプリセットを、黙って作り直すこともしない)
+        const auto agreedFile = folder.getChildFile (intent.replaceRevision.fromLastOccurrenceOf (":", false, false));
+
+        if (! agreedFile.exists())
+            return failure ("\"" + trimmed + "\" was deleted or renamed in another POLYBRISK; nothing was saved. Save again to keep it as a new preset.");
+
+        if (agreedFile != file || revisionOfFile (file) != intent.replaceRevision)
+            return failure ("\"" + trimmed + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+    }
+
+    if (exists)
+    {
+        const auto current = revisionOfFile (file);
+        const auto own = ownRevisionOf (file);      // このインスタンスが読み込んだ・保存した版 (なければ空)
+        const bool isOwn = own.isNotEmpty();
+        const auto expected = intent.replaceRevision.isNotEmpty() ? intent.replaceRevision : own;
+
+        if (expected.isEmpty() || current != expected)
+        {
+            if (intent.confirmedByUser)
+                return failure ("\"" + trimmed + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+
+            PresetSaveResult result;
+            result.status = PresetSaveResult::Status::needsConfirmation;
+            result.why = isOwn ? PresetSaveResult::Why::changedElsewhere : PresetSaveResult::Why::nameTaken;
+            result.name = trimmed;
+            result.revision = current;
+            result.message = isOwn ? "\"" + trimmed + "\" was changed in another POLYBRISK since you loaded it. Click Replace to overwrite it."
+                                   : "A preset named \"" + trimmed + "\" already exists. Click Replace to overwrite it.";
+            return result;
+        }
+
+        // 同名を上書きする場合は、一覧上の ID を引き継ぐ (お気に入りを保つ)
+        if (const auto* entry = findUserEntry (file))
+            info.id = entry->info.id;
+    }
 
     if (info.id.isEmpty())
         info.id = juce::Uuid().toDashedString();
 
-    return writePreset (file, info);
+    return writePreset (file, info, exists);
 }
 
-juce::Result PresetManager::saveCurrent()
+PresetSaveResult PresetManager::saveCurrent (const PresetSaveIntent& intent)
 {
+    const auto notOverwritable = []
+    {
+        auto result = failure ("Not a User preset that can be overwritten");
+        result.notAUserPreset = true;
+        return result;
+    };
+
+    // 未保存の音色 (ID なし) と Factory の音色は、ロックを取るまでもない (Save As を使う)。
+    // ID はあるのに一覧にない場合は、別のインスタンスが保存したばかりかもしれないので、読み直してから判断する
+    {
+        const int listed = getCurrentIndex();
+
+        if (meta.getPresetInfo().id.isEmpty() || (listed >= 0 && entries[static_cast<size_t> (listed)].info.factory))
+            return notOverwritable();
+    }
+
+    const files::FolderLock lock (root, folderName);
+
+    if (! lock.held)
+        return failure (lock.reason);
+
+    rescan();
     const int index = getCurrentIndex();
 
-    if (index < 0 || entries[static_cast<size_t> (index)].info.factory)
-        return juce::Result::fail ("Not a User preset that can be overwritten");
+    if (index < 0)
+        return failure ("The preset this sound came from is not in the User folder (it may have been deleted or renamed); "
+                        "nothing was saved. Use Save As to keep the sound.");
+
+    if (entries[static_cast<size_t> (index)].info.factory)
+        return notOverwritable();
 
     const auto entry = entries[static_cast<size_t> (index)];
+    const auto own = ownRevisionOf (entry.file);    // このインスタンスが読み込んだ・保存した版 (なければ空)
+    const bool isOwn = own.isNotEmpty();
+    const auto expected = intent.replaceRevision.isNotEmpty() ? intent.replaceRevision : own;
+
+    if (expected.isEmpty() || entry.revision != expected)
+    {
+        if (intent.confirmedByUser)
+            return failure ("\"" + entry.info.name + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+
+        PresetSaveResult result;
+        result.status = PresetSaveResult::Status::needsConfirmation;
+        result.why = isOwn ? PresetSaveResult::Why::changedElsewhere : PresetSaveResult::Why::cameWithProject;
+        result.name = entry.info.name;
+        result.revision = entry.revision;
+        result.message = isOwn ? "\"" + entry.info.name + "\" was changed in another POLYBRISK since you loaded it. Click Save again to overwrite it."
+                               : "The preset \"" + entry.info.name + "\" on disk may differ from this sound (the sound came with the project, "
+                                 "or the preset was changed elsewhere). Click Save again to overwrite it, or use Save As.";
+        return result;
+    }
 
     auto info = meta.getPresetInfo();
     info.id = entry.info.id;
     info.tags = tidyTags (info.tags);
     info.factory = false;
-    return writePreset (entry.file, info);
+    return writePreset (entry.file, info, true);
 }
 
-juce::Result PresetManager::deleteUser (int index)
+juce::Result PresetManager::deleteUser (int index, const juce::String& expectedRevision)
 {
     if (index < 0 || index >= getNumPresets() || entries[static_cast<size_t> (index)].info.factory)
         return juce::Result::fail ("Factory presets cannot be deleted");
 
-    const auto entry = entries[static_cast<size_t> (index)];
+    const auto seen = entries[static_cast<size_t> (index)];     // ユーザーが見ている版
+    const auto expected = expectedRevision.isNotEmpty() ? expectedRevision : seen.revision;
 
-    if (! entry.file.deleteFile())
-        return juce::Result::fail ("Could not delete: " + entry.file.getFullPathName());
+    const files::FolderLock lock (root, folderName);
 
-    setFavourite (entry.info.id, false);
+    if (! lock.held)
+        return juce::Result::fail (lock.reason);
+
+    rescan();
+    const auto* current = findUserEntry (seen.file);
+
+    if (current == nullptr)
+        return juce::Result::fail ("\"" + seen.info.name + "\" was already deleted or renamed in another POLYBRISK.");
+
+    if (current->revision != expected)
+        return juce::Result::fail ("\"" + seen.info.name + "\" was changed in another POLYBRISK; it was not deleted. Please try again.");
+
+    const auto file = current->file;
+    const auto presetId = current->info.id;
+
+    if (! file.deleteFile())
+        return juce::Result::fail ("Could not delete: " + file.getFullPathName());
+
+    if (ownRevisionOf (file).isNotEmpty())
+        clearLoadedRevision();
+
+    // お気に入りからも外す (同じロックの中で。失敗しても、プリセットは消えている)
+    changeSettingsLocked ([this, &presetId]
+    {
+        if (! favourites.contains (presetId))
+            return false;
+
+        favourites.removeString (presetId);
+        return true;
+    });
+
     rescan();
     return juce::Result::ok();
 }
@@ -484,10 +777,29 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
     if (trimmed.isEmpty())
         return juce::Result::fail ("Enter a name");
 
-    const auto entry = entries[static_cast<size_t> (index)];
+    const auto seen = entries[static_cast<size_t> (index)];
+
+    const files::FolderLock lock (root, folderName);
+
+    if (! lock.held)
+        return juce::Result::fail (lock.reason);
+
+    rescan();
+    const auto* current = findUserEntry (seen.file);
+
+    if (current == nullptr)
+        return juce::Result::fail ("\"" + seen.info.name + "\" was deleted or renamed in another POLYBRISK; nothing was changed.");
+
+    if (current->revision != seen.revision)
+        return juce::Result::fail ("\"" + seen.info.name + "\" was changed in another POLYBRISK; it was not renamed. Please try again.");
+
+    const auto entry = *current;
+    juce::MemoryBlock original;
     juce::var json;
 
-    if (juce::JSON::parse (entry.file.loadFileAsString(), json).failed() || json.getDynamicObject() == nullptr)
+    // 版を確かめたのと同じ中身を使う (読み直した結果が違えば、いま変更された)
+    if (! readLimited (entry.file, original) || revisionOf (entry.file.getFileName(), original) != entry.revision
+        || preset::parseJson (textOf (original), json).failed() || json.getDynamicObject() == nullptr)
         return juce::Result::fail ("Could not read the preset");
 
     json.getDynamicObject()->setProperty ("name", trimmed);
@@ -497,20 +809,56 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
     if (! isInsideUserFolder (target))
         return juce::Result::fail ("That name cannot be used");
 
-    if (target != entry.file && target.exists())
+    juce::MemoryBlock bytes;
+
+    if (const auto check = checkWritable (juce::JSON::toString (json), bytes); check.failed())
+        return check;
+
+    // 同じファイルかどうかは、名前ではなくファイルそのもので比べる (大文字小文字を区別しないディスクでは、綴りだけが違う)
+    const auto sourceStamp = files::FileStamp::of (entry.file);
+    const auto targetStamp = files::FileStamp::of (target);
+    const bool sameFile = targetStamp.exists && targetStamp.device == sourceStamp.device && targetStamp.inode == sourceStamp.inode;
+
+    if (targetStamp.exists && ! sameFile)
         return juce::Result::fail ("A preset with that name already exists");
 
-    if (! target.replaceWithText (juce::JSON::toString (json)))
-        return juce::Result::fail ("Could not save");
-
-    if (target != entry.file)
-        entry.file.deleteFile();
-
-    auto current = meta.getPresetInfo();
-    if (current.id == entry.info.id)
+    if (sameFile)
     {
-        current.name = trimmed;
-        meta.setPresetInfo (current);
+        // ファイル名が変わらない (または綴りだけが変わる): 版を確かめたファイルを、ロックの中で置き換える
+        if (! files::writeFile (entry.file, bytes.getData(), bytes.getSize(), files::PublishMode::overUnderLock).wasOk())
+            return juce::Result::fail ("Could not save");
+
+        // 綴りだけの変更。rename(2) は 1 回の操作 (juce::File::moveFileTo は、先に移動先を消す: ここでは同じファイル)。
+        // 失敗しても、中身は新しい名前で保存できている
+        if (entry.file.getFullPathName() != target.getFullPathName())
+            std::rename (entry.file.getFullPathName().toRawUTF8(), target.getFullPathName().toRawUTF8());
+    }
+    else
+    {
+        // 新しい名前のファイルを作り (何も置き換えない)、そのあとで古いファイルを消す
+        const auto published = files::writeFile (target, bytes.getData(), bytes.getSize(), files::PublishMode::asNew);
+
+        if (published.status == files::PublishResult::Status::targetExists)
+            return juce::Result::fail ("A preset with that name already exists");
+
+        if (! published.wasOk())
+            return juce::Result::fail ("Could not save");
+
+        if (! entry.file.deleteFile())
+        {
+            target.deleteFile();    // いま自分で作ったファイル。古い方が残るので、改名しなかったことにする
+            return juce::Result::fail ("Could not rename the preset");
+        }
+    }
+
+    if (ownRevisionOf (entry.file).isNotEmpty())
+        rememberLoaded (target.getFileName(), revisionOf (target.getFileName(), bytes));
+
+    auto currentInfo = meta.getPresetInfo();
+    if (currentInfo.id == entry.info.id)
+    {
+        currentInfo.name = trimmed;
+        meta.setPresetInfo (currentInfo);
     }
 
     rescan();
@@ -519,110 +867,159 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
 
 juce::Result PresetManager::importFile (const juce::File& source)
 {
-    if (! source.existsAsFile() || source.getSize() > 1024 * 1024)
+    juce::MemoryBlock sourceBytes;
+
+    if (! readLimited (source, sourceBytes))
         return juce::Result::fail ("The file cannot be read");
 
-    auto json = source.loadFileAsString();
+    auto json = textOf (sourceBytes);
     preset::Parsed parsed;
     const auto result = preset::parse (json, parsed);
 
     if (result.failed())
         return result;
 
+    const files::FolderLock lock (root, folderName);
+
+    if (! lock.held)
+        return juce::Result::fail (lock.reason);
+
     const auto folder = getUserPresetFolder();
 
     if (! folder.createDirectory())
         return juce::Result::fail ("Could not create the folder");
+
+    rescan();
 
     // ID が空、または既に一覧にある (Factory を書き出したもの、同じファイルの二度目の取り込み) なら、新しい ID を振る (D-068)
     if (parsed.info.id.isEmpty() || idInUse (parsed.info.id))
     {
         juce::var document;
 
-        if (juce::JSON::parse (json, document).wasOk() && document.getDynamicObject() != nullptr)
+        if (preset::parseJson (json, document).wasOk() && document.getDynamicObject() != nullptr)
         {
             document.getDynamicObject()->setProperty ("id", juce::Uuid().toDashedString());
             json = juce::JSON::toString (document);
         }
     }
 
-    const auto target = folder.getNonexistentChildFile (safeFileName (parsed.info.name), ".json", false);
+    juce::MemoryBlock bytes;
 
-    if (! isInsideUserFolder (target))
-        return juce::Result::fail ("That name cannot be used");
+    if (const auto check = checkWritable (json, bytes); check.failed())
+        return check;
 
-    if (! target.replaceWithText (json))
-        return juce::Result::fail ("Could not copy the file");
+    // 既にあるファイルは、決して置き換えない: 空いている名前を選び、「その名前に何もないときだけ」作る。
+    // ロックを取らないプログラムが同じ瞬間にその名前を使ったら、次の名前にする
+    for (int attempt = 0; attempt < 8; ++attempt)
+    {
+        const auto target = folder.getNonexistentChildFile (safeFileName (parsed.info.name), ".json", false);
 
-    rescan();
-    return juce::Result::ok();
+        if (! isInsideUserFolder (target))
+            return juce::Result::fail ("That name cannot be used");
+
+        const auto published = files::writeFile (target, bytes.getData(), bytes.getSize(), files::PublishMode::asNew);
+
+        if (published.status == files::PublishResult::Status::targetExists)
+            continue;
+
+        if (! published.wasOk())
+            return juce::Result::fail ("Could not copy the file");
+
+        rescan();
+        return juce::Result::ok();
+    }
+
+    return juce::Result::fail ("Could not copy the file");
 }
 
-juce::Result PresetManager::exportCurrent (const juce::File& destination) const
+juce::Result PresetManager::exportToChosenFile (const juce::File& chosenInDialog) const
 {
-    auto info = meta.getPresetInfo();
+    const auto target = chosenInDialog.withFileExtension ("json");
 
-    // Factory の音色を書き出すときは、新しい ID にする (取り込んだコピーが Factory と同じ音色として扱われないように)
-    if (info.factory || info.id.isEmpty() || info.id.startsWith ("factory:") || info.id.startsWith ("user:"))
-        info.id = juce::Uuid().toDashedString();
+    // ダイアログが確認したのは、返した名前のファイル。書き出し先がそれと同じファイルだと言えるのは、
+    //   - 名前が 1 文字も違わない、または
+    //   - 名前の綴りは違うが、ディスクの上で同じ 1 つのファイルを指している (大文字小文字を区別しないディスクの x.JSON と x.json)
+    // のどちらかのとき。大文字小文字を区別するディスクの x.JSON と x.json は別のファイルなので、置き換えない
+    // (juce::File の == は、macOS では大文字小文字を区別しないので使わない)
+    bool confirmed = target.getFullPathName() == chosenInDialog.getFullPathName();
 
-    info.factory = false;
+    if (! confirmed && chosenInDialog.existsAsFile() && target.existsAsFile())
+    {
+        const auto chosenId = chosenInDialog.getFileIdentifier();
+        confirmed = chosenId != 0 && chosenId == target.getFileIdentifier();
+    }
 
-    return destination.replaceWithText (preset::toJson (apvts, meta, info))
-               ? juce::Result::ok()
-               : juce::Result::fail ("Could not export: " + destination.getFullPathName());
+    return exportCurrent (target, confirmed);
 }
 
-void PresetManager::setFavourite (const juce::String& presetId, bool shouldBeFavourite)
+juce::Result PresetManager::exportCurrent (const juce::File& destination, bool mayReplaceExisting) const
 {
-    // 設定ファイルは複数のインスタンスが共有する。書く前に読み直して、ほかのインスタンスの変更を消さない (D-068)
-    loadSettings();
+    juce::String json;
+    {
+        const juce::ScopedLock sl (stateLock);
+        auto info = meta.getPresetInfo();
 
-    if (presetId.isEmpty() || shouldBeFavourite == favourites.contains (presetId))
-        return;
+        // Factory の音色を書き出すときは、新しい ID にする (取り込んだコピーが Factory と同じ音色として扱われないように)
+        if (info.factory || info.id.isEmpty() || info.id.startsWith ("factory:") || info.id.startsWith ("user:"))
+            info.id = juce::Uuid().toDashedString();
 
-    if (shouldBeFavourite)
-        favourites.add (presetId);
-    else
-        favourites.removeString (presetId);
+        info.factory = false;
+        json = preset::toJson (apvts, meta, info);
+    }
 
-    saveSettings();
-    sendChangeMessage();
+    juce::MemoryBlock bytes;
+
+    if (const auto check = checkWritable (json, bytes); check.failed())
+        return check;
+
+    // 確認をもらった時点のファイルを覚えておき、置き換える瞬間に同じファイルであることを確かめる
+    const auto agreed = files::FileStamp::of (destination);
+
+    if (agreed.exists && ! mayReplaceExisting)
+        return juce::Result::fail (destination.getFileName() + " already exists. Choose that file in the dialog to replace it, or use another name.");
+
+    files::SafeFileWriter writer (destination);
+    writer.write (bytes.getData(), bytes.getSize());
+
+    if (writer.finish().failed())
+        return juce::Result::fail ("Could not export: " + destination.getFullPathName());
+
+    const auto published = agreed.exists ? writer.publishReplacing (agreed) : writer.publishAsNew();
+
+    if (published.status == files::PublishResult::Status::targetExists)
+        return juce::Result::fail (destination.getFileName() + " was created by something else a moment ago, so it was not replaced. Please export again.");
+
+    if (published.status == files::PublishResult::Status::targetChanged)
+        return juce::Result::fail (published.message);
+
+    return published.wasOk() ? juce::Result::ok()
+                             : juce::Result::fail ("Could not export: " + destination.getFullPathName());
 }
 
-void PresetManager::setPerformanceLock (bool shouldLock)
+juce::Result PresetManager::changeSettings (const std::function<bool()>& change)
 {
-    loadSettings();     // 書く前に読み直す (setFavourite と同じ)
+    // 設定ファイルは複数のインスタンスが共有する。ロックの中で読み直してから書くので、ほかのインスタンスの変更を消さない (D-068)
+    const files::FolderLock lock (root, folderName);
 
-    if (performanceLock == shouldLock)
-        return;
+    if (! lock.held)
+    {
+        loadSettings();     // 画面は、ディスクにある設定のままにする
+        sendChangeMessage();
+        return juce::Result::fail (lock.reason);
+    }
 
-    performanceLock = shouldLock;
-    saveSettings();
-    sendChangeMessage();
+    return changeSettingsLocked (change);
 }
 
-void PresetManager::loadSettings()
+juce::Result PresetManager::changeSettingsLocked (const std::function<bool()>& change)
 {
-    favourites.clear();
-    performanceLock = false;
+    // 読めない設定ファイルは、書き換えない (中にあるはずのお気に入りを、変更した 1 件だけで置き換えてしまう)
+    if (loadSettings() == SettingsRead::unreadable)
+        return juce::Result::fail ("settings.json could not be read, so it was not changed.");
 
-    const auto file = settingsFile();
-    juce::var json;
+    if (! change())
+        return juce::Result::ok();      // 既にその状態
 
-    if (! file.existsAsFile() || file.getSize() > 1024 * 1024 || juce::JSON::parse (file.loadFileAsString(), json).failed())
-        return;
-
-    if (const auto* list = json["favourites"].getArray())
-        for (const auto& id : *list)
-            if (id.isString())
-                favourites.addIfNotAlreadyThere (id.toString());
-
-    performanceLock = json["performanceLock"].isBool() && static_cast<bool> (json["performanceLock"]);
-}
-
-void PresetManager::saveSettings() const
-{
     auto* object = new juce::DynamicObject();
     juce::var json (object);
 
@@ -633,8 +1030,71 @@ void PresetManager::saveSettings() const
     object->setProperty ("favourites", list);
     object->setProperty ("performanceLock", performanceLock);
 
-    if (settingsFile().getParentDirectory().createDirectory())
-        settingsFile().replaceWithText (juce::JSON::toString (json));
+    const auto text = juce::JSON::toString (json);
+    const bool written = static_cast<juce::int64> (text.getNumBytesAsUTF8()) <= preset::maxFileBytes
+                         && files::writeFile (settingsFile(), text.toRawUTF8(), text.getNumBytesAsUTF8(), files::PublishMode::overUnderLock).wasOk();
+
+    if (! written)
+        loadSettings();     // 書けなかった: ディスクにある設定に戻す
+
+    sendChangeMessage();
+    return written ? juce::Result::ok() : juce::Result::fail ("The settings could not be saved.");
+}
+
+juce::Result PresetManager::setFavourite (const juce::String& presetId, bool shouldBeFavourite)
+{
+    if (presetId.isEmpty())
+        return juce::Result::ok();
+
+    return changeSettings ([this, &presetId, shouldBeFavourite]
+    {
+        if (shouldBeFavourite == favourites.contains (presetId))
+            return false;
+
+        if (shouldBeFavourite)
+            favourites.add (presetId);
+        else
+            favourites.removeString (presetId);
+
+        return true;
+    });
+}
+
+juce::Result PresetManager::setPerformanceLock (bool shouldLock)
+{
+    return changeSettings ([this, shouldLock]
+    {
+        if (performanceLock == shouldLock)
+            return false;
+
+        performanceLock = shouldLock;
+        return true;
+    });
+}
+
+PresetManager::SettingsRead PresetManager::loadSettings()
+{
+    favourites.clear();
+    performanceLock = false;
+
+    const auto file = settingsFile();
+
+    if (! file.exists())
+        return SettingsRead::missing;
+
+    juce::MemoryBlock bytes;
+    juce::var json;
+
+    if (! readLimited (file, bytes) || preset::parseJson (textOf (bytes), json).failed() || json.getDynamicObject() == nullptr)
+        return SettingsRead::unreadable;
+
+    if (const auto* list = json["favourites"].getArray())
+        for (const auto& id : *list)
+            if (id.isString())
+                favourites.addIfNotAlreadyThere (id.toString());
+
+    performanceLock = json["performanceLock"].isBool() && static_cast<bool> (json["performanceLock"]);
+    return SettingsRead::ok;
 }
 
 } // namespace polybrisk

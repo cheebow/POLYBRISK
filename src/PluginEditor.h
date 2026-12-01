@@ -74,6 +74,7 @@ private:
     polybrisk::ui::PerformanceWheel bendWheel { polybrisk::ui::PerformanceWheel::Kind::pitchBend, "BEND" };
     polybrisk::ui::PerformanceWheel modWheel { polybrisk::ui::PerformanceWheel::Kind::modulation, "MOD" };
     juce::String shownPresetName;
+    juce::String saveArmedId, saveArmedRevision;    // Save の確認待ち: 対象の音色と、置き換えることになる版
     bool shownAdvanced = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PolyBriskAudioProcessorEditor)

@@ -1,5 +1,6 @@
 #include "state/MetaState.h"
 
+#include "state/NumberText.h"
 #include "state/Parameters.h"
 
 namespace polybrisk
@@ -26,6 +27,37 @@ bool validIndex (int index) noexcept { return index >= 0 && index < macro::numMa
 float finiteOr (double value, float fallback) noexcept
 {
     return std::isfinite (value) ? static_cast<float> (value) : fallback;
+}
+
+/** ツリーの値を整数として読む。文字列は、全体が整数のときだけ (桁の多すぎる数字を JUCE の変換に渡すと、あふれる)。 */
+int intOr (const juce::var& v, int fallback)
+{
+    if (v.isInt() || v.isBool())
+        return static_cast<int> (v);
+
+    if (v.isInt64() || v.isDouble())
+    {
+        const double d = static_cast<double> (v);
+        return std::isfinite (d) && d >= -2.0e9 && d <= 2.0e9 ? static_cast<int> (d) : fallback;
+    }
+
+    if (v.isString())
+        if (const auto parsed = text::parseInteger (v.toString().trim().toStdString()))
+            return *parsed;
+
+    return fallback;
+}
+
+/** ツリーの値を数値として読む。文字列は、全体が十進数の形のときだけ (変換は、これまでと同じ JUCE の関数)。 */
+double numberOr (const juce::var& v, double fallback)
+{
+    if (v.isInt() || v.isInt64() || v.isDouble() || v.isBool())
+        return static_cast<double> (v);
+
+    if (v.isString() && text::isDecimal (v.toString().trim().toStdString()))
+        return v.toString().trim().getDoubleValue();
+
+    return fallback;
 }
 } // namespace
 
@@ -249,7 +281,7 @@ void MetaState::fromTree (const juce::ValueTree& tree)
     {
         for (const auto& m : tree)
         {
-            const int index = static_cast<int> (m.getProperty (indexProperty, 0)) - 1;
+            const int index = intOr (m.getProperty (indexProperty), 0) - 1;
 
             if (! m.hasType (macroType) || ! validIndex (index))
                 continue;
@@ -258,7 +290,7 @@ void MetaState::fromTree (const juce::ValueTree& tree)
             const auto name = m.getProperty (nameProperty, defaultMacroName (index)).toString().trim().substring (0, 32);
             config.name = name.isNotEmpty() ? name : defaultMacroName (index);
 
-            const int cc = m.getProperty (ccProperty, -1);
+            const int cc = intOr (m.getProperty (ccProperty), -1);
             config.cc = macro::isAssignableCc (cc) ? cc : -1;
             config.mappings.clear();
 
@@ -269,9 +301,9 @@ void MetaState::fromTree (const juce::ValueTree& tree)
 
                 MacroMapping mapping;
                 mapping.target = child.getProperty (targetProperty).toString();
-                mapping.deltaMin = finiteOr (child.getProperty (deltaMinProperty, 0.0), 0.0f);
-                mapping.deltaMax = finiteOr (child.getProperty (deltaMaxProperty, 0.0), 0.0f);
-                mapping.curve = static_cast<macro::Curve> (static_cast<int> (child.getProperty (curveProperty, 0)));
+                mapping.deltaMin = finiteOr (numberOr (child.getProperty (deltaMinProperty), 0.0), 0.0f);
+                mapping.deltaMax = finiteOr (numberOr (child.getProperty (deltaMaxProperty), 0.0), 0.0f);
+                mapping.curve = static_cast<macro::Curve> (intOr (child.getProperty (curveProperty), 0));
 
                 bool duplicate = false;
                 for (const auto& existing : config.mappings)
@@ -400,10 +432,10 @@ void MetaState::rhythmFromTree (const juce::ValueTree& tree)
 
     if (tree.isValid() && tree.hasType (rhythmType) && tree.hasProperty ("gatePattern"))
     {
-        const auto parse = [] (const juce::String& text, std::array<float, maxGateSteps>& lane)
+        const auto parse = [] (const juce::String& laneText, std::array<float, maxGateSteps>& lane)
         {
             juce::StringArray tokens;
-            tokens.addTokens (text, ",", "");
+            tokens.addTokens (laneText, ",", "");
 
             for (int i = 0; i < maxGateSteps; ++i)
             {
@@ -412,7 +444,7 @@ void MetaState::rhythmFromTree (const juce::ValueTree& tree)
                 if (i < tokens.size())
                 {
                     const auto token = tokens[i].trim();
-                    if (token.isNotEmpty() && token.containsOnly ("0123456789.-+eE"))
+                    if (text::isDecimal (token.toStdString()))     // 全体が数値のときだけ (指数の桁あふれも、ここで除く)
                     {
                         const double parsed = token.getDoubleValue();
                         if (std::isfinite (parsed))

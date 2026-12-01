@@ -4,15 +4,20 @@
 #include "state/Parameters.h"
 #include "state/StateSerializer.h"
 
+#include <utility>
+
 namespace
 {
 constexpr double macroSmoothingSeconds = 0.010;
+
+bool isShortNoteOn (const juce::uint8* bytes) noexcept { return (bytes[0] & 0xf0) == 0x90 && bytes[2] != 0; }
 } // namespace
 
 PolyBriskAudioProcessor::PolyBriskAudioProcessor (const juce::File& presetRoot)
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "APVTS", polybrisk::params::createLayout()),
-      presets (apvts, meta, presetRoot)
+      presets (apvts, meta, presetRoot),
+      onScreenKeyboard (wrapperType == juce::AudioProcessor::wrapperType_Standalone)
 {
     namespace ids = polybrisk::params::id;
 
@@ -174,20 +179,36 @@ PolyBriskAudioProcessor::PolyBriskAudioProcessor (const juce::File& presetRoot)
         meta.setDirty (true);
     };
 
-    // プリセットを読んだら、Arp の生成ノートを終了させる (SPEC §12)。読込による変更は Dirty にしない
+    // プリセットを読んだら、Arp の生成ノートを終了させる (SPEC §12)。読込による変更は Dirty にしない。
+    // 読み込む前にオーディオスレッドが受けた結果 (CC で動かしたマクロの値、MIDI Learn) は、新しい音色には適用しない
     presets.onPresetLoaded = [this]
     {
         arpResetRequested.store (true);
         parametersTouched.store (false);
+        discardStaleAudioThreadResults();
     };
     pushMacroSnapshot();
+
+    // ホストのリスナーは中継が預かる (addListener の上書き)。JUCE 側の一覧には、中継だけを入れる
+    juce::AudioProcessor::addListener (&hostNotifier);
+    presets.setHostNotifier (&hostNotifier);
+
+    if (onScreenKeyboard)
+        keyboardState.addListener (this);
+
     startTimerHz (30);
 }
 
 PolyBriskAudioProcessor::~PolyBriskAudioProcessor()
 {
     stopTimer();
+
+    if (onScreenKeyboard)
+        keyboardState.removeListener (this);
+
     presets.onPresetLoaded = nullptr;
+    presets.setHostNotifier (nullptr);
+    juce::AudioProcessor::removeListener (&hostNotifier);
     meta.onChange = nullptr;
 
     for (const auto& d : polybrisk::params::all())
@@ -199,11 +220,13 @@ void PolyBriskAudioProcessor::prepareToPlay (double sampleRate, int)
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     engine.prepare (currentSampleRate);
     macrosInitialised = false;
+    uiHeldNotes.fill (0);       // エンジンのボイスは消えた (音声処理は止まっている)
 }
 
 void PolyBriskAudioProcessor::releaseResources()
 {
     engine.reset();
+    uiHeldNotes.fill (0);
 }
 
 bool PolyBriskAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -235,8 +258,26 @@ void PolyBriskAudioProcessor::beginMidiLearn (int macroIndex) noexcept
     learnTarget.store (macroIndex >= 0 && macroIndex < polybrisk::macro::numMacros ? macroIndex : -1);
 }
 
+void PolyBriskAudioProcessor::discardStaleAudioThreadResults() noexcept
+{
+    for (auto& value : pendingMacroValue)
+        value.store (-1.0f);
+
+    learnResult.store (-1);
+    macroCcResetRequested.store (true);
+}
+
 void PolyBriskAudioProcessor::syncFromAudioThread()
 {
+    showExternalNotesOnKeyboard();
+
+    // ホストへの通知は、状態のロックを離してから渡す (ロックより先に作るので、あとで消える。R-1)
+    polybrisk::HostNotifier::Deferral notifications (&hostNotifier);
+
+    // 音色全体の入れ替え (プリセットの読込、別スレッドからの状態の復元) の途中には割り込まない:
+    // 入れ替えの前に受けた値を、入れ替えたあとの音色へ書き込まないようにする
+    const juce::ScopedLock sl (presets.getStateLock());
+
     for (size_t m = 0; m < pendingMacroValue.size(); ++m)
     {
         const float value = pendingMacroValue[m].exchange (-1.0f);
@@ -245,6 +286,8 @@ void PolyBriskAudioProcessor::syncFromAudioThread()
             if (auto* parameter = apvts.getParameter (polybrisk::params::id::macros[m]))
                 parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
     }
+
+    notifications.valuesEdited();   // このあとに音色全体が入れ替わったら、この通知はホストへ渡さない
 
     // パラメーターが動いていたら Dirty にする (プリセット名の横の * 表示)
     if (parametersTouched.exchange (false))
@@ -293,6 +336,10 @@ void PolyBriskAudioProcessor::computeEffectiveValues (int numSamples) noexcept
     const float smoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (std::max (1, numSamples))
                                                                 / (macroSmoothingSeconds * currentSampleRate)));
     std::array<float, macro::numMacros> macroValues {};
+
+    if (macroCcResetRequested.exchange (false, std::memory_order_relaxed))
+        for (auto& runtime : macroRuntime)
+            runtime.ccActive = false;   // 音色を入れ替えた: 前の音色で CC が動かした値は使わない
 
     for (size_t m = 0; m < macroValues.size(); ++m)
     {
@@ -558,9 +605,15 @@ void PolyBriskAudioProcessor::handleMidiMessage (const juce::MidiMessage& messag
         else if (controller == 64)
             engine.setSustainPedal (value >= 64);
         else if (controller == 120)
+        {
             engine.allSoundOff();
+            uiHeldNotes.fill (0);   // 画面内鍵盤で鳴らしていたボイスも止まった: あとから届く Note Off は渡さない
+        }
         else if (controller == 123)
+        {
             engine.allNotesOff();
+            uiHeldNotes.fill (0);
+        }
         else if (polybrisk::macro::isAssignableCc (controller))
         {
             // MIDI Learn 待ちなら、この CC を対象のマクロへ割り当てる (反映はメッセージスレッド)
@@ -588,6 +641,194 @@ void PolyBriskAudioProcessor::handleMidiMessage (const juce::MidiMessage& messag
     }
 }
 
+// ---------------------------------------------------------------------------
+// 画面内鍵盤 (Standalone)。LEGACY-001:
+// 以前は juce::MidiKeyboardState::processNextMidiBuffer をオーディオスレッドで呼んでいた。この関数はロックを取り、
+// バッファの全イベントを juce::MidiMessage にコピーし (長い SysEx はヒープを確保する)、画面で弾いたノートを
+// ホストの MIDI バッファへ追加する (容量を超えれば確保する)。いまは、オーディオスレッドは MidiKeyboardState に触れない。
+// ノートの位置と順序は、以前と同じ規則で決める。
+// ---------------------------------------------------------------------------
+void PolyBriskAudioProcessor::handleNoteOn (juce::MidiKeyboardState*, int midiChannel, int midiNoteNumber, float velocity)
+{
+    if (showingExternalNotes)
+        return;
+
+    // 画面内鍵盤は、1 つの鍵につき押下と解放が 1 対 1。MidiKeyboardState は、押したままの鍵の Note On をもう一度
+    // 通知することがあるが、Note Off は 1 回しか通知しない。エンジンは Note On ごとに 1 声を鳴らすので、
+    // 重なった Note On を渡すと 1 声が鳴り続ける (K-2)。外部 MIDI の同音連打は、この経路を通らない
+    auto held = screenHeldKeys[static_cast<size_t> ((midiChannel - 1) & 15)][static_cast<size_t> (midiNoteNumber & 127)];
+
+    if (held)
+        return;
+
+    held = true;
+    queueUiKey (juce::MidiMessage::noteOn (midiChannel, midiNoteNumber, velocity));
+}
+
+void PolyBriskAudioProcessor::handleNoteOff (juce::MidiKeyboardState*, int midiChannel, int midiNoteNumber, float)
+{
+    if (showingExternalNotes)
+        return;
+
+    screenHeldKeys[static_cast<size_t> ((midiChannel - 1) & 15)].reset (static_cast<size_t> (midiNoteNumber & 127));
+    queueUiKey (juce::MidiMessage::noteOff (midiChannel, midiNoteNumber));
+}
+
+void PolyBriskAudioProcessor::queueUiKey (const juce::MidiMessage& message) noexcept
+{
+    // MidiKeyboardState は、自分のロックを持ったままここを呼ぶ (書き手は常に 1 つ)
+    const auto scope = uiKeyFifo.write (1);
+
+    if (scope.blockSize1 + scope.blockSize2 < 1)
+    {
+        uiKeyOverflow.store (true);     // 一杯 (音声が止まっている)。オーディオスレッドが、鳴らしているノートを止める
+        return;
+    }
+
+    const auto* raw = message.getRawData();
+    auto& slot = uiKeyQueue[static_cast<size_t> (scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)];
+    slot.timeMs = juce::Time::getMillisecondCounter();
+    slot.midi = { { raw[0], raw[1], raw[2] } };
+}
+
+int PolyBriskAudioProcessor::takeUiKeys (int numSamples) noexcept
+{
+    std::array<juce::uint32, uiKeyCapacity> times;
+    int count = 0;
+
+    {
+        const auto scope = uiKeyFifo.read (uiKeyFifo.getNumReady());
+
+        const auto take = [&] (int start, int size)
+        {
+            for (int i = 0; i < size && count < uiKeyCapacity; ++i)
+            {
+                const auto& key = uiKeyQueue[static_cast<size_t> (start + i)];
+                times[static_cast<size_t> (count)] = key.timeMs;
+                uiKeysThisBlock[static_cast<size_t> (count)].midi = key.midi;
+                ++count;
+            }
+        };
+
+        take (scope.startIndex1, scope.blockSize1);
+        take (scope.startIndex2, scope.blockSize2);
+    }
+
+    if (count == 0)
+        return 0;
+
+    // 最後のノートより 500 ms 以上古い Note On は捨てる (音声が止まっていたあいだに弾いたノートを、あとからまとめて
+    // 鳴らさない。MidiKeyboardState がしていたのと同じ)。
+    // Note Off は、古くても捨てずにブロックの先頭へ置く: そのノートをエンジンで鳴らしているなら、止めなければ
+    // 鳴り続ける (K-1)。渡すかどうかは、処理するところで決める (processBlock)
+    const juce::uint32 last = times[static_cast<size_t> (count - 1)];
+    int firstRecent = 0;
+
+    while (firstRecent < count && static_cast<juce::int32> (last - times[static_cast<size_t> (firstRecent)]) > 500)
+        ++firstRecent;
+
+    // 弾いた時刻の間隔を保って、ブロックの中に並べる (以前と同じ式)
+    const juce::uint32 firstTime = times[static_cast<size_t> (std::min (firstRecent, count - 1))];
+    const double scale = numSamples / static_cast<double> (static_cast<juce::int32> (last - firstTime) + 1);
+    const int lastPosition = std::max (0, numSamples - 1);
+    int kept = 0;
+
+    for (int i = 0; i < count; ++i)
+    {
+        const auto midi = uiKeysThisBlock[static_cast<size_t> (i)].midi;
+        const bool recent = i >= firstRecent;
+
+        if (! recent && isShortNoteOn (midi.bytes))
+            continue;
+
+        const double offset = recent ? static_cast<double> (static_cast<juce::int32> (times[static_cast<size_t> (i)] - firstTime)) : 0.0;
+        uiKeysThisBlock[static_cast<size_t> (kept++)] = { juce::jlimit (0, lastPosition, juce::roundToInt (offset * scale)), midi };
+    }
+
+    return kept;
+}
+
+void PolyBriskAudioProcessor::noteForKeyboardDisplay (const juce::MidiMessageMetadata& metadata) noexcept
+{
+    // 鍵盤の表示に使うのは、Note On / Note Off / All Notes Off だけ
+    const int status = metadata.data[0] & 0xf0;
+
+    if (metadata.numBytes != 3 || ! (status == 0x90 || status == 0x80 || (status == 0xb0 && metadata.data[1] == 123)))
+        return;
+
+    const auto scope = displayFifo.write (1);
+
+    if (scope.blockSize1 + scope.blockSize2 < 1)
+    {
+        displayOverflow.store (true, std::memory_order_relaxed);    // 表示だけの話。メッセージスレッドが鍵盤の表示を消す
+        return;
+    }
+
+    displayQueue[static_cast<size_t> (scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)] = { { metadata.data[0], metadata.data[1], metadata.data[2] } };
+}
+
+void PolyBriskAudioProcessor::showExternalNotesOnKeyboard()
+{
+    if (! onScreenKeyboard)
+        return;
+
+    showingExternalNotes = true;    // この中で起きる通知は「画面で弾いた」ではない
+
+    // 外部 MIDI は、画面で押している鍵の状態を消さない: 消すと、その鍵を離したときに Note Off が出なくなる
+    // (MidiKeyboardState は、押されていない鍵の Note Off を出さない)。外部 MIDI の Note Off と All Notes Off が
+    // 表示から消すのは、外部 MIDI が表示させていて、画面では押していない鍵だけ
+    const auto releaseExternalKey = [this] (int channel, int note)
+    {
+        const auto c = static_cast<size_t> (channel - 1), n = static_cast<size_t> (note);
+        externallyLitKeys[c].reset (n);
+
+        if (! screenHeldKeys[c].test (n))
+            keyboardState.processNextMidiEvent (juce::MidiMessage::noteOff (channel, note));
+    };
+
+    const auto releaseExternalKeys = [this, &releaseExternalKey] (int channel)
+    {
+        for (int note = 0; note < 128; ++note)
+            if (externallyLitKeys[static_cast<size_t> (channel - 1)].test (static_cast<size_t> (note)))
+                releaseExternalKey (channel, note);
+    };
+
+    if (displayOverflow.exchange (false))
+        for (int channel = 1; channel <= 16; ++channel)
+            releaseExternalKeys (channel);      // 表示の更新を落とした: 外部 MIDI の分の表示を消して、やり直す
+
+    const auto scope = displayFifo.read (displayFifo.getNumReady());
+
+    const auto show = [this, &releaseExternalKey, &releaseExternalKeys] (int start, int size)
+    {
+        for (int i = 0; i < size; ++i)
+        {
+            const auto& m = displayQueue[static_cast<size_t> (start + i)];
+            const juce::MidiMessage message (m.bytes[0], m.bytes[1], m.bytes[2]);
+
+            if (message.isAllNotesOff())
+            {
+                releaseExternalKeys (message.getChannel());
+                continue;
+            }
+
+            if (message.isNoteOn())
+            {
+                externallyLitKeys[static_cast<size_t> (message.getChannel() - 1)].set (static_cast<size_t> (message.getNoteNumber()));
+                keyboardState.processNextMidiEvent (message);
+            }
+            else
+            {
+                releaseExternalKey (message.getChannel(), message.getNoteNumber());
+            }
+        }
+    };
+
+    show (scope.startIndex1, scope.blockSize1);
+    show (scope.startIndex2, scope.blockSize2);
+    showingExternalNotes = false;
+}
+
 void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -601,8 +842,10 @@ void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         return;
     }
 
-    // 画面内鍵盤 (Standalone) のノートを MIDI に混ぜる
-    keyboardState.processNextMidiBuffer (midiMessages, 0, numSamples, true);
+    // 画面内鍵盤 (Standalone) で弾いたノート。ホストの MIDI バッファには足さず、下のループで位置の順に混ぜる。
+    // 「一杯で落とした」の印は、取り出す前に読む: 印が立つより前に書かれたノートは、この取り出しに必ず含まれる
+    const bool uiKeysWereDropped = onScreenKeyboard && uiKeyOverflow.exchange (false);
+    const int numUiKeys = onScreenKeyboard ? takeUiKeys (numSamples) : 0;
 
     // 画面内のホイール (Standalone)。動かしたときだけ渡す (外部 MIDI の値を毎ブロック上書きしない)
     if (uiPitchBendDirty.exchange (false))
@@ -643,34 +886,84 @@ void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     auto* left = buffer.getWritePointer (0);
     auto* right = buffer.getWritePointer (1);
 
-    // MIDI イベントのサンプル位置でブロックを分割して処理する (SPEC §3)
+    // MIDI イベントのサンプル位置でブロックを分割して処理する (SPEC §3)。
+    // ホストの MIDI と画面内鍵盤のノートを、位置の順に混ぜる。同じ位置なら、ホストの MIDI が先
+    // (以前、画面のノートを MIDI バッファへ追加していたときの並びと同じ)
     int position = 0;
+    int uiKey = 0;
+    auto hostEvent = midiMessages.cbegin();
+    const auto hostEnd = midiMessages.cend();
 
-    for (const auto metadata : midiMessages)
+    const auto renderUntil = [&] (int samplePosition)
     {
-        const int eventPosition = juce::jlimit (position, numSamples, metadata.samplePosition);
+        const int eventPosition = juce::jlimit (position, numSamples, samplePosition);
 
         if (eventPosition > position)
         {
             engine.render (left + position, right + position, eventPosition - position);
             position = eventPosition;
         }
+    };
 
-        // 3 バイトまでのチャンネルメッセージだけを見る。SysEx などの長いメッセージは使わないうえ、
-        // juce::MidiMessage にするとヒープ確保が起きるので、作らずに捨てる
-        if (metadata.numBytes <= 3)
-            handleMidiMessage (metadata.getMessage());
+    while (hostEvent != hostEnd || uiKey < numUiKeys)
+    {
+        if (hostEvent != hostEnd && (uiKey >= numUiKeys || (*hostEvent).samplePosition <= uiKeysThisBlock[static_cast<size_t> (uiKey)].position))
+        {
+            const auto metadata = *hostEvent;
+            ++hostEvent;
+            renderUntil (metadata.samplePosition);
+
+            // 3 バイトまでのチャンネルメッセージだけを見る。SysEx などの長いメッセージは使わないうえ、
+            // juce::MidiMessage にするとヒープ確保が起きるので、作らずに捨てる
+            if (metadata.numBytes <= 3)
+            {
+                handleMidiMessage (metadata.getMessage());
+
+                if (onScreenKeyboard)
+                    noteForKeyboardDisplay (metadata);
+            }
+        }
+        else
+        {
+            const auto& key = uiKeysThisBlock[static_cast<size_t> (uiKey++)];
+            renderUntil (key.position);
+
+            auto& held = uiHeldNotes[static_cast<size_t> (key.midi.bytes[1] & 0x7f)];
+
+            // エンジンは、Note On ごとに 1 声を鳴らし、Note Off 1 つにつき同じ高さのボイスを 1 つ離す (外部 MIDI の音と区別しない)。
+            // 画面内鍵盤の Note Off は、対応する Note On をエンジンへ渡してあるときだけ渡す: Note On が古くて捨てられた、
+            // All Notes Off で既に止まった、という場合に渡すと、外部 MIDI が鳴らしている同じ高さの音を止めてしまう
+            if (isShortNoteOn (key.midi.bytes))
+                held = static_cast<juce::uint8> (std::min (255, held + 1));
+            else if (held > 0)
+                --held;
+            else
+                continue;
+
+            handleMidiMessage (juce::MidiMessage (key.midi.bytes[0], key.midi.bytes[1], key.midi.bytes[2]));
+        }
     }
 
     if (position < numSamples)
         engine.render (left + position, right + position, numSamples - position);
+
+    if (uiKeysWereDropped)
+    {
+        // 受け渡しが一杯でノートを落とした (Note Off かもしれない)。届いた分を処理し終えたところで、画面内鍵盤で
+        // 鳴らしているノートをすべて止めて、鳴り続けを防ぐ (音声が長く止まっていたときにだけ起きる)
+        for (int note = 0; note < 128; ++note)
+            for (int count = std::exchange (uiHeldNotes[static_cast<size_t> (note)], juce::uint8 (0)); count > 0; --count)
+                engine.noteOff (note);
+    }
 
     for (int ch = 2; ch < numChannels; ++ch)
         buffer.clear (ch, 0, numSamples);
 
     gateStepForUi.store (engine.getGateStep(), std::memory_order_relaxed);
 
-    // 出力メーター: このブロックのピークを、画面が次に読むまでの最大値として残す (確保・ロックなし)
+    // 出力メーター: このブロックのピークを、画面が次に読むまでの最大値として残す (確保・ロックなし)。
+    // 書くのはオーディオスレッドだけなので、読んでから書くまでのあいだに画面が値を取り出して 0 に戻しても、
+    // このブロックのピークは失われない (読んだ値より大きければ必ず書く。大きくなければ、画面が取り出した値に含まれている)
     for (size_t ch = 0; ch < 2; ++ch)
     {
         const float blockPeak = buffer.getMagnitude (static_cast<int> (ch), 0, numSamples);
@@ -687,17 +980,42 @@ juce::AudioProcessorEditor* PolyBriskAudioProcessor::createEditor()
 
 void PolyBriskAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    // ホストは、状態の取得と復元を別々のスレッドから呼ぶことがある。プリセットの読込 (メッセージスレッド) とも重なり得る。
+    // 音色全体の入れ替えと直列にして、別々の音色の値が混ざった状態を返さない。オーディオスレッドは、このロックを取らない
+    const juce::ScopedLock sl (presets.getStateLock());
     polybrisk::state::toBinary (apvts, meta, destData);
 }
 
 void PolyBriskAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    // 不正なデータは無視して現在の状態を維持する
-    if (polybrisk::state::fromBinary (data, sizeInBytes, apvts, meta))
+    if (data == nullptr || sizeInBytes <= 0)
+        return;
+
+    // 解釈はロックの外で行う (ロックを持つのは、調べて適用するあいだだけ)
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (data, sizeInBytes);
+
+    if (xml == nullptr)
+        return;
+
+    const auto tree = juce::ValueTree::fromXml (*xml);
+
+    // ホストへのパラメーターの通知は、状態のロックを離してから渡す (ロックより先に作るので、あとで消える。R-1)
+    polybrisk::HostNotifier::Deferral notifications (&hostNotifier);
+    const juce::ScopedLock sl (presets.getStateLock());
+
+    // 不正なデータは無視して現在の状態を維持する (先に全体を調べるので、一部だけ適用されることはない)
+    if (polybrisk::state::fromTree (tree, apvts, meta))
     {
-        // 復元による変更は Dirty にしない (Dirty の状態そのものは保存されている)。Arp の生成ノートは終了させる
+        // 復元による変更は Dirty にしない (Dirty の状態そのものは保存されている)。Arp の生成ノートは終了させる。
+        // 復元の前にオーディオスレッドが受けた結果は、復元した音色には適用しない
         parametersTouched.store (false);
         arpResetRequested.store (true);
+        discardStaleAudioThreadResults();
+
+        // プロジェクトと一緒に来た音色は、いまフォルダーにある同じプリセットのファイルと同じとは限らない:
+        // 「このインスタンスが読み込んだ版」としては扱わない (そのファイルへの保存は、確認を取ってから。LEGACY-005)
+        presets.forgetLoadedRevision();
+        notifications.soundReplaced();
     }
 }
 

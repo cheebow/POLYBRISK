@@ -54,14 +54,11 @@ ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* par
     {
         const auto definition = *d;
         slider.textFromValueFunction = [definition] (double v) { return formatValue (definition, v); };
-        slider.valueFromTextFunction = [] (const juce::String& text)
-        {
-            const auto cleaned = text.trim().toLowerCase();
-            double value = cleaned.retainCharacters ("0123456789.-+e").getDoubleValue();
-            if (cleaned.contains ("khz"))
-                value *= 1000.0;
-            return value;
-        };
+
+        // 数値として読めない入力 ("12abc34"、空欄) では、値を動かさない (LEGACY-004)
+        if (auto* parameter = apvts.getParameter (parameterId))
+            params::useCheckedTextEntry (slider, *parameter);
+
         slider.setDoubleClickReturnValue (true, static_cast<double> (definition.defaultValue));
         slider.updateText();
     }
