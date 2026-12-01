@@ -2,6 +2,8 @@
 
 2026-12-01
 
+**証跡は削除済みです（2026-12-01 追記）。** 本書が参照している検証用のビルドフォルダー、ソースの写し、証跡（`build/qa*`、`build/review*`、`build/fix*`、`build/final*`、`build/done*`。`*-evidence` と `*-src` を含む）は、品質改善の完了後に削除しました。どれも Git 管理外で、リポジトリには残っていません。検証結果の数値は、本書の記載のとおりです。再現する場合は、該当するコミットの木から、`CLAUDE.md` の手順で構成し直してください。
+
 対象：基準コミット `886c51a2fde6a271816416a5a3616d2c98ffb88b` に対する未コミットの変更（追跡中 30 ファイル、新規 14）。参照した資料は `docs/MAINTENANCE_REPORT.md`（以下「報告書」）、`../CheebowAudioKit/docs/LEGACY_ISSUES.md`、SONOVEIL と FXtend の最終レビュー・完了報告です。
 
 ## 0. 判定
