@@ -97,6 +97,10 @@ public:
     void cancelMidiLearn() noexcept { learnTarget.store (-1); }
     int getMidiLearnTarget() const noexcept { return learnTarget.load(); }
 
+    /** テスト用: 音色を入れ替えた直後の、無音時のスムージングの始め直し (D-082) を止める。
+        止めると、0.1.0 と同じ動作になる (比較のための基準)。 */
+    void setRestartOnSoundSwitchForTests (bool shouldRestart) noexcept { restartOnSoundSwitch.store (shouldRestart); }
+
     /** オーディオスレッドで受けた CC の結果 (マクロ値・MIDI Learn) をパラメーターと MetaState に反映する。
         タイマーから定期的に呼ばれる。メッセージスレッド専用。 */
     void syncFromAudioThread();
@@ -163,6 +167,11 @@ private:
     std::atomic<bool> midiPitchBendDirty { false }, midiModWheelDirty { false };
     std::atomic<bool> arpResetRequested { false };  // プリセット切替・状態復元の後、オーディオスレッドで処理する
     std::atomic<bool> macroCcResetRequested { false };  // 同上: CC で動かしたマクロの値より、読み込んだ値を優先する
+
+    // 同上 (D-082): 音色全体を入れ替え終えた。次のブロックの先頭で、無音なら、スムージングを新しい音色の値から始め直す。
+    // 鳴っていれば、この要求は捨てる (これまでどおりスムージングで移る)
+    std::atomic<bool> soundReplaced { false };
+    std::atomic<bool> restartOnSoundSwitch { true };    // テスト用: false なら、上の要求を出さない (0.1.0 と同じ動作)
 
     // --- パラメーター: レジストリ順の atomic と、その添字 (構築時に一度だけ解決) ---
     static constexpr int maxParameters = 256;

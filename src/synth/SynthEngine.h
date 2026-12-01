@@ -137,6 +137,16 @@ public:
     int getGateStep() const noexcept { return gate.getCurrentStep(); }
     const Arpeggiator& getArpeggiator() const noexcept { return arp; }
 
+    /** 音色全体が入れ替わった直後 (プリセットの切り替え、状態の復元) に、パラメーターを渡す前に呼ぶ (D-082)。
+        ボイスが 1 つも鳴っておらず、FX の尾も消えている場合だけ、スムージングを「prepare の直後」と同じ状態に戻し、
+        true を返す: 次の発音が、前の音色の値からではなく、新しい音色の値から始まる。
+          - コントロール値のスムージング (ピッチ、Detune、Pulse Width、レベル、カットオフ、出力ゲインなど)
+          - FX の ON/OFF のクロスフェードと、Delay / Reverb の Mix
+          - Trance Gate のゲインと ON/OFF のフェード
+        鳴っている (発音中、リリース中、FX の尾) ときは何もせず false を返す: これまでどおり、スムージングで移る。
+        LFO・ビブラートの位相、クロック、Gate の起点、Arpeggiator、押鍵とペダルの状態には触れない。確保・ロックなし。 */
+    bool restartSmoothingIfIdle() noexcept;
+
     /** FX の尾 (Delay / Reverb) まで含めて完全に無音か。 */
     bool isOutputSilent() const noexcept { return getActiveVoiceCount() == 0 && fx.isIdle(); }
 
@@ -190,6 +200,7 @@ private:
     void startVoice (int midiNote, float velocity, std::uint32_t noteId) noexcept;
 
     void updateControl (int offsetInChunk = 0) noexcept;
+    void initialiseControlForNote() noexcept;
     Voice* findHeldDirectVoice() noexcept;
     void pushHeldNote (int midiNote, float velocity) noexcept;
     void removeHeldNote (int midiNote) noexcept;
@@ -272,6 +283,7 @@ private:
     LfoSmoothingState smoothLfo;
 
     bool controlInitialised = false;
+    bool restartedWhileRunning = false;  // restartSmoothingIfIdle() で始め直した (prepare / reset の直後ではない)
     int samplesUntilControl = 0;
     double controlCoeff = 1.0;   // コントロールレートの一次スムージング係数
     double analogLagCoeff = 1.0; // Analog フィルターのカットオフ追従係数 (コントロール周期ごと)

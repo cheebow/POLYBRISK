@@ -39,6 +39,18 @@ void FxChain::reset() noexcept
     idle = true;
 }
 
+void FxChain::restartFromIdle() noexcept
+{
+    if (! idle)
+        return;
+
+    for (auto* sw : { &driveSwitch, &phaserSwitch, &chorusSwitch, &eqSwitch, &imagerSwitch, &delaySwitch, &reverbSwitch })
+        *sw = {};
+
+    mixInitialised = false;
+    quietSamples = 0;
+}
+
 template <typename Fx, typename Params>
 void FxChain::insert (Fx& fx, Switch& sw, bool enabled, const Params& params, float* left, float* right, int numSamples) noexcept
 {

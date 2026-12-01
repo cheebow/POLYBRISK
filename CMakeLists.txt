@@ -166,6 +166,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/TestMain.cpp
         tests/TestHelpers.cpp
         tests/dsp/EngineTests.cpp
+        tests/dsp/SoundSwitchTests.cpp
         tests/dsp/EnvelopeTests.cpp
         tests/dsp/FilterTests.cpp
     tests/dsp/ModulationTests.cpp

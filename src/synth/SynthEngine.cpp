@@ -87,7 +87,41 @@ void SynthEngine::reset() noexcept
     noteCounter = 0;
     pedalDown = false;
     controlInitialised = false;
+    restartedWhileRunning = false;
     samplesUntilControl = 0;
+}
+
+bool SynthEngine::restartSmoothingIfIdle() noexcept
+{
+    if (getActiveVoiceCount() != 0 || ! fx.isIdle())
+        return false;
+
+    // prepare / reset のあと、まだ 1 度もコントロール値を計算していない: 始め直すものがない。
+    // ここで「始め直した」ことにすると、準備の直後の最初の発音まで、位相の扱い (initialiseControlForNote) が変わってしまう
+    if (! controlInitialised)
+        return false;
+
+    controlInitialised = false;     // 次の updateControl() が、スムージングの状態を目標値そのものにする
+    restartedWhileRunning = true;   // LFO とビブラートの位相は、そのまま進め続ける (initialiseControlForNote)
+    fx.restartFromIdle();
+    gate.reset();                   // ゲインとフェードだけ。位置 (クロック、起点) は TranceGate の外にある
+    return true;
+}
+
+void SynthEngine::initialiseControlForNote() noexcept
+{
+    // 決まった間隔の外で updateControl() を 1 回呼ぶと、LFO とビブラートの位相も 1 回分進む。prepare の直後は、
+    // これまでどおり進める。音色の入れ替えで始め直したときは、位相を動かさない: 自走する LFO の位相は、
+    // 音色を入れ替えても、経過した時間だけで決まる (D-082)
+    const double keptLfoPhase = lfoPhase, keptVibratoPhase = vibratoPhase;
+    const bool keepPhases = restartedWhileRunning;
+    updateControl();
+
+    if (keepPhases)
+    {
+        lfoPhase = keptLfoPhase;
+        vibratoPhase = keptVibratoPhase;
+    }
 }
 
 int SynthEngine::getActiveVoiceCount() const noexcept
@@ -157,7 +191,7 @@ void SynthEngine::startVoice (int midiNote, float velocity, std::uint32_t noteId
 {
     // ノートオン直後のボイスが最新のパラメーターで始まるよう、初回はここでコントロール値を確定する
     if (! controlInitialised)
-        updateControl();
+        initialiseControlForNote();
 
     // グライド: 直前のノートから滑らせる。Legato では、鍵を押さえたまま次を弾いたとき (changeNote) だけ滑らせる
     const double glideFrom = (params.glideSeconds > 0.0f && params.voiceMode != VoiceMode::legato) ? static_cast<double> (lastNote) : -1.0;
@@ -239,7 +273,7 @@ void SynthEngine::noteOn (int midiNote, float velocity) noexcept
         if (auto* held = findHeldDirectVoice())
         {
             if (! controlInitialised)
-                updateControl();
+                initialiseControlForNote();
 
             held->changeNote (midiNote, velocity, params.voiceMode == VoiceMode::mono, ++noteCounter, control);
             lastNote = midiNote;
@@ -540,6 +574,7 @@ void SynthEngine::updateControl (int offsetInChunk) noexcept
     {
         smoothedOutputGain = params.outputGain;
         controlInitialised = true;
+        restartedWhileRunning = false;
     }
 }
 

@@ -26,7 +26,7 @@ polybrisk_tests                                   # すべて
 polybrisk_tests --category realtime statesafety   # 指定したカテゴリだけ
 ```
 
-カテゴリ: `dsp` `fx` `midi` `rhythm` `state` `ui`（既存）、`text` `files` `statesafety` `presetguard` `realtime` `numberinput` `tools` `hostnotify`（2026-12 の品質改善で追加）。テストは、ユーザーの実際のプリセットフォルダーを読まない（プリセットの場所を省略したプロセッサーは、テスト用の一時フォルダーを使う）。一時フォルダーの場所は `POLYBRISK_TEST_TEMP_DIR` で変えられる。
+カテゴリ: `dsp` `fx` `midi` `rhythm` `state` `ui`（既存）、`text` `files` `statesafety` `presetguard` `realtime` `numberinput` `tools` `hostnotify` `soundswitch`（2026-12 の品質改善で追加）。テストは、ユーザーの実際のプリセットフォルダーを読まない（プリセットの場所を省略したプロセッサーは、テスト用の一時フォルダーを使う）。一時フォルダーの場所は `POLYBRISK_TEST_TEMP_DIR` で変えられる。
 
 ## 自動テスト（SPEC §15）
 
@@ -54,6 +54,7 @@ polybrisk_tests --category realtime statesafety   # 指定したカテゴリだ�
 | 19 | オーディオスレッドのヒープ使用 0（`malloc_logger`）、長い SysEx、申告より大きいブロック、画面内鍵盤の受け渡し（LEGACY-001） | 2026-12 | ✅ | `tests/midi/RealtimeTests.cpp` |
 | 20 | 開発ツールが既存のファイルを置き換えない（LEGACY-012） | 2026-12 | ✅ | `tests/tools/RenderToolTests.cpp` |
 | 21 | ホストへの通知: 状態のロックを持ったままホストを呼ばない（通知の中で別スレッドの状態の取得・復元を待つホスト、同じスレッドからの再入、CC のマクロ、並行）。通知の順序と値は変わらない | 2026-12 | ✅ | `tests/state/HostNotificationTests.cpp` |
+| 22 | 無音のあいだの音色の入れ替え（プリセットの切り替え、状態の復元）: 最初の発音が前の音色の設定を引きずらない。鳴っているあいだの入れ替え、通常の編集、LFO の位相は変わらない（D-082） | 2026-12 | ✅ | `tests/dsp/SoundSwitchTests.cpp` |
 | 23 | CMake の構成の検査: 1 つの文字列にまとめた引数、`ON` / `OFF` でない値、製品の識別子 + 自動コピー ON で止まる（構成だけ。ビルドしない） | 2026-12 | ✅ | `scripts/test_cmake_guards.sh`（自動テストのランナーとは別に実行する） |
 
 `tests/fixtures/state-0.1.0-*.xml` は 0.1.0 のソースのビルドが書く形の状態、`*.expected.xml` は同じビルドがそれを復元して保存し直した結果（`polybrisk_qa resave`）。修正前との比較には `polybrisk_qa`（`params` / `states` / `audio` / `tempo` / `restore`）を使う。

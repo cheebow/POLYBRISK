@@ -299,6 +299,69 @@ public:
             expectEquals (heapEvents, 0);
         }
 
+        beginTest ("The block after a silent preset switch or state restore (the one that restarts the smoothing, D-082): no heap use");
+        {
+            const TempFolder root;
+            auto owned = makeProcessor (root.folder, false);
+            auto& processor = *owned;
+            processor.setRateAndBufferSizeDetails (48000.0, 256);
+            processor.prepareToPlay (48000.0, 256);
+
+            juce::AudioBuffer<float> buffer (2, 256);
+            juce::MidiBuffer notes, empty, silence;
+            notes.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+            silence.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+            int heapEvents = 0, restarts = 0;
+            float loudest = 0.0f;
+
+            // 何も鳴っておらず、FX の尾も消えた状態にする (Delay のある音色は、無音が 3 秒続くまで待つ)。確保の計測の外
+            const auto becomeIdle = [&]
+            {
+                processor.processBlock (buffer, silence);
+
+                // 完全な 0 が 1 秒続けば、FX も止まっている。長い残響のために、最大 60 秒ぶん待つ
+                int silentBlocks = 0;
+
+                for (int i = 0; i < 11250 && silentBlocks < 190; ++i)
+                {
+                    processor.processBlock (buffer, empty);
+                    silentBlocks = buffer.getMagnitude (0, 256) <= 0.0f && buffer.getMagnitude (1, 0, 256) <= 0.0f ? silentBlocks + 1 : 0;
+                }
+
+                return silentBlocks >= 190;
+            };
+
+            for (int index = 0; index < processor.getPresetManager().getNumPresets(); index += 3)
+            {
+                for (const bool restore : { false, true })
+                {
+                    juce::MemoryBlock state;
+                    processor.getStateInformation (state);
+                    restarts += becomeIdle() ? 1 : 0;
+
+                    // 無音のまま入れ替える → 次のブロックが始め直しを行う (同じブロックで発音もする)
+                    if (restore)
+                        processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+                    else
+                        processor.getPresetManager().load (index);
+
+                    {
+                        const AllocationWatch watch;
+                        processor.processBlock (buffer, notes);
+                        processor.processBlock (buffer, empty);
+                        heapEvents += AllocationWatch::count();
+                    }
+
+                    loudest = std::max (loudest, buffer.getMagnitude (0, 256));
+                }
+            }
+
+            logMessage ("switches made in complete silence (the restart ran): " + juce::String (restarts) + " of 86");
+            expect (restarts >= 80, "the engine was rarely silent before the switches, so the restart was not exercised");
+            expectEquals (heapEvents, 0);
+            expect (loudest > 0.001f);
+        }
+
         beginTest ("Long SysEx between the notes changes nothing: same samples, same positions, same order");
         {
             const TempFolder root;

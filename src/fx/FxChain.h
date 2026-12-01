@@ -32,6 +32,13 @@ public:
     /** 入力が無音で、残響・ディレイの尾も消えている。 */
     bool isIdle() const noexcept { return idle; }
 
+    /** idle のときだけ呼ぶ: 次の process() が、reset() の直後と同じく、設定どおりの状態からフェードなしで始まるようにする
+        (各 FX の ON/OFF のクロスフェードと、Delay / Reverb の Mix のスムージング)。
+        各 FX の内部状態 (バッファ、係数) は、idle になった時点で既に捨ててあるので、ここでは触らない
+        (Delay / Reverb の大きなバッファを埋め直さない)。結果は reset() と同じ。
+        Reverb の変調の位相は、idle でも reset() でも戻らない (Reverb が動いていた時間で決まる)。ここでも戻さない。 */
+    void restartFromIdle() noexcept;
+
     /** Mix (0..1) を dry / wet のゲインに変換する。50% までは dry を保ち、それ以上で dry を下げる。 */
     static float wetGainFor (float mix) noexcept { return mix < 0.5f ? 2.0f * (mix < 0.0f ? 0.0f : mix) : 1.0f; }
     static float dryGainFor (float mix) noexcept { return mix > 0.5f ? 2.0f * (1.0f - (mix > 1.0f ? 1.0f : mix)) : 1.0f; }

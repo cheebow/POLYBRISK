@@ -265,6 +265,11 @@ void PolyBriskAudioProcessor::discardStaleAudioThreadResults() noexcept
 
     learnResult.store (-1);
     macroCcResetRequested.store (true);
+
+    // 音色全体の適用が終わったところで呼ばれる (プリセットの読込、状態の復元。どちらも状態のロックの中):
+    // ここで立てるので、オーディオスレッドがこの印を見たブロックは、入れ替えたあとの値を読む (D-082)
+    if (restartOnSoundSwitch.load())
+        soundReplaced.store (true);
 }
 
 void PolyBriskAudioProcessor::syncFromAudioThread()
@@ -856,6 +861,11 @@ void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
 
     if (arpResetRequested.exchange (false))
         engine.resetArp();
+
+    // 音色全体が入れ替わった直後: 何も鳴っていなければ、スムージングを新しい音色の値から始め直す (前の音色の設定を、
+    // 最初の発音に引きずらない。D-082)。鳴っていれば何もしない。パラメーターを読む前、このブロックのノートより前に行う
+    if (soundReplaced.exchange (false) && engine.restartSmoothingIfIdle())
+        macrosInitialised = false;
 
     computeEffectiveValues (numSamples);
     engine.setParams (makeEngineParams());
