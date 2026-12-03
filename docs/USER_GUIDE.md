@@ -1,9 +1,9 @@
 # POLYBRISK ユーザーガイド
 
 POLYBRISK は、SuperSAW・Synth Brass・Stab を速く作るための macOS 用ポリフォニック・シンセサイザーです。
-このガイドは開発中のビルド（v0.1.0）に対応しています。
+このガイドは v0.1.1 に対応しています。
 
-> **お読みください**: 自動テストと検証ツール（auval / pluginval）は通っています。DAW での動作は、Cubase（VST3）で発音・保存と復元・テンポ同期・オートメーション・書き出しを、Logic Pro（Audio Unit）で読み込みと発音を確かめています。収録音色は Standalone で一通り試聴しています。
+> **お読みください**: 自動テストと検証ツール（auval / pluginval）は通っています。DAW での動作は、Cubase（VST3）で発音・保存と復元・テンポ同期・オートメーション・書き出しを、Logic Pro（Audio Unit）で読み込みと発音を確かめています。収録音色は Standalone で一通り試聴しています（ここまでは v0.1.0 で確認）。v0.1.1 では、Cubase で v0.1.0 のプロジェクトを開いて書き出せることを確かめ、Audio Unit は auval と pluginval で検証しました（Logic Pro では未確認）。
 
 ## 1. 動作環境
 

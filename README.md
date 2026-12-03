@@ -10,6 +10,8 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 
 [最新のリリース](https://github.com/cheebow/POLYBRISK/releases/latest) からインストーラ（`.pkg`）をダウンロードして開き、画面の案内に沿って進めてください。VST3、Audio Unit、スタンドアロンアプリの中から、入れたいものを選べます。
 
+最新版は **0.1.1**（2026-12-03。不具合を直したメンテナンスアップデート。変更点は [リリースノート](https://github.com/cheebow/POLYBRISK/releases/tag/v0.1.1)）。0.1.0 の上からそのままインストールできます。ダウンロードしたファイルは、リリースページの SHA-256 と照らし合わせられます。
+
 - macOS 12 以降
 - Apple Silicon。Intel Mac でも動くように作っていますが、実機ではまだ試せていません。
 - Apple の公証済みです
@@ -33,7 +35,7 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 - 開発ルール: [`CLAUDE.md`](CLAUDE.md)
 - 設計: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) / パラメーター: [`docs/PARAMETER_IDS.md`](docs/PARAMETER_IDS.md) / 判断ログ: [`docs/DECISIONS.md`](docs/DECISIONS.md) / テスト: [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) / 配布の手順: [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md)
 
-**現在の状態: 0.1.0 を公開しました。** Cubase（VST3）では、発音・プロジェクトの保存と復元・テンポ同期・オートメーション・書き出しを確認済みです。Logic Pro（Audio Unit）では、読み込みと発音まで確認済みです。公開した 0.1.0 は、インストールして DAW で読み込み、音が出ることを確認済みです。Intel Mac の実機と、残りの DAW の確認項目（`docs/TEST_PLAN.md`）は未確認です。
+**現在の状態: 0.1.1 を公開しました（2026-12-03）。** 0.1.0 では、Cubase（VST3）で発音・プロジェクトの保存と復元・テンポ同期・オートメーション・書き出しを、Logic Pro（Audio Unit）で読み込みと発音を確認しました。0.1.1 では、Cubase（VST3）で 0.1.0 のプロジェクトを開いて書き出せることを確かめ、Audio Unit は auval と pluginval で検証しました（Logic Pro では未確認）。Intel Mac の実機と、残りの DAW の確認項目（`docs/TEST_PLAN.md`）は未確認です。
 
 ## 必要な環境
 
