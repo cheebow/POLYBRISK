@@ -3,8 +3,12 @@
 #include "state/Parameters.h"
 #include "state/StateSerializer.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <limits>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -39,11 +43,100 @@ void makeDistinctiveSound (PolyBriskAudioProcessor& processor)
     processor.getMetaState().setAdvancedView (true);
 }
 
-juce::String replaceOnce (const juce::String& text, const juce::String& what, const juce::String& with)
+/** x86_64 で、0.1.0 の期待値 (arm64 で作ったもの) と最後の桁が違い得るパラメーター。
+    arm64 のコンパイラーは範囲の変換 (start + (end - start) * p) に積和演算 (FMA) を使い、x86_64 は使わないため。
+    Rosetta 2 で実際に違ったものだけ (CheebowAudioKit docs/POLYBRISK_RELEASE_CANDIDATE_REPORT.md §4)。 */
+const std::vector<juce::String>& knownX86RoundingIds()
 {
-    jassert (text.contains (what));
-    const int at = text.indexOf (what);
-    return text.substring (0, at) + with + text.substring (at + what.length());
+    static const std::vector<juce::String> list { ids::driveOutput, ids::outputGain, ids::eqLowGain, ids::eqHighGain,
+                                                  ids::reverbDecay, ids::presetLevel, ids::lfoCutoff, ids::phaserRate };
+    return list;
+}
+
+/** 丸めの差として許す幅: そのパラメーターの範囲の端の大きいほうでの float の 1 ULP (観測した差は、どれも 0.5 ULP 以下)。 */
+double roundingTolerance (const juce::String& parameterId)
+{
+    const auto* definition = polybrisk::params::find (parameterId);
+    jassert (definition != nullptr);
+    if (definition == nullptr)
+        return 0.0;
+    const float magnitude = std::max (std::abs (definition->min), std::abs (definition->max));
+    return static_cast<double> (std::nextafter (magnitude, std::numeric_limits<float>::infinity()) - magnitude);
+}
+
+bool isPlainNumber (const juce::String& text)
+{
+    return text.isNotEmpty() && text.containsOnly ("0123456789+-.eE") && text.containsAnyOf ("0123456789");
+}
+
+void collectDifferences (const juce::XmlElement& actual, const juce::XmlElement& expected, const juce::String& path,
+                         const std::vector<juce::String>& roundingIds, juce::StringArray& out)
+{
+    if (actual.isTextElement() || expected.isTextElement())
+    {
+        if (actual.isTextElement() != expected.isTextElement() || actual.getText() != expected.getText())
+            out.add (path + ": text differs");
+        return;
+    }
+
+    if (actual.getTagName() != expected.getTagName())
+    {
+        out.add (path + ": element " + actual.getTagName() + " instead of " + expected.getTagName());
+        return;
+    }
+
+    const auto id = expected.getStringAttribute ("id");
+    const auto here = path + "/" + expected.getTagName() + (id.isNotEmpty() ? "[" + id + "]" : juce::String());
+
+    if (actual.getNumAttributes() != expected.getNumAttributes())
+        out.add (here + ": " + juce::String (actual.getNumAttributes()) + " attributes instead of " + juce::String (expected.getNumAttributes()));
+
+    for (int i = 0; i < std::min (actual.getNumAttributes(), expected.getNumAttributes()); ++i)
+    {
+        const auto name = expected.getAttributeName (i);
+        const auto a = actual.getAttributeValue (i);
+        const auto e = expected.getAttributeValue (i);
+
+        if (actual.getAttributeName (i) != name)
+        {
+            out.add (here + ": attribute " + actual.getAttributeName (i) + " instead of " + name);
+            continue;
+        }
+
+        if (a == e)
+            continue;
+
+        const bool roundingAllowed = expected.getTagName() == "PARAM" && name == "value"
+                                  && std::find (roundingIds.begin(), roundingIds.end(), id) != roundingIds.end()
+                                  && isPlainNumber (a) && isPlainNumber (e)
+                                  && std::abs (a.getDoubleValue() - e.getDoubleValue()) <= roundingTolerance (id);
+        if (! roundingAllowed)
+            out.add (here + " " + name + ": \"" + a + "\" instead of \"" + e + "\"");
+    }
+
+    if (actual.getNumChildElements() != expected.getNumChildElements())
+        out.add (here + ": " + juce::String (actual.getNumChildElements()) + " children instead of " + juce::String (expected.getNumChildElements()));
+
+    for (int i = 0; i < std::min (actual.getNumChildElements(), expected.getNumChildElements()); ++i)
+        collectDifferences (*actual.getChildElement (i), *expected.getChildElement (i), here, roundingIds, out);
+}
+
+/** 2 つの状態の XML の違いを並べる。要素名、属性の名前・順序・値、子の数と順序、XML 宣言を厳密に比べる。
+    違いとしないのは、roundingIds にあるパラメーターの PARAM の value が、どちらも数値で、roundingTolerance 以内のときだけ。 */
+juce::StringArray stateDifferences (const juce::String& actual, const juce::String& expected, const std::vector<juce::String>& roundingIds)
+{
+    juce::StringArray out;
+    const auto declaration = [] (const juce::String& xml) { return xml.upToFirstOccurrenceOf ("<POLYBRISK_STATE", false, false); };
+    if (declaration (actual) != declaration (expected))
+        out.add ("the text before the root element differs");
+
+    const auto a = juce::parseXML (actual);
+    const auto e = juce::parseXML (expected);
+    if (a == nullptr || e == nullptr)
+        out.add ("not XML");
+    else
+        collectDifferences (*a, *e, {}, roundingIds, out);
+    return out;
 }
 
 /** 状態の保存・復元の安全性と互換性 (LEGACY-008、状態と非同期処理)。 */
@@ -51,6 +144,45 @@ class StateSafetyTests final : public juce::UnitTest
 {
 public:
     StateSafetyTests() : juce::UnitTest ("State safety", "statesafety") {}
+
+private:
+    /** text の中の what (ちょうど 1 つあること) を with に置き換える。見つからない・複数あるときは不合格にする。 */
+    juce::String replaceOnce (const juce::String& text, const juce::String& what, const juce::String& with)
+    {
+        const int at = text.indexOf (what);
+        expect (at >= 0 && text.indexOf (at + 1, what) < 0, "the test data must contain this exactly once: " + what);
+        if (at < 0)
+            return text;
+        return text.substring (0, at) + with + text.substring (at + what.length());
+    }
+
+    /** 状態の中の、id が parameterId の PARAM の value 属性だけを newValue にする (いまの値の書き方によらない)。
+        その属性だけが変わり、意図した値で読めることを確かめる。 */
+    juce::String withParamValue (const juce::String& xml, const juce::String& parameterId, const juce::String& newValue)
+    {
+        const auto start = "<PARAM id=\"" + parameterId + "\" value=\"";
+        const int at = xml.indexOf (start);
+        expect (at >= 0 && xml.indexOf (at + 1, start) < 0, "the state must contain exactly one PARAM " + parameterId);
+        if (at < 0)
+            return xml;
+
+        const int valueStart = at + start.length();
+        const int valueEnd = xml.indexOfChar (valueStart, '"');
+        expect (valueEnd >= valueStart && xml.substring (valueStart, valueEnd) != newValue, "the value must change: " + parameterId);
+        const auto result = xml.substring (0, valueStart) + newValue + xml.substring (valueEnd);
+
+        // 違いは、その PARAM の value の 1 つだけで、読むと newValue になる
+        const auto differences = stateDifferences (result, xml, {});
+        expect (differences.size() == 1 && differences[0].startsWith ("/POLYBRISK_STATE/PARAMETERS/PARAM[" + parameterId + "] value:"),
+                parameterId + ": " + differences.joinIntoString ("; "));
+        const auto parsed = juce::parseXML (result);
+        const auto* parameters = parsed != nullptr ? parsed->getChildByName ("PARAMETERS") : nullptr;
+        const auto* param = parameters != nullptr ? parameters->getChildByAttribute ("id", parameterId) : nullptr;
+        expect (param != nullptr && param->getStringAttribute ("value") == newValue, parameterId + ": the new value must be read back as written");
+        return result;
+    }
+
+public:
 
     void runTest() override
     {
@@ -67,9 +199,63 @@ public:
                 processor.getPresetManager().load (6);      // 期待値を作ったときと同じ出発点
                 restoreStateFromXml (processor, saved);
 
-                // 期待値は、0.1.0 のソースのビルドが同じ状態を復元して保存し直したもの
-                expectEquals (stateAsXml (processor), expected, name);
+                // 期待値は、0.1.0 のソースのビルド (arm64) が同じ状態を復元して保存し直したもの
+                const auto actual = stateAsXml (processor);
+               #if defined (__x86_64__)
+                // x86_64 では、knownX86RoundingIds の値の最後の桁だけを許す (ほかは arm64 と同じく厳密)
+                const auto differences = stateDifferences (actual, expected, knownX86RoundingIds());
+                expect (differences.isEmpty(), juce::String (name) + ": " + differences.joinIntoString ("; "));
+               #else
+                expectEquals (actual, expected, name);
+               #endif
             }
+        }
+
+        beginTest ("The x86_64 comparison of states allows only the known rounding of the known parameters");
+        {
+            const auto expected = readFixture ("state-0.1.0-anthem-saw.expected.xml").trim();
+            const auto& known = knownX86RoundingIds();
+            const auto differencesOf = [&] (const juce::String& actual) { return stateDifferences (actual, expected, known); };
+            const auto valueOf = [] (const juce::String& xml, const juce::String& id)
+            {
+                const auto start = "<PARAM id=\"" + id + "\" value=\"";
+                return xml.fromFirstOccurrenceOf (start, false, false).upToFirstOccurrenceOf ("\"", false, false);
+            };
+
+            expect (differencesOf (expected).isEmpty());
+
+            // Rosetta 2 で実際に出た値 (§4 の例) は許す
+            expect (differencesOf (withParamValue (withParamValue (expected, ids::outputGain, "0.0"), ids::eqLowGain, "-2.0")).isEmpty());
+
+            // 許す幅の中と外 (output.gain: 範囲 -60〜12 dB、1 ULP = 3.8e-6)
+            const double gain = valueOf (expected, ids::outputGain).getDoubleValue();
+            const double tolerance = roundingTolerance (ids::outputGain);
+            expect (tolerance > 3.0e-6 && tolerance < 4.0e-6);
+            expect (differencesOf (withParamValue (expected, ids::outputGain, juce::String (gain + 0.9 * tolerance, 17))).isEmpty());
+            expectEquals (differencesOf (withParamValue (expected, ids::outputGain, juce::String (gain + 3.0 * tolerance, 17))).size(), 1);
+            expectEquals (differencesOf (withParamValue (expected, ids::outputGain, "1.0")).size(), 1);
+            expectEquals (differencesOf (withParamValue (expected, ids::outputGain, "0.0abc")).size(), 1);
+
+            // 一覧にないパラメーターは、最後の桁の違いも違いとする
+            const auto decay = valueOf (expected, ids::ampDecay);
+            const auto nextDecay = juce::String (std::nextafter (decay.getDoubleValue(), 1.0e9), 17);
+            expectEquals (differencesOf (withParamValue (expected, ids::ampDecay, nextDecay)).size(), 1);
+
+            // 状態の欠落・追加、ほかの属性、構造、宣言の違いは、どれも違いとする
+            const auto gainParam = "<PARAM id=\"output.gain\" value=\"" + valueOf (expected, ids::outputGain) + "\"/>";
+            expect (! differencesOf (replaceOnce (expected, gainParam, "")).isEmpty(), "a missing PARAM");
+            expect (! differencesOf (replaceOnce (expected, gainParam, gainParam + "<PARAM id=\"x.y\" value=\"0.0\"/>")).isEmpty(), "an extra PARAM");
+            expect (! differencesOf (replaceOnce (expected, gainParam, "<PARAM value=\"" + valueOf (expected, ids::outputGain) + "\" id=\"output.gain\"/>")).isEmpty(), "attribute order");
+            expect (! differencesOf (replaceOnce (expected, "id=\"output.gain\"", "id=\"output.gain\" extra=\"1\"")).isEmpty(), "an extra attribute");
+            expect (! differencesOf (replaceOnce (expected, "<META>", "<META><X/>")).isEmpty(), "an extra element in META");
+            expect (! differencesOf (expected.upToFirstOccurrenceOf ("<META>", false, false) + "</POLYBRISK_STATE>").isEmpty(), "META missing");
+            expect (! differencesOf (expected.replace ("Anthem Saw", "Anthem Saw 2")).isEmpty(), "the preset name");
+            expect (! differencesOf (replaceOnce (expected, "stateVersion=\"1\"", "stateVersion=\"2\"")).isEmpty(), "the state version");
+            expect (! differencesOf (replaceOnce (expected, "encoding=\"UTF-8\"", "encoding=\"utf-8\"")).isEmpty(), "the XML declaration");
+            expect (! differencesOf ("<POLYBRISK_STATE").isEmpty(), "not XML");
+
+            // 許すのは value だけ: 一覧のパラメーターでも、id の違いは違いとする
+            expect (! differencesOf (replaceOnce (expected, "id=\"output.gain\"", "id=\"fx.drive.output\"")).isEmpty(), "a renamed id");
         }
 
         beginTest ("0.1.0 could save value=\"nan\" (LEGACY-004): that parameter gets its default, everything else is restored");
@@ -211,9 +397,8 @@ public:
             expectEquals (raw (*p, ids::oscA.unisonVoices), 7.0f);
 
             // 範囲の外はクランプ。指数の書き方、前後の空白も読める
-            p = restored (replaceOnce (replaceOnce (replaceOnce (valid, "<PARAM id=\"amp.attack\" value=\"6.0\"/>", "<PARAM id=\"amp.attack\" value=\"1e30\"/>"),
-                                                    "<PARAM id=\"amp.sustain\" value=\"85.0\"/>", "<PARAM id=\"amp.sustain\" value=\"-1.0e+3\"/>"),
-                                       "<PARAM id=\"amp.decay\" value=\"799.9996948242188\"/>", "<PARAM id=\"amp.decay\" value=\" 2.5e2 \"/>"));
+            // (値の書き方は、アーキテクチャによって最後の桁が違うので、属性を id で特定して書き換える)
+            p = restored (withParamValue (withParamValue (withParamValue (valid, ids::ampAttack, "1e30"), ids::ampSustain, "-1.0e+3"), ids::ampDecay, " 2.5e2 "));
             expectEquals (raw (*p, ids::ampAttack), polybrisk::params::find (ids::ampAttack)->max);
             expectEquals (raw (*p, ids::ampSustain), polybrisk::params::find (ids::ampSustain)->min);
             expectWithinAbsoluteError (raw (*p, ids::ampDecay), 250.0f, 0.001f);
@@ -230,10 +415,11 @@ public:
             expectEquals (p->getMetaState().getPresetInfo().name, juce::String ("Init"));
 
             // 範囲外の番号のマクロは読み飛ばす (そのマクロは初期状態)。予約済みの CC は「なし」、知らないカーブは Linear
-            p = restored (replaceOnce (replaceOnce (valid, "<MACRO index=\"2\"", "<MACRO index=\"9\""), "cc=\"-1\"", "cc=\"64\"")
+            p = restored (replaceOnce (replaceOnce (valid, "<MACRO index=\"2\"", "<MACRO index=\"9\""), "name=\"Bright\" cc=\"-1\"", "name=\"Bright\" cc=\"64\"")
                               .replace ("deltaMax=\"0.2000000029802322\" curve=\"0\"", "deltaMax=\"55.0\" curve=\"99\""));
             expectEquals (p->getMetaState().getMacro (1).name, juce::String ("Macro 2"));
             expectEquals (p->getMetaState().getMacro (0).name, juce::String ("Bright"));
+            expectEquals (p->getMetaState().getMacro (0).cc, -1);
             expectEquals (p->getMetaState().getMacro (0).mappings[0].deltaMax, 1.0f);
             expect (p->getMetaState().getMacro (0).mappings[0].curve == polybrisk::macro::Curve::linear);
             expectEquals (raw (*p, ids::ampAttack), 6.0f);

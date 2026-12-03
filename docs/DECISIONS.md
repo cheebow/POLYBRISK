@@ -1200,3 +1200,14 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - 品質改善（D-081、D-082）を出す版を **0.1.1** とする。`CMakeLists.txt` の `project(PolyBrisk VERSION …)` を 0.1.1 にした。変更はこの 1 行だけ（`scripts/package.sh` もこの行から版を読む。AU の版の番号 `0x101` も、ここから決まる）。
 - 変えていないもの: Bundle ID（`info.cheebow.polybrisk`）、VST3 のクラス ID、AU の識別子（`aumu Pbrk Chbw`）、パラメーターの ID・名前・順序・範囲・既定値、状態の形式（`stateVersion` 1。状態には製品の版を書かない）、プリセットの `schemaVersion`、Factory プリセット、最低 macOS（12.0）、JUCE と依存ライブラリ、音源エンジンの動作。
 - 検証（リリース候補の自動検証、署名・公証）の結果は `../CheebowAudioKit/docs/POLYBRISK_RELEASE_CANDIDATE_REPORT.md`。
+
+## D-084 状態のテストを x86_64（Rosetta 2）でも通るようにする（2026-12-03、ユーザーの指示）
+
+- **経緯**: 0.1.1 の候補の `polybrisk_tests` は、arm64 では全件合格、x86_64 では 9 件が不合格だった。0.1.0 の状態の fixture の期待値（`tests/fixtures/state-0.1.0-*.expected.xml`）は arm64 で作ったもので、arm64 のコンパイラーは範囲の変換（`start + (end - start) * p`）に積和演算（FMA）を使うため、x86_64 では一部のパラメーターの値が最後の桁で違う。残りの 3 件は、テストが `amp.decay` の値を arm64 の文字列（`799.9996948242188`）で探して置き換えていたため（x86_64 は `800.0000610351562` と書く）。製品の動作の違いではない。
+- **テストだけを変えた**（`tests/state/StateSafetyTests.cpp`。製品のコードと fixture は変えていない）:
+  - arm64（と x86_64 以外）では、これまでどおり XML 全体を文字列として厳密に比べる。
+  - x86_64 では、XML を要素ごとに比べる。要素名、属性の名前・順序・値、子の数と順序、XML 宣言は厳密。違いを許すのは、Rosetta 2 で実際に違った 8 つのパラメーター（`fx.drive.output`、`output.gain`、`fx.eq.lowGain`、`fx.eq.highGain`、`fx.reverb.decay`、`preset.level`、`lfo.cutoff`、`fx.phaser.rate`）の `PARAM` の `value` が、どちらも数値で、そのパラメーターの範囲の端の大きいほうでの float の 1 ULP 以内のときだけ（観測した差は、どれも 0.5 ULP 以下）。
+  - この比較そのものをテストした（両方のアーキテクチャで実行する）: 実際に出た値と幅の中は許す。幅の外、数値でない値、一覧にないパラメーターの最後の桁、`PARAM` の欠落と追加、属性の順序と追加、ほかの要素・属性、版、XML 宣言の違いは、どれも違いとする。
+  - 状態の中の値の書き換えは、`PARAM` を id で特定して `value` 属性だけを変える方法にした。その属性だけが変わったこと（ほかの違いがないこと）と、読むと書いた値になることを確かめる。
+  - 文字列の置き換えの補助は、対象がちょうど 1 つあることを確かめ、なければ不合格にする（以前は Release では確かめていなかった）。これで、`cc="-1"` が 4 つのマクロにあり、先頭（Bright）だけを置き換えていた箇所が見つかったので、対象を `name="Bright" cc="-1"` と明示し、CC 64 が「なし」になることの確認を足した（意味は以前と同じ）。
+- **結果**: arm64、x86_64 とも 268,324 件合格、失敗 0。リリースの対象は `27330bd` のままで、製品は作り直していない（`../CheebowAudioKit/docs/POLYBRISK_POSTINSTALL_REPORT.md`）。
