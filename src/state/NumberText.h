@@ -9,8 +9,8 @@
     値が得られなかった側は、いまの値をそのまま使う。小数点は、ホストがプロセスに設定したロケールにかかわらず、常に '.'。
     JUCE に依存しない (LEGACY-004 / LEGACY-008)。
 
-    CheebowAudioKit の NumberText とは受け付ける形が違う (Kit は前後の空白、inf / nan、double の正規化数より小さい値を
-    受け付ける) ので、POLYBRISK の規則としてここに残す (docs/DECISIONS.md D-085)。JSON の数値の検査は Kit の
+    CheebowAudioKit の NumberText とは受け付ける形が違う (Kit は前後の空白、double の正規化数より小さい値 (0 や非正規化数に
+    なる)、指数が 5 桁以上の 0 や極小の値 ("0e99999"、"1e-99999999999") を受け付ける。inf / nan はどちらも拒否する) ので、POLYBRISK の規則としてここに残す (docs/DECISIONS.md D-085)。JSON の数値の検査は Kit の
     cheebow::audio::jsonHasUnsafeNumber (state/PresetSerializer.cpp)。 */
 namespace polybrisk::text
 {
