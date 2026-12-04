@@ -73,7 +73,9 @@
 
 ### 検証で守ること
 
-- 依存ライブラリは取得し直さない: `-DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/external/_deps/juce-src"` と `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` で、取得済みの JUCE を参照する。ビルドフォルダーごとに `-DFETCHCONTENT_BASE_DIR="$build/_deps"` を付けると、既存のビルドと中間生成物を共有しない。
+- JUCE は取得し直さない: `-DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/external/_deps/juce-src"` で、取得済みの JUCE を参照する。ビルドフォルダーごとに `-DFETCHCONTENT_BASE_DIR="$build/_deps"` を付けると、既存のビルドと中間生成物を共有しない。
+- CheebowAudioKit SDK（`docs/DECISIONS.md` D-085）は、`CMakeLists.txt` で固定した完全なコミットを、構成のときに取得して中身を確かめる（`<ビルド>/polybrisk-kit-source.txt` の `kind=sdk`）。そのため `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` は使わない（SDK を取得できない。配布用ビルドは拒否する）。公開前の SDK は `-DPOLYBRISK_KIT_SDK_REPOSITORY=file://<ローカルの SDK のリポジトリー>` で渡す。Kit と一緒に変えるときだけ `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の CheebowAudioKit>`（構成が `local-kit-…` と表示する）。配布用ビルド（`-DPOLYBRISK_DISTRIBUTION_BUILD=ON`、`scripts/package.sh`）は、手元の Kit を拒否し、固定した SDK だけを使う。SDK の側を直接直さない（直すのは CheebowAudioKit の開発リポジトリー）。
+- ファイルの書き込みのテストの注入口（`src/state/SafeFileFaults.h`）は、テストのプログラム（`polybrisk_tests`）だけに入る。プラグインと開発ツールに入っていないことは CTest `polybrisk_no_file_faults` が確かめる（プラグインのターゲットもビルドしたフォルダーで実行する）。
 - ユーザーの実際のデータ（`~/Library/Application Support/POLYBRISK`）を使わない・変えない。テストは一時フォルダーを使う（`POLYBRISK_TEST_TEMP_DIR` で場所を変えられる）。テストや開発ツールを実行するときに `CFFIXED_USER_HOME` を一時フォルダーに向けると、プリセットの場所を省略したコードも実際のフォルダーを読まない。
 - 開発ツール（`polybrisk_render`）は、既にあるファイルを置き換えない。毎回新しい出力先を指定する。意図して上書きするときだけ `--overwrite` を付ける。
 - 事故や意図しない変更が起きたら、それ以上の操作を止めて、状況を報告する。

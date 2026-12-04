@@ -3,7 +3,7 @@
 #include "TestHelpers.h"
 #include "state/Parameters.h"
 #include "state/PresetSerializer.h"
-#include "state/SafeFile.h"
+#include "state/SafeFileFaults.h"
 
 #include <cerrno>
 #include <iostream>

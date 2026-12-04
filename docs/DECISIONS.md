@@ -1211,3 +1211,21 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
   - 状態の中の値の書き換えは、`PARAM` を id で特定して `value` 属性だけを変える方法にした。その属性だけが変わったこと（ほかの違いがないこと）と、読むと書いた値になることを確かめる。
   - 文字列の置き換えの補助は、対象がちょうど 1 つあることを確かめ、なければ不合格にする（以前は Release では確かめていなかった）。これで、`cc="-1"` が 4 つのマクロにあり、先頭（Bright）だけを置き換えていた箇所が見つかったので、対象を `name="Bright" cc="-1"` と明示し、CC 64 が「なし」になることの確認を足した（意味は以前と同じ）。
 - **結果**: arm64、x86_64 とも 268,324 件合格、失敗 0。リリースの対象は `27330bd` のままで、製品は作り直していない（`../CheebowAudioKit/docs/POLYBRISK_POSTINSTALL_REPORT.md`）。
+
+## D-085 ファイルの安全な保存と JSON の数値の検査を CheebowAudioKit SDK の Core へ移す（Kit 段階 6-2、2026-12-04、ユーザーの指示）
+
+- 利用者の指示（CheebowAudioKit D-047・D-049・D-050）: 既存の製品を Kit に基づくシリーズへ移す。製品固有の見た目・操作性・DSP は変えず、共通化できる内部実装を Kit へ移す。Kit の開発リポジトリーは Private のまま、POLYBRISK は公開の **CheebowAudioKit SDK**（`cheebow/CheebowAudioKit-SDK`）の完全なコミット SHA を FetchContent で参照する。Kit のソースの写しは持たない。FMLUME（D-069・D-070）と同じ仕組み。
+- **Kit へ移したもの**（`src/state/SafeFile.*` は、Kit の `cheebow::audio::files` の上の薄い層になった）:
+  - 一時ファイルへの書き込み、fsync、名前の付け方（新規・確認済みの置換・上書き）、`moveFileAsNew`、フォルダーのロック（flock）、`FileStamp`。
+  - JSON の数値の検査 `jsonHasUnsafeNumber`（JUCE の解析器へ渡す前。`preset::parseJson` だけが使う）。
+- **製品に残したもの**: 利用者に見える文面（0.1.1 と同じ。Kit の結果の種類と段階から作る）、鍵ファイルの名前 `.lock`、待ち時間 3000 ms、一時ファイルの接頭辞 `.polybrisk-`、ユーザーデータの場所、ファイルの形式、`PresetManager` の保存・読み込み・削除・上書きの確認。**NumberText**（`isDecimal`・`parseDecimal`・`parseInteger`・`parseValueText`）は製品に残す: Kit の `parseNumber` は前後の空白、`inf`・`nan`、アンダーフロー（`1e-400` → 0）、仮数が 0 の長い指数（`0e99999`）を受け付け、POLYBRISK の入力の仕様（拒否する）と違う。`ValueText` も範囲の丸めと単位の扱いが違う。COMMONIZATION_PLAN の「一致しなければ製品のものを残す」による。
+- **意図した動作の違い**（どれも安全側。保存できるファイル・読めるファイルは変わらない）:
+  - JSON の数値の検査は、Kit の規則として「`-` の後には数字が要る」を加えた。0.1.1 は、`-` の後が数字でない数値を検査で止めず、JUCE の解析器へ渡していた（JUCE 9.0.6 の解析器は `-` の次の 1 文字を種類を問わず最初の桁として積むので、`-a` に 18 桁が続くものなどが検査を通り、解析器の中で符号付き整数のあふれになりえた。手で作った・壊れたプリセットや状態を読んだときだけ。Kit の LEGACY-029）。正当な JSON（RFC 8259）の数値は、必ず `-` の後に数字が来るので、正当なプリセットは拒否されない。Factory 128 音色と、POLYBRISK が書き出すプリセットは、これまでどおり読める（`tests/state/PresetTests.cpp` の Factory・往復・Import / Export のテスト）。
+  - 確認済みの上書き（Export で既存のファイルを置き換える）: 利用者が置き換えを確認した時点の `FileStamp` で照合する。`exportToChosenFile` は、ファイルの選択の画面が返った直後に `FileStamp` を取り、それを承認済みとして渡す（0.1.1 は置き換える直前に取り直していた）。画面の中で利用者が選んでから画面が閉じるまでの間の変更は観測できない（JUCE の画面の制約）。照合したあと名前を与えるまでの短い間に、ロックを使わないほかのプログラムが変えた場合は防げない（協調するほかの POLYBRISK は、同じファイルのロックで待つ）。
+  - 同じスレッドが同じフォルダーのロックをもう一度取ろうとしたとき、0.1.1 は 3 秒待ってから「in use by another POLYBRISK」と言った。いまは待たずに同じ文面を返す（Kit の `lockRecursive`）。
+  - `FileStamp` を読めない（`lstat` が ENOENT 以外で失敗する）ファイルは、同じファイルとも未変更とも扱わない（Kit の K-1・K-2 と同じ版の修正）。
+  - テストの注入口（`src/state/SafeFileFaults.h`、`POLYBRISK_FILE_FAULTS`）は、テストのプログラムだけに入る。0.1.1 の製品のバイナリーには、何もしない注入口が入っていた。CTest `polybrisk_no_file_faults` が、プラグイン・Standalone・開発ツールに入っていないことを確かめる（対照として、テストのプログラムには入っていることも確かめる）。
+- **変えていないもの**: 識別子、パラメーター（ID・順序・範囲・意味）、状態・プリセット・設定の形式、Factory 音色、DSP、UI、利用者に見える文面、版（0.1.1）。新しいファイルを作るとき、1 回の操作での「なければ作る」ができないディスク（exFAT など）では、0.1.1 と同じく名前を確保してから移す（Kit の `NewFileGuarantee::cooperative`）。
+- **依存の管理**（`CMakeLists.txt`）: `POLYBRISK_KIT_SDK_VERSION`（0.2.0）、`POLYBRISK_KIT_SDK_COMMIT`（SDK のリポジトリーのコミット）、`POLYBRISK_KIT_SOURCE_COMMIT`（その SDK の元の Kit のコミット）、`POLYBRISK_KIT_SDK_REPOSITORY`（キャッシュ変数）。取得したものの `SDK-MANIFEST.json`、全ファイルの SHA-256、余分なファイルがないことを確かめ、使った Kit を `<ビルド>/polybrisk-kit-source.txt` に書く。開発では `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の Kit>` を使える。**配布用ビルド**（`-DPOLYBRISK_DISTRIBUTION_BUILD=ON`、`scripts/package.sh`）は、手元の Kit（キャッシュに残ったものを含む）、`FETCHCONTENT_FULLY_DISCONNECTED`・`UPDATES_DISCONNECTED`、開発用の識別子、自動コピーを拒否する。`scripts/test_cmake_guards.sh` が確かめる。
+- **CI**: `.github/workflows/build.yml` を加えた（構成・自動コピーが OFF であることの確認・ビルド・CTest・構成の検査）。製品ページの公開（`pages.yml`）の成功は、製品のビルドの検証ではない。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6_2_POLYBRISK_REPORT.md`。

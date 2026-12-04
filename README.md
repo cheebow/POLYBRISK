@@ -43,8 +43,9 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 |---|---|
 | macOS | 26.7.3（Apple Silicon）。ビルド対象は macOS 12.0 以降。開発用のビルドは arm64、配布用（`scripts/package.sh`）は Universal |
 | Xcode | 27.2（Command Line Tools を含む） |
-| CMake | 4.4.5（3.22 以上が必要） |
+| CMake | 4.4.5（3.25 以上が必要。CheebowAudioKit SDK の要件） |
 | JUCE | 9.0.6。初回の CMake 構成時に `external/_deps/` へ自動取得（ネットワーク接続が必要） |
+| CheebowAudioKit SDK | [`cheebow/CheebowAudioKit-SDK`](https://github.com/cheebow/CheebowAudioKit-SDK)（ファイルの安全な保存、フォルダーのロック、JSON の数値の検査）。CMake の構成のときに、`CMakeLists.txt` で固定したコミットを自動で取得し、中身を確かめます（ネットワーク接続が必要） |
 
 ## ビルド
 

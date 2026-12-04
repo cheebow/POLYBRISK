@@ -34,6 +34,7 @@ rm -rf "$ARTEFACTS"        # 前の名前やバージョンの成果物を残さ
 cmake -S "$ROOT" -B "$BUILD" \
       -DCMAKE_BUILD_TYPE=Release \
       "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+      -DPOLYBRISK_DISTRIBUTION_BUILD=ON \
       -DPOLYBRISK_DEV_IDENTITY=OFF \
       -DPOLYBRISK_COPY_PLUGIN=OFF \
       -DPOLYBRISK_BUILD_TESTS=OFF > "$BUILD/configure.log" 2>&1 || { tail -30 "$BUILD/configure.log"; exit 1; }

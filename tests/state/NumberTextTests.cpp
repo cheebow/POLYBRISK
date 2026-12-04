@@ -1,6 +1,9 @@
 #include <juce_core/juce_core.h>
 
 #include "state/NumberText.h"
+#include "state/PresetSerializer.h"
+
+#include <cheebow/audio/JsonSafety.h>
 
 #include <clocale>
 #include <cmath>
@@ -8,6 +11,7 @@
 namespace
 {
 namespace text = polybrisk::text;
+using cheebow::audio::jsonHasUnsafeNumber;     // CheebowAudioKit SDK の Core (Q02)。0.1.1 までは POLYBRISK の text:: にあった
 
 /** 数値として読む文字列の規則 (LEGACY-004 / LEGACY-008)。 */
 class NumberTextTests final : public juce::UnitTest
@@ -114,36 +118,56 @@ public:
 
         beginTest ("JSON text: numbers that overflow an integer accumulator are found before parsing");
         {
-            expect (! text::jsonHasUnsafeNumber (R"({ "a": 1, "b": -2.5, "c": 1e10, "d": 1.0e-300, "e": 123456789012345678 })"));
-            expect (! text::jsonHasUnsafeNumber (R"({ "a": 0.12345678901234567890123456789 })"));       // 小数部の桁は数えない
-            expect (! text::jsonHasUnsafeNumber (R"({ "name": "1e99999999999", "id": "12345678901234567890123" })"));   // 文字列の中は見ない
-            expect (! text::jsonHasUnsafeNumber (R"({ "name": "a \" 1e99999999999 \\", "v": 1 })"));    // エスケープされた引用符
-            expect (! text::jsonHasUnsafeNumber (R"({ "a": 1e0000000001 })"));
+            expect (! jsonHasUnsafeNumber (R"({ "a": 1, "b": -2.5, "c": 1e10, "d": 1.0e-300, "e": 123456789012345678 })"));
+            expect (! jsonHasUnsafeNumber (R"({ "a": 0.12345678901234567890123456789 })"));       // 小数部の桁は数えない
+            expect (! jsonHasUnsafeNumber (R"({ "name": "1e99999999999", "id": "12345678901234567890123" })"));   // 文字列の中は見ない
+            expect (! jsonHasUnsafeNumber (R"({ "name": "a \" 1e99999999999 \\", "v": 1 })"));    // エスケープされた引用符
+            expect (! jsonHasUnsafeNumber (R"({ "a": 1e0000000001 })"));
 
-            expect (text::jsonHasUnsafeNumber (R"({ "a": 1e99999999999 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ "a": 1E-99999 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ "a": 1e+12345 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ "a": 1234567890123456789 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ "a": -12345678901234567890123.5 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ "name": "ok", "a": [1, 2, 99999999999999999999] })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": 1e99999999999 })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": 1E-99999 })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": 1e+12345 })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": 1234567890123456789 })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": -12345678901234567890123.5 })"));
+            expect (jsonHasUnsafeNumber (R"({ "name": "ok", "a": [1, 2, 99999999999999999999] })"));
         }
 
         beginTest ("JSON text: a string ends with the kind of quote that opened it (JUCE reads '...' as a string too)");
         {
             // 単引用符の文字列の中の二重引用符は、文字列を始めない: そのあとの数値は、文字列の外にある (S-2)
-            expect (text::jsonHasUnsafeNumber (R"({ "name": '"', "x": 1e99999999999 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ 'name': 'a " b', "x": 12345678901234567890 })"));
-            expect (text::jsonHasUnsafeNumber (R"({ "name": "it's", "x": 1e99999 })"));              // 二重引用符の中の単引用符
-            expect (text::jsonHasUnsafeNumber (R"({ "a": 'it\'s "x"', "x": -1E+123456 })"));          // エスケープされた単引用符
-            expect (text::jsonHasUnsafeNumber (R"({ "a": "say \"hi\" 'x", 'b': '\\', "x": 99999999999999999999 })"));
-            expect (text::jsonHasUnsafeNumber (R"(['"', '"', 1e55555])"));
+            expect (jsonHasUnsafeNumber (R"({ "name": '"', "x": 1e99999999999 })"));
+            expect (jsonHasUnsafeNumber (R"({ 'name': 'a " b', "x": 12345678901234567890 })"));
+            expect (jsonHasUnsafeNumber (R"({ "name": "it's", "x": 1e99999 })"));              // 二重引用符の中の単引用符
+            expect (jsonHasUnsafeNumber (R"({ "a": 'it\'s "x"', "x": -1E+123456 })"));          // エスケープされた単引用符
+            expect (jsonHasUnsafeNumber (R"({ "a": "say \"hi\" 'x", 'b': '\\', "x": 99999999999999999999 })"));
+            expect (jsonHasUnsafeNumber (R"(['"', '"', 1e55555])"));
 
             // 文字列の中にあるものは、どちらの引用符でも数値として見ない
-            expect (! text::jsonHasUnsafeNumber (R"({ "name": '1e99999999999', "id": '12345678901234567890123' })"));
-            expect (! text::jsonHasUnsafeNumber (R"({ "name": '" 1e99999999999 "', "v": 1 })"));
-            expect (! text::jsonHasUnsafeNumber (R"({ "name": "' 1e99999999999 '", "v": 1 })"));
-            expect (! text::jsonHasUnsafeNumber (R"({ "name": 'a \' 12345678901234567890 \\', "v": 1.5e10 })"));
-            expect (! text::jsonHasUnsafeNumber (R"({ "a": "x\\", "b": '"', "c": "'", "d": 123456789012345678 })"));
+            expect (! jsonHasUnsafeNumber (R"({ "name": '1e99999999999', "id": '12345678901234567890123' })"));
+            expect (! jsonHasUnsafeNumber (R"({ "name": '" 1e99999999999 "', "v": 1 })"));
+            expect (! jsonHasUnsafeNumber (R"({ "name": "' 1e99999999999 '", "v": 1 })"));
+            expect (! jsonHasUnsafeNumber (R"({ "name": 'a \' 12345678901234567890 \\', "v": 1.5e10 })"));
+            expect (! jsonHasUnsafeNumber (R"({ "a": "x\\", "b": '"', "c": "'", "d": 123456789012345678 })"));
+        }
+
+        beginTest ("JSON text: '-' must be followed by a digit (the Kit's check; 0.1.1 did not look at this)");
+        {
+            // JUCE は '-' の次の 1 文字 (空白は飛ばす) を、数字でなくても最初の桁として 64 bit 整数に積む。そのあとに
+            // 数字が続くと、18 桁以下でもあふれる。正しい JSON では、文字列の外の '-' の次は必ず数字
+            expect (jsonHasUnsafeNumber (R"({ "a": -a })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": -.5 })"));
+            expect (jsonHasUnsafeNumber (R"({ "a": -})"));
+            expect (jsonHasUnsafeNumber ("{ \"a\": -\xc3\xa9" "123456789012345678 }"));    // 非 ASCII の文字のあとに 18 桁
+            expect (jsonHasUnsafeNumber (R"({ "a": [1, -x99999999999999999] })"));
+
+            expect (! jsonHasUnsafeNumber (R"({ "a": -1, "b": - 2, "c": -0.5e-3, "d": [-1,-2] })"));      // '-' の後の空白は JUCE が飛ばす
+            expect (! jsonHasUnsafeNumber (R"({ "name": "-a -. - x", 'tag': '-' })"));                     // 文字列の中の '-' は見ない
+
+            // プリセット・設定の読み込みの入口 (preset::parseJson) は、JUCE のパーサーへ渡す前に断る
+            juce::var parsed;
+            expect (polybrisk::preset::parseJson (R"({ "name": "x", "value": -a })", parsed).failed());
+            expect (polybrisk::preset::parseJson (R"({ "name": "x", "value": 1e99999 })", parsed).failed());
+            expect (polybrisk::preset::parseJson (R"({ "name": "-x", "value": -2.5 })", parsed).wasOk());
         }
 
         beginTest ("The decimal point is '.', whatever locale the host has set");

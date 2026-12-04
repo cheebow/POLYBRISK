@@ -13,4 +13,6 @@ if [ ! -d "$BUILD_DIR" ]; then
 fi
 
 cmake --build "$BUILD_DIR" --target polybrisk_tests --parallel "$(sysctl -n hw.ncpu)"
-ctest --test-dir "$BUILD_DIR" --output-on-failure
+# polybrisk_no_file_faults は、プラグインのターゲットもビルドしたフォルダーで実行する (ここではテストだけをビルドするので除く。
+# build/Debug・build/Release は自動コピーが ON で構成されているので、ここでプラグインをビルドしない)
+ctest --test-dir "$BUILD_DIR" --output-on-failure -E polybrisk_no_file_faults

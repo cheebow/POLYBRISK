@@ -8,6 +8,11 @@
 #include <functional>
 #include <vector>
 
+namespace cheebow::audio::files
+{
+struct FileStamp;   // state/SafeFile.h (CheebowAudioKit SDK)
+}
+
 namespace polybrisk
 {
 
@@ -152,6 +157,10 @@ public:
         mayReplaceExisting が true のとき (保存ダイアログが、まさにそのファイルについて確認を取ったとき) だけ。
         そのあいだに別のものに変わっていたら、置き換えない。 */
     juce::Result exportCurrent (const juce::File& destination, bool mayReplaceExisting = false) const;
+
+    /** exportCurrent の、確認をもらった時点のファイル (agreed。files::stampOf で、確認の直後に取ったもの) を渡す形。
+        destination が、そのあいだに agreed のファイルでなくなっていたら置き換えない。 */
+    juce::Result exportCurrent (const juce::File& destination, bool mayReplaceExisting, const cheebow::audio::files::FileStamp& agreed) const;
 
     /** 保存ダイアログが返したファイルへ書き出す。拡張子を .json に補う。
         既にあるファイルを置き換えるのは、それが、ダイアログの返した名前のファイルそのものであるときだけ

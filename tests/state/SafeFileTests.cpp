@@ -1,5 +1,5 @@
 #include "TestHelpers.h"
-#include "state/SafeFile.h"
+#include "state/SafeFileFaults.h"
 
 #include <cerrno>
 #include <unistd.h>
@@ -61,7 +61,7 @@ public:
         {
             const FaultScope faults;
             const TempFolder temp;
-            const auto bystander = temp.folder.getChildFile (".polybrisk-collision.tmp");
+            const auto bystander = temp.folder.getChildFile (files::FileFaults::collisionName);
             bystander.replaceWithText ("someone else's file");
 
             files::fileFaults().temporaryNameCollisions = 3;
@@ -110,7 +110,7 @@ public:
                 files::SafeFileWriter writer (file);
                 writer.write (replacement.toRawUTF8(), replacement.getNumBytesAsUTF8());
                 const bool finished = writer.finish().wasOk();
-                expect (! (finished && writer.publishReplacing (files::FileStamp::of (file)).wasOk()));
+                expect (! (finished && writer.publishReplacing (files::stampOf (file)).wasOk()));
                 expectEquals (file.loadFileAsString(), original);
             }
 
@@ -135,7 +135,7 @@ public:
                 return writer.publishReplacing (agreed);
             };
 
-            const auto agreed = files::FileStamp::of (file);
+            const auto agreed = files::stampOf (file);
             expect (agreed.exists);
 
             // 確認のあとで、だれかが中身を変えた (長さも変わる)
@@ -144,7 +144,7 @@ public:
             expectEquals (file.loadFileAsString(), juce::String ("version 2, written by someone else"));
 
             // 確認のあとで消えた
-            const auto agreedAgain = files::FileStamp::of (file);
+            const auto agreedAgain = files::stampOf (file);
             file.deleteFile();
             expect (publish (agreedAgain, "mine").status == Status::targetChanged);
             expect (! file.exists());
@@ -155,7 +155,7 @@ public:
 
             // 確認したままのファイルなら置き換える
             file.replaceWithText ("version 3");
-            expect (publish (files::FileStamp::of (file), "mine").wasOk());
+            expect (publish (files::stampOf (file), "mine").wasOk());
             expectEquals (file.loadFileAsString(), juce::String ("mine"));
             expect (! hasTemporaryFiles (temp.folder));
         }

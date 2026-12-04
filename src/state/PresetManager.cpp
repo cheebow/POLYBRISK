@@ -815,9 +815,10 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
         return check;
 
     // 同じファイルかどうかは、名前ではなくファイルそのもので比べる (大文字小文字を区別しないディスクでは、綴りだけが違う)
-    const auto sourceStamp = files::FileStamp::of (entry.file);
-    const auto targetStamp = files::FileStamp::of (target);
-    const bool sameFile = targetStamp.exists && targetStamp.device == sourceStamp.device && targetStamp.inode == sourceStamp.inode;
+    const auto sourceStamp = files::stampOf (entry.file);
+    const auto targetStamp = files::stampOf (target);
+    const bool sameFile = targetStamp.exists && ! targetStamp.unreadable && ! sourceStamp.unreadable
+                          && targetStamp.device == sourceStamp.device && targetStamp.inode == sourceStamp.inode;
 
     if (targetStamp.exists && ! sameFile)
         return juce::Result::fail ("A preset with that name already exists");
@@ -936,6 +937,11 @@ juce::Result PresetManager::exportToChosenFile (const juce::File& chosenInDialog
 {
     const auto target = chosenInDialog.withFileExtension ("json");
 
+    // ダイアログが置き換えの確認を取った時点に、いちばん近いのはここ (ダイアログから戻った直後)。そのときのファイルを
+    // 先に覚え、音色を書き出したあとで置き換える瞬間に、まだそのファイルであることを確かめる。ダイアログの中で利用者が
+    // 確認してから、ここへ戻るまでのあいだの変更は、見分けられない (システムのダイアログの中のことは見えない)
+    const auto agreed = files::stampOf (target);
+
     // ダイアログが確認したのは、返した名前のファイル。書き出し先がそれと同じファイルだと言えるのは、
     //   - 名前が 1 文字も違わない、または
     //   - 名前の綴りは違うが、ディスクの上で同じ 1 つのファイルを指している (大文字小文字を区別しないディスクの x.JSON と x.json)
@@ -949,10 +955,16 @@ juce::Result PresetManager::exportToChosenFile (const juce::File& chosenInDialog
         confirmed = chosenId != 0 && chosenId == target.getFileIdentifier();
     }
 
-    return exportCurrent (target, confirmed);
+    return exportCurrent (target, confirmed, agreed);
 }
 
 juce::Result PresetManager::exportCurrent (const juce::File& destination, bool mayReplaceExisting) const
+{
+    // 呼び出し側が置き換えの確認をもらったのは、いま。そのときのファイルを、ほかの何よりも先に覚えておく
+    return exportCurrent (destination, mayReplaceExisting, files::stampOf (destination));
+}
+
+juce::Result PresetManager::exportCurrent (const juce::File& destination, bool mayReplaceExisting, const files::FileStamp& agreed) const
 {
     juce::String json;
     {
@@ -972,8 +984,9 @@ juce::Result PresetManager::exportCurrent (const juce::File& destination, bool m
     if (const auto check = checkWritable (json, bytes); check.failed())
         return check;
 
-    // 確認をもらった時点のファイルを覚えておき、置き換える瞬間に同じファイルであることを確かめる
-    const auto agreed = files::FileStamp::of (destination);
+    // 確認をもらった時点のファイル (agreed) を、置き換える瞬間にもう一度照合する。確認の後に取り直したものは使わない
+    if (agreed.unreadable)
+        return juce::Result::fail ("Could not export: " + destination.getFullPathName());
 
     if (agreed.exists && ! mayReplaceExisting)
         return juce::Result::fail (destination.getFileName() + " already exists. Choose that file in the dialog to replace it, or use another name.");

@@ -4,6 +4,8 @@
 #include "state/Parameters.h"
 #include "state/StateSerializer.h"
 
+#include <cheebow/audio/JsonSafety.h>
+
 #include <cmath>
 
 namespace polybrisk::preset
@@ -162,10 +164,11 @@ bool toRealValue (const params::Definition& d, const juce::var& value, double& r
 
 juce::Result parseJson (const juce::String& jsonText, juce::var& result)
 {
-    // JUCE のパーサーは、数値の桁を整数に足し込む。桁の多すぎる数値はあふれる (未定義動作) ので、渡す前に断る
+    // JUCE のパーサーは、数値の桁を整数に足し込む。桁の多すぎる数値 (と、'-' の次が数字でない形) はあふれる
+    // (未定義動作) ので、渡す前に断る。検査は CheebowAudioKit SDK の Core (Q02)
     const auto utf8 = jsonText.toStdString();
 
-    if (text::jsonHasUnsafeNumber (utf8))
+    if (cheebow::audio::jsonHasUnsafeNumber (utf8))
         return juce::Result::fail ("a number has too many digits");
 
     return juce::JSON::parse (jsonText, result);

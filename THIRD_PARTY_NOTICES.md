@@ -8,6 +8,7 @@ following software:
 | Software | Used for | Licence | Source |
 |---|---|---|---|
 | JUCE 9 | Plugin framework (VST3, Audio Unit, standalone app, user interface) and the automated tests | GNU AGPL v3.0 | https://github.com/juce-framework/JUCE |
+| CheebowAudioKit SDK (by CHEEBOW, the author of POLYBRISK) | Saving files without damaging existing ones, folder locks, checking the numbers in JSON text before it is parsed | GNU AGPL v3.0 or later | https://github.com/cheebow/CheebowAudioKit-SDK (the commit is pinned in `CMakeLists.txt`) |
 
 JUCE includes further third-party code (among it the VST3 SDK by Steinberg
 Media Technologies GmbH and the Audio Unit SDK by Apple Inc.); their licence

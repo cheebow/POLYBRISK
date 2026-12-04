@@ -48,6 +48,52 @@ if(POLYBRISK_COPY_PLUGIN AND NOT POLYBRISK_DEV_IDENTITY)
 endif()
 
 # ---------------------------------------------------------------------------
+# CheebowAudioKit SDK (Core だけ。docs/DECISIONS.md D-085)
+# ---------------------------------------------------------------------------
+# 安全なファイルの書き込み・フォルダーのロック (SafeFile、FolderLock) と、JUCE の JSON パーサーへ渡す前の数値の検査
+# (jsonHasUnsafeNumber) は、CheebowAudioKit の Core を使う (JUCE に依存しない。JUCE は上のものだけ)。CheebowAudioKit は
+# 非公開のリポジトリーで開発され、製品が使う部分は、そこから生成した CheebowAudioKit SDK として公開されている
+# (SDK の 1 つのコミット = Kit の 1 つのコミットの書き出し。SDK-MANIFEST.json に記録)。POLYBRISK は SDK の完全なコミットに固定する。
+#   POLYBRISK_KIT_SDK_COMMIT    SDK のコミット (SDK のリポジトリーのコミット)
+#   POLYBRISK_KIT_SOURCE_COMMIT 書き出しの元の CheebowAudioKit のコミット (別のリポジトリー、別の SHA)
+# リポジトリーの URL は変えられる (例: 公開前のローカルの SDK のリポジトリー)。内容を決めるのは、固定したコミットの SHA だけ。
+#
+# 開発: -DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の CheebowAudioKit> で、開発用のリポジトリーを使える (SDK を書き出さずに、
+# Kit と POLYBRISK を一緒に変えるため)。構成のときに、それが POLYBRISK_KIT_SOURCE_COMMIT と同じかを表示する (違えば警告)。
+# 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
+# 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
+# (SDK-MANIFEST.json) を確かめる。
+set(POLYBRISK_KIT_SDK_VERSION "0.2.0")
+set(POLYBRISK_KIT_SDK_COMMIT "a33dc08e467f102015d9b250bb5fc93c9b9507db")
+set(POLYBRISK_KIT_SOURCE_COMMIT "d7193f01bea9fc9e7c390c7f7d7eaec126773ab1")
+set(POLYBRISK_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
+    "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
+option(POLYBRISK_DISTRIBUTION_BUILD "Distribution build (scripts/package.sh): release identity, no auto-copy, the pinned SDK only" OFF)
+
+set(_polybrisk_kit_override "")
+if(DEFINED FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT AND NOT "${FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT}" STREQUAL "")
+    set(_polybrisk_kit_override "${FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT}")
+endif()
+if(POLYBRISK_DISTRIBUTION_BUILD)
+    if(POLYBRISK_DEV_IDENTITY)
+        message(FATAL_ERROR "POLYBRISK_DISTRIBUTION_BUILD=ON needs POLYBRISK_DEV_IDENTITY=OFF (the release identity)")
+    endif()
+    if(NOT POLYBRISK_COPY_PLUGIN STREQUAL "OFF")
+        message(FATAL_ERROR "POLYBRISK_DISTRIBUTION_BUILD=ON needs POLYBRISK_COPY_PLUGIN=OFF")
+    endif()
+    if(NOT _polybrisk_kit_override STREQUAL "")
+        message(FATAL_ERROR "A distribution build does not accept the local CheebowAudioKit FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT="
+                            "\"${_polybrisk_kit_override}\" (possibly left in the CMake cache): it builds from the pinned SDK only. "
+                            "Use a new build folder without it.")
+    endif()
+    foreach(_polybrisk_disconnected FETCHCONTENT_FULLY_DISCONNECTED FETCHCONTENT_UPDATES_DISCONNECTED FETCHCONTENT_UPDATES_DISCONNECTED_CHEEBOWAUDIOKIT)
+        if(${_polybrisk_disconnected})
+            message(FATAL_ERROR "A distribution build does not accept ${_polybrisk_disconnected}=ON: the SDK must be fetched at the pinned commit")
+        endif()
+    endforeach()
+endif()
+
+# ---------------------------------------------------------------------------
 # JUCE 9 (コミットハッシュで固定。docs/DECISIONS.md D-001)
 # ---------------------------------------------------------------------------
 # include(FetchContent) より前に設定する (Debug / Release のビルドディレクトリで共有)
@@ -59,6 +105,96 @@ FetchContent_Declare(JUCE
     URL "https://github.com/juce-framework/JUCE/archive/${POLYBRISK_JUCE_COMMIT}.tar.gz"
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(JUCE)
+
+# ---------------------------------------------------------------------------
+# CheebowAudioKit SDK の取得と検証 (固定と配布用ビルドの前提の検査は、JUCE の取得より前。上)
+# ---------------------------------------------------------------------------
+set(CHEEBOW_KIT_WITH_JUCE OFF CACHE BOOL "POLYBRISK uses only the Kit's Core" FORCE)
+FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${POLYBRISK_KIT_SDK_REPOSITORY}" GIT_TAG "${POLYBRISK_KIT_SDK_COMMIT}" EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(CheebowAudioKit)
+find_package(Git REQUIRED)
+
+# <dir> は、SDK-MANIFEST.json が記述するとおりの、POLYBRISK_KIT_SOURCE_COMMIT から書き出した SDK か
+function(polybrisk_check_sdk dir out_problem)
+    set(_problem "")
+    file(READ "${dir}/SDK-MANIFEST.json" _manifest)
+    string(JSON _name GET "${_manifest}" name)
+    string(JSON _version GET "${_manifest}" version)
+    string(JSON _source GET "${_manifest}" source commit)
+    if(NOT _name STREQUAL "CheebowAudioKit-SDK" OR NOT _version STREQUAL POLYBRISK_KIT_SDK_VERSION OR NOT _source STREQUAL POLYBRISK_KIT_SOURCE_COMMIT)
+        set(_problem "it is ${_name} ${_version} from ${_source}, not CheebowAudioKit-SDK ${POLYBRISK_KIT_SDK_VERSION} from ${POLYBRISK_KIT_SOURCE_COMMIT}")
+    endif()
+    set(_listed "SDK-MANIFEST.json")
+    string(JSON _count LENGTH "${_manifest}" files)
+    math(EXPR _last "${_count} - 1")
+    foreach(_i RANGE ${_last})
+        string(JSON _path GET "${_manifest}" files ${_i} path)
+        string(JSON _sha GET "${_manifest}" files ${_i} sha256)
+        list(APPEND _listed "${_path}")
+        if(NOT EXISTS "${dir}/${_path}")
+            string(APPEND _problem " ${_path} is missing;")
+        else()
+            file(SHA256 "${dir}/${_path}" _actual)
+            if(NOT _actual STREQUAL _sha)
+                string(APPEND _problem " ${_path} differs from SDK-MANIFEST.json;")
+            endif()
+        endif()
+    endforeach()
+    file(GLOB_RECURSE _present LIST_DIRECTORIES false RELATIVE "${dir}" "${dir}/*")
+    list(FILTER _present EXCLUDE REGEX "^\\.git/")
+    list(REMOVE_ITEM _present ".git")
+    list(REMOVE_ITEM _present ${_listed})
+    if(_present)
+        string(APPEND _problem " files that are not part of the SDK: ${_present};")
+    endif()
+    set(${out_problem} "${_problem}" PARENT_SCOPE)
+endfunction()
+
+set(_polybrisk_kit_dir "${cheebowaudiokit_SOURCE_DIR}")
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_polybrisk_kit_dir}" rev-parse HEAD
+                OUTPUT_VARIABLE _polybrisk_kit_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_polybrisk_kit_dir}" status --porcelain --untracked-files=all
+                OUTPUT_VARIABLE _polybrisk_kit_status OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(EXISTS "${_polybrisk_kit_dir}/SDK-MANIFEST.json")
+    polybrisk_check_sdk("${_polybrisk_kit_dir}" _polybrisk_sdk_problem)
+    if(NOT _polybrisk_kit_head STREQUAL POLYBRISK_KIT_SDK_COMMIT)
+        string(APPEND _polybrisk_sdk_problem " the commit is ${_polybrisk_kit_head}, not the pinned ${POLYBRISK_KIT_SDK_COMMIT};")
+    endif()
+    if(NOT _polybrisk_kit_status STREQUAL "")
+        string(APPEND _polybrisk_sdk_problem " it has uncommitted changes;")
+    endif()
+    if(_polybrisk_sdk_problem STREQUAL "")
+        set(POLYBRISK_KIT_SOURCE_KIND "sdk")
+        message(STATUS "CheebowAudioKit: the pinned SDK ${POLYBRISK_KIT_SDK_VERSION} (${POLYBRISK_KIT_SDK_COMMIT}, from CheebowAudioKit ${POLYBRISK_KIT_SOURCE_COMMIT}), verified")
+    elseif(POLYBRISK_DISTRIBUTION_BUILD)
+        message(FATAL_ERROR "The CheebowAudioKit SDK in ${_polybrisk_kit_dir} is not the pinned one:${_polybrisk_sdk_problem}")
+    else()
+        set(POLYBRISK_KIT_SOURCE_KIND "other-sdk")
+        message(WARNING "CheebowAudioKit: ${_polybrisk_kit_dir} is not the pinned SDK:${_polybrisk_sdk_problem} (development only)")
+    endif()
+elseif(POLYBRISK_DISTRIBUTION_BUILD)
+    message(FATAL_ERROR "A distribution build needs the CheebowAudioKit SDK, but ${_polybrisk_kit_dir} is not an SDK (no SDK-MANIFEST.json)")
+else()
+    # 開発用のリポジトリー (手元の override): 固定した SDK の元と同じソースか
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_polybrisk_kit_dir}" diff --quiet "${POLYBRISK_KIT_SOURCE_COMMIT}" --
+                            core testing/core cmake CMakeLists.txt sdk/template sdk/sdk.json
+                    RESULT_VARIABLE _polybrisk_kit_differs ERROR_QUIET)
+    if(_polybrisk_kit_differs EQUAL 0)
+        set(POLYBRISK_KIT_SOURCE_KIND "local-kit-matching")
+        message(STATUS "CheebowAudioKit: local development checkout ${_polybrisk_kit_dir}; its core/, testing/core/, cmake/, sdk/template/, "
+                       "sdk/sdk.json and CMakeLists.txt are those of ${POLYBRISK_KIT_SOURCE_COMMIT}, the source of the pinned SDK ${POLYBRISK_KIT_SDK_VERSION}")
+    else()
+        set(POLYBRISK_KIT_SOURCE_KIND "local-kit-different")
+        message(WARNING "CheebowAudioKit: the local development checkout ${_polybrisk_kit_dir} differs from ${POLYBRISK_KIT_SOURCE_COMMIT}, the "
+                        "source of the pinned SDK ${POLYBRISK_KIT_SDK_VERSION} (or does not have that commit). Fine while the Kit and POLYBRISK "
+                        "are changed together; distribution builds use the pinned SDK only.")
+    endif()
+endif()
+# このビルドフォルダーが使う CheebowAudioKit (人とスクリプトが読む。バイナリーには入らない)
+file(WRITE "${CMAKE_BINARY_DIR}/polybrisk-kit-source.txt"
+     "kind=${POLYBRISK_KIT_SOURCE_KIND}\npath=${_polybrisk_kit_dir}\nhead=${_polybrisk_kit_head}\n"
+     "pinnedSdkVersion=${POLYBRISK_KIT_SDK_VERSION}\npinnedSdkCommit=${POLYBRISK_KIT_SDK_COMMIT}\nsourceCommit=${POLYBRISK_KIT_SOURCE_COMMIT}\n"
+     "distribution=${POLYBRISK_DISTRIBUTION_BUILD}\n")
 
 # ---------------------------------------------------------------------------
 # polybrisk_dsp: JUCE / UI / ファイルI/O / JSON に依存しない純粋な C++ DSP
@@ -148,6 +284,7 @@ target_link_libraries(PolyBrisk
     PRIVATE
         polybrisk_dsp
         PolyBriskPresets
+        CheebowAudioKit::core       # SafeFile、FolderLock、jsonHasUnsafeNumber (注入口なし)
         juce::juce_audio_utils
         juce::juce_cryptography     # プリセットの版 (SHA-256)。LEGACY-005
     PUBLIC
@@ -182,6 +319,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/midi/ProcessorMidiTests.cpp
         tests/midi/RealtimeTests.cpp
         tests/state/HostNotificationTests.cpp
+        tests/state/KitFilesTests.cpp
         tests/state/MacroTests.cpp
         tests/state/NumberTextTests.cpp
         tests/state/PresetGuardTests.cpp
@@ -193,14 +331,21 @@ if(POLYBRISK_BUILD_TESTS)
         tests/tools/RenderToolTests.cpp
         tests/ui/KeyboardFocusTests.cpp
         tests/ui/NumberInputTests.cpp)
-    target_include_directories(polybrisk_tests PRIVATE src tests)
+    # テストのプログラムだけが、ファイルの書き込みの注入口を持つ (state/SafeFileFaults.h と、CHEEBOW_AUDIO_FILE_FAULTS=1 で
+    # コンパイルした Kit の SafeFile)。プラグイン、polybrisk_render、polybrisk_qa には入らない (CTest polybrisk_no_file_faults)。
+    # Kit のほかの部品 (jsonHasUnsafeNumber) は CheebowAudioKit::core から。SafeFile の定義は、ここでコンパイルしたものが使われる
+    target_sources(polybrisk_tests PRIVATE ${CHEEBOW_CORE_SAFEFILE_SOURCES})
+    target_include_directories(polybrisk_tests PRIVATE src tests "${cheebowaudiokit_SOURCE_DIR}/testing/core/include")
     target_compile_definitions(polybrisk_tests PRIVATE
         ${POLYBRISK_JUCE_DEFINITIONS}
+        POLYBRISK_FILE_FAULTS=1
+        CHEEBOW_AUDIO_FILE_FAULTS=1
         POLYBRISK_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(polybrisk_tests
         PRIVATE
             polybrisk_dsp
             PolyBriskPresets
+            CheebowAudioKit::core
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
@@ -220,6 +365,7 @@ if(POLYBRISK_BUILD_TESTS)
         PRIVATE
             polybrisk_dsp
             PolyBriskPresets
+            CheebowAudioKit::core
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
@@ -242,11 +388,18 @@ if(POLYBRISK_BUILD_TESTS)
         PRIVATE
             polybrisk_dsp
             PolyBriskPresets
+            CheebowAudioKit::core
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
+
+    # プラグインと開発ツールに、ファイルの書き込みの注入口がないこと (テストのプログラムが対照)。プラグインのターゲットも
+    # ビルドしたフォルダーで実行する (scripts/test.sh はテストだけをビルドするので、これを除く)
+    add_test(NAME polybrisk_no_file_faults COMMAND "${CMAKE_SOURCE_DIR}/tests/no_file_faults.sh"
+        $<TARGET_FILE:polybrisk_tests> $<TARGET_FILE:PolyBrisk_VST3> $<TARGET_FILE:PolyBrisk_AU> $<TARGET_FILE:PolyBrisk_Standalone>
+        $<TARGET_FILE:polybrisk_render> $<TARGET_FILE:polybrisk_qa>)
 
     # DSP ベンチマーク (JUCE 非依存)。scripts/bench.sh から Release で実行する。
     add_executable(polybrisk_bench tests/bench/Benchmark.cpp)

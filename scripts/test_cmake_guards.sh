@@ -3,7 +3,16 @@
 #   scripts/test_cmake_guards.sh [作業フォルダー]
 # 作業フォルダーを省略すると、一時フォルダーを作って最後に消す。指定した場合は、その中の cmake-guard-* だけを作って消す。
 # 誤った渡し方の構成が非ゼロで終わり、コピーの手順が生成されないことを確かめる。正しい渡し方 (自動コピー OFF) が通ることも確かめる。
+# 通る構成は、CheebowAudioKit SDK を固定したコミットで取得する (ネットワーク、または下の URL)。配布用ビルドの検査 (D-085) も確かめる。
+#   POLYBRISK_KIT_SDK_REPOSITORY=<URL>  SDK をそこから取得する (例: 公開前の file://<ローカルの SDK のリポジトリー>)。すべての構成で使う
+#   POLYBRISK_KIT_DIR=<CheebowAudioKit> 開発用の構成で、手元の開発用のリポジトリーを使う (-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT、
+#                                       1 つの別の引数)。配布用の構成では使わない
 set -u
+DIST_ARGS=()
+[ -n "${POLYBRISK_KIT_SDK_REPOSITORY:-}" ] && DIST_ARGS=("-DPOLYBRISK_KIT_SDK_REPOSITORY=$POLYBRISK_KIT_SDK_REPOSITORY")
+KIT_ARGS=("${DIST_ARGS[@]}")
+[ -n "${POLYBRISK_KIT_DIR:-}" ] && KIT_ARGS+=("-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$POLYBRISK_KIT_DIR")
+OVERRIDE="${POLYBRISK_KIT_DIR:-/nonexistent/CheebowAudioKit}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${1:-}"
@@ -18,16 +27,20 @@ mkdir -p "$WORK"
 failures=0
 count=0
 
-# 依存ライブラリは取得し直さない (検査は取得より前にあるので、止まる場合は使われない)
-common=(-DFETCHCONTENT_SOURCE_DIR_JUCE="$ROOT/external/_deps/juce-src" -DFETCHCONTENT_FULLY_DISCONNECTED=ON)
+# JUCE は取得し直さない (取得済みのものを使う)。SDK は、通る構成が固定したコミットで取得する (ビルドフォルダーの中)。
+# 配布用ビルドは FETCHCONTENT_FULLY_DISCONNECTED を拒むので、ここでは使わない
+common=(-DFETCHCONTENT_SOURCE_DIR_JUCE="$ROOT/external/_deps/juce-src")
 
 # expect <stop|pass> <説明> <cmake の引数...>
+# EXTRA (Kit の引数。なければ KIT_ARGS) と SAYS (出力に含まれるべき文) は、1 回の呼び出しに使う。
 expect() {
     local want="$1" label="$2"; shift 2
     count=$((count + 1))
     local build="$WORK/cmake-guard-$count"
     rm -rf "$build"
-    cmake -S "$ROOT" -B "$build" -G "Unix Makefiles" -DFETCHCONTENT_BASE_DIR="$build/_deps" "${common[@]}" "$@" > "$build.log" 2>&1
+    local -a extra
+    if [ -n "${EXTRA_SET:-}" ]; then extra=("${EXTRA[@]}"); else extra=("${KIT_ARGS[@]}"); fi
+    cmake -S "$ROOT" -B "$build" -G "Unix Makefiles" -DFETCHCONTENT_BASE_DIR="$build/_deps" "${common[@]}" "$@" "${extra[@]}" > "$build.log" 2>&1
     local code=$?
     local copies=0
 
@@ -35,7 +48,11 @@ expect() {
         copies=1
     fi
 
-    if [ "$want" = stop ]; then
+    if [ -n "${SAYS:-}" ] && ! grep -qF -- "$SAYS" "$build.log"; then
+        echo "FAIL  the output does not say \"$SAYS\": $label"
+        tail -5 "$build.log"
+        failures=$((failures + 1))
+    elif [ "$want" = stop ]; then
         if [ $code -ne 0 ] && [ $copies -eq 0 ]; then
             echo "ok    stopped: $label"
         else
@@ -86,6 +103,41 @@ expect pass "separate arguments, auto-copy OFF (development identity)" \
     -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF
 expect pass "separate arguments, auto-copy OFF (release identity, universal: as scripts/package.sh)" \
     -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DPOLYBRISK_DEV_IDENTITY=OFF -DPOLYBRISK_COPY_PLUGIN=OFF -DPOLYBRISK_BUILD_TESTS=OFF
+
+# 配布用ビルド (scripts/package.sh): 固定した SDK だけ
+PACKAGE=(-DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DPOLYBRISK_DISTRIBUTION_BUILD=ON -DPOLYBRISK_DEV_IDENTITY=OFF -DPOLYBRISK_COPY_PLUGIN=OFF -DPOLYBRISK_BUILD_TESTS=OFF)
+EXTRA_SET=1
+EXTRA=("${DIST_ARGS[@]}")
+SAYS="the pinned SDK 0.2.0" expect pass "distribution build as scripts/package.sh (the pinned SDK, verified)" "${PACKAGE[@]}"
+EXTRA=("${DIST_ARGS[@]}" "-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$OVERRIDE")
+SAYS="does not accept the local CheebowAudioKit" expect stop "distribution build with a local CheebowAudioKit" "${PACKAGE[@]}"
+EXTRA=("${DIST_ARGS[@]}")
+SAYS="needs POLYBRISK_DEV_IDENTITY=OFF" expect stop "distribution build with the development identity" \
+    -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_DISTRIBUTION_BUILD=ON -DPOLYBRISK_COPY_PLUGIN=OFF
+SAYS="does not accept FETCHCONTENT_FULLY_DISCONNECTED" expect stop "distribution build with FetchContent disconnected" \
+    "${PACKAGE[@]}" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+SAYS="FETCHCONTENT_UPDATES_DISCONNECTED_CHEEBOWAUDIOKIT=ON: the SDK" expect stop "distribution build with the SDK's updates disconnected" \
+    "${PACKAGE[@]}" -DFETCHCONTENT_UPDATES_DISCONNECTED_CHEEBOWAUDIOKIT=ON
+unset EXTRA_SET EXTRA
+# 手元の Kit がキャッシュに残ったビルドフォルダーを、配布用ビルドに使う
+count=$((count + 1))
+reuse="$WORK/cmake-guard-$count"
+rm -rf "$reuse"
+cmake -S "$ROOT" -B "$reuse" -G "Unix Makefiles" -DFETCHCONTENT_BASE_DIR="$reuse/_deps" "${common[@]}" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF \
+      -DPOLYBRISK_BUILD_TESTS=OFF "${DIST_ARGS[@]}" "-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$OVERRIDE" > "$reuse.log" 2>&1
+cmake -S "$ROOT" -B "$reuse" -G "Unix Makefiles" -DPOLYBRISK_DISTRIBUTION_BUILD=ON -DPOLYBRISK_DEV_IDENTITY=OFF -DPOLYBRISK_COPY_PLUGIN=OFF \
+      >> "$reuse.log" 2>&1
+if [ $? -ne 0 ] && grep -qF "possibly left in the CMake cache" "$reuse.log"; then
+    echo "ok    stopped: distribution build in a folder whose cache still has a local CheebowAudioKit"
+else
+    echo "FAIL  not stopped: distribution build in a folder whose cache still has a local CheebowAudioKit"
+    failures=$((failures + 1))
+fi
+rm -rf "$reuse" "$reuse.log"
+if [ -n "${POLYBRISK_KIT_DIR:-}" ]; then
+    SAYS="local development checkout" expect pass "development build with the local CheebowAudioKit (says so)" \
+        -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DPOLYBRISK_BUILD_TESTS=OFF
+fi
 
 [ $OWN_WORK -eq 1 ] && rmdir "$WORK" 2>/dev/null
 
