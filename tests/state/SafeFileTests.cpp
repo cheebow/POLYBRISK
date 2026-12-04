@@ -171,6 +171,10 @@ public:
                 const TempFolder temp;
                 const auto from = temp.folder.getChildFile ("from.tmp"), to = temp.folder.getChildFile ("to.json");
 
+                // 協調的な方式 (disk 2) は、フォルダーのロックの中でだけ使える (ほかのディスクでは、ロックは要らない)
+                const files::FolderLock lock (temp.folder, "The test folder");
+                expect (lock.held);
+
                 from.replaceWithText ("payload");
                 expect (files::moveFileAsNew (from, to).wasOk(), "disk " + juce::String (disk));
                 expect (! from.exists());
@@ -192,6 +196,9 @@ public:
             const TempFolder temp;
             const auto from = temp.folder.getChildFile ("from.tmp"), to = temp.folder.getChildFile ("to.json");
             from.replaceWithText ("payload");
+
+            const files::FolderLock lock (temp.folder, "The test folder");    // 協調的な方式の前提
+            expect (lock.held);
 
             // 名前を確保してから移すまでのあいだに、ロックを取らないプログラムが、確保したファイルを自分のファイルに差し替える
             files::fileFaults().beforeFinalRename = [&to]
@@ -225,6 +232,8 @@ public:
             const TempFolder temp;
             const auto from = temp.folder.getChildFile ("from.tmp"), to = temp.folder.getChildFile ("to.json");
             from.replaceWithText ("payload");
+            const files::FolderLock lock (temp.folder, "The test folder");    // 実際のディスクにハードリンクがない場合の 3 つめの方式の前提
+            expect (lock.held);
 
             // ハードリンクのないディスク (exFAT、FAT32) では、この経路そのものを通らない
             const auto probe = temp.folder.getChildFile ("probe");

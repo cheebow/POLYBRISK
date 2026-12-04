@@ -106,22 +106,87 @@ public:
             expect (temp.folder.findChildFiles (juce::File::findFiles, false, ".*.tmp").isEmpty());
         }
 
-        beginTest ("A disk without exclusive rename and hard links (exFAT) still gets new files, by reserving the name, as in 0.1.1");
+        beginTest ("A disk without exclusive rename and hard links (exFAT) gets new files by reserving the name only under the folder lock");
         {
             const FaultScope faults;
             files::fileFaults().noExclusiveRename = true;
             files::fileFaults().noHardLinks = true;
             const TempFolder temp;
-            const auto file = temp.folder.getChildFile ("new.json");
+            const auto inner = temp.folder.getChildFile ("Presets").getChildFile ("User");
+            expect (inner.createDirectory().wasOk());
+            const auto file = inner.getChildFile ("new.json");
             const juce::String text ("data"), other ("other");
+            const auto write = [&file] (const juce::String& s)
+            {
+                return files::writeFile (file, s.toRawUTF8(), s.getNumBytesAsUTF8(), files::PublishMode::asNew);
+            };
+            const auto noTemporaryFiles = [&inner] { return inner.findChildFiles (juce::File::findFiles, false, ".polybrisk-*").isEmpty(); };
 
-            // 0.1.1 と同じく、ロックの外 (Export、開発ツール) でも保存する (Kit の NewFileGuarantee::cooperative)
-            expect (files::writeFile (file, text.toRawUTF8(), text.getNumBytesAsUTF8(), files::PublishMode::asNew).wasOk());
-            expectEquals (file.loadFileAsString(), text);
-            expect (files::writeFile (file, other.toRawUTF8(), other.getNumBytesAsUTF8(), files::PublishMode::asNew).status
-                    == files::PublishResult::Status::targetExists);
-            expectEquals (file.loadFileAsString(), text);
-            expect (temp.folder.findChildFiles (juce::File::findFiles, false, ".polybrisk-*").isEmpty());
+            // ロックの外 (Export、開発ツール): 協調的な方式の前提がないので作らない (0.1.1 は作っていた)
+            {
+                const auto r = write (text);
+                expect (r.status == files::PublishResult::Status::unsupported);
+                expectEquals (r.message, juce::String ("new.json was not created: this disk cannot create a new file without the risk of replacing another one. Nothing was written."));
+                expect (! file.exists());
+                expect (noTemporaryFiles());
+            }
+
+            // 別のスレッドが持っているロックは、このスレッドの許可にならない
+            {
+                std::unique_ptr<files::FolderLock> elsewhere;
+                std::thread ([&] { elsewhere = std::make_unique<files::FolderLock> (temp.folder, "The preset folder"); }).join();
+                expect (elsewhere != nullptr && elsewhere->held);
+                expect (write (text).status == files::PublishResult::Status::unsupported);
+                expect (! file.exists());
+
+                // このスレッドが別のフォルダーのロックを持っていても同じ (許可は、そのフォルダーとスレッドの組だけ)
+                const TempFolder unrelated;
+                const files::FolderLock mine (unrelated.folder, "Another folder");
+                expect (mine.held);
+                expect (write (text).status == files::PublishResult::Status::unsupported);
+                expect (! file.exists());
+                elsewhere.reset();
+            }
+
+            // 上のフォルダー (POLYBRISK の root) のロックの中 (保存・名前の変更・取り込み): 0.1.1 と同じく名前を確保して作る
+            {
+                const files::FolderLock lock (temp.folder, "The preset folder");
+                expect (lock.held);
+                expect (write (text).wasOk());
+                expectEquals (file.loadFileAsString(), text);
+                expect (write (other).status == files::PublishResult::Status::targetExists);
+                expectEquals (file.loadFileAsString(), text);
+                expect (noTemporaryFiles());
+            }
+
+            // ロックを放したあとは、また作らない
+            file.deleteFile();
+            expect (write (text).status == files::PublishResult::Status::unsupported);
+            expect (! file.exists());
+
+            // ロックが要らないディスク (1 回の操作で「なければ作る」ができる) では、ロックの外でも作る (Export)
+            files::fileFaults().noExclusiveRename = false;
+            files::fileFaults().noHardLinks = false;
+            expect (write (text).wasOk());
+        }
+
+        beginTest ("On such a disk, saving into the preset folder still works, and Export of a new file is refused with a reason");
+        {
+            const TempFolder temp;
+            PolyBriskAudioProcessor processor (temp.folder);
+            auto& manager = processor.getPresetManager();
+            const FaultScope faults;
+            files::fileFaults().noExclusiveRename = true;
+            files::fileFaults().noHardLinks = true;
+
+            expect (manager.saveUser ("Kept on exFAT", "SuperSAW", {}, {}).wasOk());
+            expect (manager.getUserPresetFolder().getChildFile ("Kept on exFAT.json").existsAsFile());
+
+            const auto destination = temp.folder.getChildFile ("exported.json");
+            const auto result = manager.exportCurrent (destination, false);
+            expect (result.failed());
+            expectEquals (result.getErrorMessage(), juce::String ("exported.json was not created: this disk cannot create a new file without the risk of replacing another one. Nothing was written."));
+            expect (! destination.exists());
         }
 
         beginTest ("The folder lock's messages are 0.1.1's");

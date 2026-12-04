@@ -1229,3 +1229,15 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **依存の管理**（`CMakeLists.txt`）: `POLYBRISK_KIT_SDK_VERSION`（0.2.0）、`POLYBRISK_KIT_SDK_COMMIT`（SDK のリポジトリーのコミット）、`POLYBRISK_KIT_SOURCE_COMMIT`（その SDK の元の Kit のコミット）、`POLYBRISK_KIT_SDK_REPOSITORY`（キャッシュ変数）。取得したものの `SDK-MANIFEST.json`、全ファイルの SHA-256、余分なファイルがないことを確かめ、使った Kit を `<ビルド>/polybrisk-kit-source.txt` に書く。開発では `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=<手元の Kit>` を使える。**配布用ビルド**（`-DPOLYBRISK_DISTRIBUTION_BUILD=ON`、`scripts/package.sh`）は、手元の Kit（キャッシュに残ったものを含む）、`FETCHCONTENT_FULLY_DISCONNECTED`・`UPDATES_DISCONNECTED`、開発用の識別子、自動コピーを拒否する。`scripts/test_cmake_guards.sh` が確かめる。
 - **CI**: `.github/workflows/build.yml` を加えた（構成・自動コピーが OFF であることの確認・ビルド・CTest・構成の検査）。製品ページの公開（`pages.yml`）の成功は、製品のビルドの検証ではない。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6_2_POLYBRISK_REPORT.md`。
+
+## D-086 協調的な新規作成は、対象の上のフォルダーのロックを持つときだけ（Kit 段階 6-3 の補足確認、2026-12-05、ユーザーの指示）
+
+- **確認**: Kit の `NewFileGuarantee::cooperative`（1 回の操作で「なければ作る」ができない exFAT などのディスクで、空のファイルで名前を確保してから移す）が、ほかの POLYBRISK を確実に締め出せるのは、書き手が FolderLock を持つことが前提（Kit の SafeFile.h）。D-085 は 0.1.1 と同じく、すべての新規作成でこの方式を使っていた。経路ごとの確認:
+  - ユーザープリセットの新規保存（`saveUser`・`saveCurrent` → `writePreset`）、名前の変更（`renameUser`）、取り込み（`importFile`）: `root` のロック（`.lock`）を持ったまま、その下の `Presets/User` に作る。前提を満たす。
+  - **Export**（`exportCurrent`）: 利用者が選んだ任意のフォルダーへ書き、ロックを持たない（そのフォルダーに `.lock` を作らないため）。**前提を満たしていなかった**。
+  - 開発ツール `polybrisk_render` の WAV の出力: ロックを持たない。前提を満たしていなかった。
+  - `moveFileAsNew`: 製品の中に呼び出しはない（関数は残す）。
+  - 設定（`settings.json`）と既存のプリセットの置き換え: 新規作成ではない（ロックの中の `publishOver`、または `publishReplacing`）。
+- **変更**（FMLUME と同じ規則）: `FolderLock` は、持っているあいだ、フォルダーの装置番号と inode と取ったスレッドを登録する。`publishAsNew` と `moveFileAsNew` は、書く先の上のフォルダー（親から根まで。POLYBRISK のロックは `root` に掛け、ファイルはその下に書くため）のロックをこのスレッドが持っているときだけ協調的な方式を使い、それ以外は `atomic`（1 回の操作でできるディスクでだけ作る）。できなければ新しい `PublishResult::Status::unsupported` で断り、何も書かない。
+- **保存の仕様への影響**: APFS・HFS+ など、1 回の操作で「なければ作る」ができるディスクでは何も変わらない。ユーザープリセットの保存・名前の変更・取り込みは、exFAT などでも 0.1.1 と同じく保存する。**Export の新しいファイルを、exFAT・FAT32 や一部のネットワーク共有へ書き出せなくなった**（0.1.1 はロックなしで名前を確保して移していた）。そのときは「`<名前>` was not created: this disk cannot create a new file without the risk of replacing another one. Nothing was written.」と表示し、何も作らない。既存のファイルの確認済みの置き換え（Export）は変わらない（flock を使う。flock のないディスクでは以前から断る）。開発ツールの出力も同じ（出力先は通常 `build/`）。
+- テスト: exFAT のようなディスクで、ロックの外では断ること、別のスレッドのロックやこのスレッドの別のフォルダーのロックでは許可にならないこと、`root` のロックの下の `Presets/User` では作ること、ロックを放した後は断ること、1 回の操作でできるディスクではロックの外でも作ること、`saveUser` は作り Export の新規は理由つきで断ることを確かめる。ロックの中で使う形にした既存の `moveFileAsNew` のテスト。変異 3 つ（常に協調、スレッドを見ない、親だけを見る）を検出。全音色の再検証は、音声に関係しないのでしていない。FAT 系の実ディスクでは確かめていない。

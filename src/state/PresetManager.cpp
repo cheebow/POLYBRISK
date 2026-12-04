@@ -1002,7 +1002,7 @@ juce::Result PresetManager::exportCurrent (const juce::File& destination, bool m
     if (published.status == files::PublishResult::Status::targetExists)
         return juce::Result::fail (destination.getFileName() + " was created by something else a moment ago, so it was not replaced. Please export again.");
 
-    if (published.status == files::PublishResult::Status::targetChanged)
+    if (published.status == files::PublishResult::Status::targetChanged || published.status == files::PublishResult::Status::unsupported)
         return juce::Result::fail (published.message);
 
     return published.wasOk() ? juce::Result::ok()

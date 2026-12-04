@@ -4,6 +4,12 @@
  #include "state/SafeFileFaults.h"
 #endif
 
+#include <algorithm>
+#include <mutex>
+#include <thread>
+#include <vector>
+#include <sys/stat.h>
+
 namespace polybrisk::files
 {
 
@@ -28,6 +34,69 @@ void beforePublish ([[maybe_unused]] const juce::File& target)
    #endif
 }
 
+/** 持っている FolderLock (フォルダーの装置と inode、取ったスレッド)。協調的な新規作成を許すかの判断に使う。 */
+struct HeldFolder
+{
+    const void* owner;
+    dev_t device;
+    ino_t inode;
+    std::thread::id thread;
+};
+
+std::mutex& heldMutex()                 { static std::mutex m; return m; }
+std::vector<HeldFolder>& heldFolders()  { static std::vector<HeldFolder> v; return v; }
+
+bool identityOf (const juce::File& folder, dev_t& device, ino_t& inode)
+{
+    struct stat st;
+
+    if (::stat (folder.getFullPathName().toRawUTF8(), &st) != 0)
+        return false;
+
+    device = st.st_dev;
+    inode = st.st_ino;
+    return true;
+}
+
+/** target の上のフォルダー (親から根まで) のどれかの FolderLock を、このスレッドが持っているか。
+    POLYBRISK のロックは root (".lock") に掛け、ファイルはその下 (Presets/User) に書くので、親だけでなく上をたどる。 */
+bool lockedAboveByThisThread (const juce::File& target)
+{
+    const auto me = std::this_thread::get_id();
+    const std::lock_guard<std::mutex> guard (heldMutex());
+    bool holdsAny = false;
+
+    for (const auto& held : heldFolders())
+        holdsAny = holdsAny || held.thread == me;
+
+    if (! holdsAny)
+        return false;
+
+    for (auto folder = target.getParentDirectory();;)
+    {
+        dev_t device = 0;
+        ino_t inode = 0;
+
+        if (identityOf (folder, device, inode))
+            for (const auto& held : heldFolders())
+                if (held.thread == me && held.device == device && held.inode == inode)
+                    return true;
+
+        const auto parent = folder.getParentDirectory();
+
+        if (parent.getFullPathName() == folder.getFullPathName())
+            return false;
+
+        folder = parent;
+    }
+}
+
+/** 協調的な方式 (空のファイルで名前を確保して移す) は、ほかの書き手を締め出すロックがあるときだけ (Kit の前提) */
+kit::NewFileGuarantee guaranteeFor (const juce::File& target)
+{
+    return lockedAboveByThisThread (target) ? kit::NewFileGuarantee::cooperative : kit::NewFileGuarantee::atomic;
+}
+
 PublishResult notWritten()      { return { PublishResult::Status::failed, "The file could not be written." }; }
 
 PublishResult cannotSave (const juce::File& target)
@@ -43,6 +112,10 @@ PublishResult toldAsNew (const kit::Result& r, const juce::File& target)
 
     if (r.status == kit::Status::targetExists)
         return { PublishResult::Status::targetExists, "A file with this name already exists: " + target.getFullPathName() };
+
+    if (r.status == kit::Status::unsupported)
+        return { PublishResult::Status::unsupported,
+                 target.getFileName() + " was not created: this disk cannot create a new file without the risk of replacing another one. Nothing was written." };
 
     return cannotSave (target);
 }
@@ -95,8 +168,9 @@ PublishResult SafeFileWriter::publishAsNew()
 
     beforePublish (target);
 
-    // 1 回の操作で「なければ作る」ができないディスクでは、名前を確保してから移す (0.1.1 と同じ。moveFileAsNew)
-    const auto result = toldAsNew (writer.publishAsNew (kit::NewFileGuarantee::cooperative), target);
+    // 1 回の操作で「なければ作る」ができないディスクでは、ロックの中なら名前を確保してから移す (moveFileAsNew)。
+    // ロックの外では作らない (Status::unsupported)
+    const auto result = toldAsNew (writer.publishAsNew (guaranteeFor (target)), target);
     published = result.wasOk();
     return result;
 }
@@ -172,7 +246,7 @@ PublishResult writeFile (const juce::File& target, const void* data, size_t numB
 
 PublishResult moveFileAsNew (const juce::File& from, const juce::File& to)
 {
-    return toldAsNew (kit::moveFileAsNew (pathOf (from), pathOf (to), kit::NewFileGuarantee::cooperative), to);
+    return toldAsNew (kit::moveFileAsNew (pathOf (from), pathOf (to), guaranteeFor (to)), to);
 }
 
 //==============================================================================
@@ -192,6 +266,16 @@ FolderLock::FolderLock (const juce::File& folder, const juce::String& what)
     if (lock->held())
     {
         held = true;
+
+        // フォルダーを調べられなければ登録しない (その下の新規作成は atomic になる: 安全側)
+        dev_t device = 0;
+        ino_t inode = 0;
+
+        if (identityOf (folder, device, inode))
+        {
+            const std::lock_guard<std::mutex> guard (heldMutex());
+            heldFolders().push_back ({ this, device, inode, std::this_thread::get_id() });
+        }
 
        #if POLYBRISK_FILE_FAULTS
         if (fileFaults().whileFolderLocked)
@@ -235,7 +319,13 @@ FolderLock::FolderLock (const juce::File& folder, const juce::String& what)
     lock.reset();
 }
 
-FolderLock::~FolderLock() = default;    // Kit のロックが flock を放す。".lock" は残る
+FolderLock::~FolderLock()
+{
+    // 協調的な新規作成の許可を先に取り消してから、Kit のロックが flock を放す。".lock" は残る
+    const std::lock_guard<std::mutex> guard (heldMutex());
+    auto& all = heldFolders();
+    all.erase (std::remove_if (all.begin(), all.end(), [this] (const HeldFolder& h) { return h.owner == this; }), all.end());
+}
 
 //==============================================================================
 #if POLYBRISK_FILE_FAULTS
