@@ -39,39 +39,49 @@ void drawLogoMark (juce::Graphics& g, juce::Rectangle<float> area)
     }
 }
 
-LookAndFeel::LookAndFeel()
+kit::Theme theme()
 {
-    setColour (juce::ResizableWindow::backgroundColourId, colours::background);
-    setColour (juce::Label::textColourId, colours::text);
-    setColour (juce::Slider::textBoxTextColourId, colours::text);
-    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    setColour (juce::Slider::textBoxHighlightColourId, colours::accent.withAlpha (0.4f));
-    setColour (juce::TextButton::buttonColourId, colours::panelLight);
-    setColour (juce::TextButton::buttonOnColourId, colours::accent);
-    setColour (juce::TextButton::textColourOffId, colours::textDim);
-    setColour (juce::TextButton::textColourOnId, juce::Colours::white);
-    setColour (juce::ComboBox::backgroundColourId, colours::panelLight);
-    setColour (juce::ComboBox::outlineColourId, colours::outline);
-    setColour (juce::ComboBox::textColourId, colours::text);
-    setColour (juce::ComboBox::arrowColourId, colours::textDim);
-    setColour (juce::PopupMenu::backgroundColourId, colours::panel);
-    setColour (juce::PopupMenu::textColourId, colours::text);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, colours::accent);
-    setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
-    setColour (juce::TextEditor::backgroundColourId, colours::background);
-    setColour (juce::TextEditor::outlineColourId, colours::outline);
-    setColour (juce::TextEditor::focusedOutlineColourId, colours::accent);
-    setColour (juce::TextEditor::textColourId, colours::text);
-    setColour (juce::TextEditor::highlightColourId, colours::accent.withAlpha (0.4f));
-    setColour (juce::CaretComponent::caretColourId, colours::accent);
-    setColour (juce::ListBox::backgroundColourId, colours::background);
-    setColour (juce::ListBox::outlineColourId, colours::outline);
-    setColour (juce::ScrollBar::thumbColourId, colours::outline);
-    setColour (juce::TabbedComponent::backgroundColourId, juce::Colours::transparentBlack);
-    setColour (juce::TabbedComponent::outlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::TabbedButtonBar::tabOutlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::TabbedButtonBar::frontOutlineColourId, juce::Colours::transparentBlack);
+    auto t = kit::Theme::series ("POLYBRISK", colours::accent, colours::accentHot);
+    t.accentGradientStart = colours::accentWarm;
+    t.onAccent = juce::Colours::white;          // 選択中のボタン・メニューの選択の字
+    t.background = colours::background;
+    t.panel = colours::panel;
+    t.panelRaised = colours::panelLight;
+    t.outline = colours::outline;
+    t.text = colours::text;
+    t.textSecondary = colours::textDim;
+    t.meterLow = colours::cyan;
+    t.meterMid = colours::accentWarm;
+    t.meterHigh = colours::accentHot;
+    return t;
+}
+
+kit::Interaction interaction()
+{
+    kit::Interaction i;
+    i.dragPixels = 220;
+    i.fineDragPixels = 1400;
+    i.doubleClick = kit::Interaction::DoubleClick::resetToDefault;
+    i.altClickResets = false;       // Option クリックは JUCE が扱う (Option だけのとき。Option + Shift はドラッグ)
+    i.contextMenu = false;
+    i.rightClickDrags = true;
+    return i;
+}
+
+kit::MeterScale meterScale()
+{
+    kit::MeterScale m;
+    m.minDb = -48.0f;
+    m.midDb = -9.0f;
+    m.highDb = -2.0f;
+    m.limitLevel = 0.8f;
+    m.decay = 0.83f;
+    return m;
+}
+
+LookAndFeel::LookAndFeel() : kit::LookAndFeel (polybrisk::ui::theme())
+{
+    interaction = polybrisk::ui::interaction();
 }
 
 void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -134,29 +144,6 @@ void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, 
     g.fillEllipse (sliderPos - 6.0f, track.getCentreY() - 6.0f, 12.0f, 12.0f);
 }
 
-void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour, bool highlighted, bool down)
-{
-    const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
-    auto colour = backgroundColour;
-
-    if (! button.isEnabled())
-        colour = colour.withMultipliedAlpha (0.4f);
-    else if (down)
-        colour = colour.brighter (0.25f);
-    else if (highlighted)
-        colour = colour.brighter (0.12f);
-
-    g.setColour (colour);
-    g.fillRoundedRectangle (bounds, 5.0f);
-    g.setColour (button.getToggleState() ? colour.brighter (0.3f) : colours::outline);
-    g.drawRoundedRectangle (bounds, 5.0f, 1.0f);
-}
-
-juce::Font LookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight) { return font (juce::jmin (13.0f, static_cast<float> (buttonHeight) * 0.6f), true); }
-juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox&) { return font (13.0f); }
-juce::Font LookAndFeel::getLabelFont (juce::Label& label) { return label.getFont(); }
-juce::Font LookAndFeel::getPopupMenuFont() { return font (13.5f); }
-
 void LookAndFeel::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool)
 {
     auto area = button.getActiveArea().toFloat().reduced (2.0f, 3.0f);
@@ -174,11 +161,6 @@ void LookAndFeel::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, 
     g.setColour (front ? colours::text : colours::textDim);
     g.setFont (font (14.0f, true));
     g.drawText (button.getButtonText(), button.getActiveArea(), juce::Justification::centred);
-}
-
-int LookAndFeel::getTabButtonBestWidth (juce::TabBarButton& button, int)
-{
-    return 40 + juce::GlyphArrangement::getStringWidthInt (font (14.0f, true), button.getButtonText());
 }
 
 } // namespace polybrisk::ui

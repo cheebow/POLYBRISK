@@ -48,10 +48,12 @@ if(POLYBRISK_COPY_PLUGIN AND NOT POLYBRISK_DEV_IDENTITY)
 endif()
 
 # ---------------------------------------------------------------------------
-# CheebowAudioKit SDK (Core だけ。docs/DECISIONS.md D-085)
+# CheebowAudioKit SDK (Core と共通 UI。docs/DECISIONS.md D-085、D-087)
 # ---------------------------------------------------------------------------
 # 安全なファイルの書き込み・フォルダーのロック (SafeFile、FolderLock) と、JUCE の JSON パーサーへ渡す前の数値の検査
-# (jsonHasUnsafeNumber) は、CheebowAudioKit の Core を使う (JUCE に依存しない。JUCE は上のものだけ)。CheebowAudioKit は
+# (jsonHasUnsafeNumber) は、CheebowAudioKit の Core を使う (JUCE に依存しない)。エディターの土台 (テーマと LookAndFeel、
+# ノブとスライダーの操作、キーボードフォーカスの扱い、メーター、ホイール) は、共通 UI (CheebowAudioKit::juce_ui) を使う。
+# 共通 UI は、下で取得する POLYBRISK の JUCE でコンパイルする (Kit は JUCE を取得しない)。CheebowAudioKit は
 # 非公開のリポジトリーで開発され、製品が使う部分は、そこから生成した CheebowAudioKit SDK として公開されている
 # (SDK の 1 つのコミット = Kit の 1 つのコミットの書き出し。SDK-MANIFEST.json に記録)。POLYBRISK は SDK の完全なコミットに固定する。
 #   POLYBRISK_KIT_SDK_COMMIT    SDK のコミット (SDK のリポジトリーのコミット)
@@ -63,9 +65,9 @@ endif()
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(POLYBRISK_KIT_SDK_VERSION "0.6.0")
-set(POLYBRISK_KIT_SDK_COMMIT "4fc25d308033078bb2859e1a60039b3cf3a32a8b")
-set(POLYBRISK_KIT_SOURCE_COMMIT "6cd0388f918c1403f3fbbd5b8005baf79474947c")
+set(POLYBRISK_KIT_SDK_VERSION "0.7.0")
+set(POLYBRISK_KIT_SDK_COMMIT "e655dd235956c20b96a94e902387262e5d4e3d94")
+set(POLYBRISK_KIT_SOURCE_COMMIT "9e0c2554ba950752de0266da98ef36dc1ab46ff1")
 set(POLYBRISK_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(POLYBRISK_DISTRIBUTION_BUILD "Distribution build (scripts/package.sh): release identity, no auto-copy, the pinned SDK only" OFF)
@@ -109,7 +111,7 @@ FetchContent_MakeAvailable(JUCE)
 # ---------------------------------------------------------------------------
 # CheebowAudioKit SDK の取得と検証 (固定と配布用ビルドの前提の検査は、JUCE の取得より前。上)
 # ---------------------------------------------------------------------------
-set(CHEEBOW_KIT_WITH_JUCE OFF CACHE BOOL "POLYBRISK uses only the Kit's Core" FORCE)
+set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "POLYBRISK uses the Kit's Core and its common UI (built with POLYBRISK's JUCE)" FORCE)
 FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${POLYBRISK_KIT_SDK_REPOSITORY}" GIT_TAG "${POLYBRISK_KIT_SDK_COMMIT}" EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(CheebowAudioKit)
 find_package(Git REQUIRED)
@@ -285,6 +287,7 @@ target_link_libraries(PolyBrisk
         polybrisk_dsp
         PolyBriskPresets
         CheebowAudioKit::core       # SafeFile、FolderLock、jsonHasUnsafeNumber (注入口なし)
+        CheebowAudioKit::juce_ui    # 共通 UI (D-087)
         juce::juce_audio_utils
         juce::juce_cryptography     # プリセットの版 (SHA-256)。LEGACY-005
     PUBLIC
@@ -330,7 +333,8 @@ if(POLYBRISK_BUILD_TESTS)
         tests/state/ParameterRegistryTests.cpp
         tests/tools/RenderToolTests.cpp
         tests/ui/KeyboardFocusTests.cpp
-        tests/ui/NumberInputTests.cpp)
+        tests/ui/NumberInputTests.cpp
+        tests/ui/UiKitTests.cpp)
     # テストのプログラムだけが、ファイルの書き込みの注入口を持つ (state/SafeFileFaults.h と、CHEEBOW_AUDIO_FILE_FAULTS=1 で
     # コンパイルした Kit の SafeFile)。プラグイン、polybrisk_render、polybrisk_qa には入らない (CTest polybrisk_no_file_faults)。
     # Kit のほかの部品 (jsonHasUnsafeNumber) は CheebowAudioKit::core から。SafeFile の定義は、ここでコンパイルしたものが使われる
@@ -346,6 +350,7 @@ if(POLYBRISK_BUILD_TESTS)
             polybrisk_dsp
             PolyBriskPresets
             CheebowAudioKit::core
+            CheebowAudioKit::juce_ui
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
@@ -366,6 +371,7 @@ if(POLYBRISK_BUILD_TESTS)
             polybrisk_dsp
             PolyBriskPresets
             CheebowAudioKit::core
+            CheebowAudioKit::juce_ui
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
@@ -389,6 +395,7 @@ if(POLYBRISK_BUILD_TESTS)
             polybrisk_dsp
             PolyBriskPresets
             CheebowAudioKit::core
+            CheebowAudioKit::juce_ui
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp

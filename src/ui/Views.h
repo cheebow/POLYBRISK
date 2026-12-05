@@ -108,8 +108,7 @@ private:
     struct Row
     {
         juce::ComboBox target, curve;
-        juce::Slider low { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
-        juce::Slider high { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        ValueSlider low, high;      // 横のスライダー、数値は右 (操作はノブと同じ規則。ui/Controls.h)
         juce::TextButton remove { "x" };
         juce::String currentTarget;
     };

@@ -56,6 +56,7 @@ polybrisk_tests --category realtime statesafety   # 指定したカテゴリだ�
 | 21 | ホストへの通知: 状態のロックを持ったままホストを呼ばない（通知の中で別スレッドの状態の取得・復元を待つホスト、同じスレッドからの再入、CC のマクロ、並行）。通知の順序と値は変わらない | 2026-12 | ✅ | `tests/state/HostNotificationTests.cpp` |
 | 22 | 無音のあいだの音色の入れ替え（プリセットの切り替え、状態の復元）: 最初の発音が前の音色の設定を引きずらない。鳴っているあいだの入れ替え、通常の編集、LFO の位相は変わらない（D-082） | 2026-12 | ✅ | `tests/dsp/SoundSwitchTests.cpp` |
 | 23 | CMake の構成の検査: 1 つの文字列にまとめた引数、`ON` / `OFF` でない値、製品の識別子 + 自動コピー ON で止まる（構成だけ。ビルドしない） | 2026-12 | ✅ | `scripts/test_cmake_guards.sh`（自動テストのランナーとは別に実行する） |
+| 24 | 共通 UI（CheebowAudioKit）: テーマと操作の規則、ツールチップの窓、ノブの操作とジェスチャー（ドラッグ、Shift、右ボタン、Option、ダブルクリック、入力）、メーター、ホイールの色、2 つのインスタンスの分離、エディターの作成と破棄（D-087） | 2026-12 | ✅ | `tests/ui/UiKitTests.cpp` |
 
 `tests/fixtures/state-0.1.0-*.xml` は 0.1.0 のソースのビルドが書く形の状態、`*.expected.xml` は同じビルドがそれを復元して保存し直した結果（`polybrisk_qa resave`）。修正前との比較には `polybrisk_qa`（`params` / `states` / `audio` / `tempo` / `restore`）を使う。
 

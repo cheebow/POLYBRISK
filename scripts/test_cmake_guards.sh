@@ -108,7 +108,10 @@ expect pass "separate arguments, auto-copy OFF (release identity, universal: as 
 PACKAGE=(-DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DPOLYBRISK_DISTRIBUTION_BUILD=ON -DPOLYBRISK_DEV_IDENTITY=OFF -DPOLYBRISK_COPY_PLUGIN=OFF -DPOLYBRISK_BUILD_TESTS=OFF)
 EXTRA_SET=1
 EXTRA=("${DIST_ARGS[@]}")
-SAYS="the pinned SDK 0.2.0" expect pass "distribution build as scripts/package.sh (the pinned SDK, verified)" "${PACKAGE[@]}"
+# 固定した版は CMakeLists.txt から読む (版を上げるたびにここを直さない。6E-3 で 0.2.0 のままだった)
+PINNED_SDK_VERSION="$(sed -n 's/^set(POLYBRISK_KIT_SDK_VERSION "\(.*\)")$/\1/p' "$ROOT/CMakeLists.txt")"
+[ -n "$PINNED_SDK_VERSION" ] || { echo "cannot read POLYBRISK_KIT_SDK_VERSION from CMakeLists.txt"; exit 1; }
+SAYS="the pinned SDK $PINNED_SDK_VERSION" expect pass "distribution build as scripts/package.sh (the pinned SDK, verified)" "${PACKAGE[@]}"
 EXTRA=("${DIST_ARGS[@]}" "-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$OVERRIDE")
 SAYS="does not accept the local CheebowAudioKit" expect stop "distribution build with a local CheebowAudioKit" "${PACKAGE[@]}"
 EXTRA=("${DIST_ARGS[@]}")

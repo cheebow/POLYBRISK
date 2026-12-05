@@ -145,10 +145,12 @@ SynthEngine (ホスト側レート)
 
 | ファイル | 役割 |
 |---|---|
-| `ui/Theme.*` | 配色、`LookAndFeel`（ノブ・ボタン・タブ）、ロゴの描画 |
-| `ui/Controls.*` | パラメーターに結び付いたノブ / 選択 / トグルと、折り返しレイアウトの `Section` |
+| `ui/Theme.*` | 配色、テーマと操作の規則（CheebowAudioKit の共通 UI に渡す）、`LookAndFeel`（Kit の派生。ノブ・横のスライダー・タブだけ製品が描く）、ロゴの描画 |
+| `ui/Controls.*` | パラメーターに結び付いたノブ / 選択 / トグル（スライダーは Kit の `ValueSlider`）と、折り返しレイアウトの `Section`、メーター |
 | `ui/Views.*` | `SimpleView`、`AdvancedView`（6 タブ）、`MacroEditor`、`GateGrid`、`PresetBrowser` |
-| `PluginEditor.*` | ヘッダー、表示の切り替え、拡大縮小、Standalone の鍵盤、20 Hz の更新タイマー |
+| `PluginEditor.*` | ヘッダー、表示の切り替え、拡大縮小、Standalone の鍵盤、20 Hz の更新タイマー、ツールチップ、キーボードフォーカスの受け皿（Kit の `KeyboardFocusGuard`） |
+
+エディターの土台（テーマ、スライダーの操作、キーボードフォーカス、メーター、ホイール）は CheebowAudioKit SDK の共通 UI（`CheebowAudioKit::juce_ui`）を、POLYBRISK の JUCE でコンパイルして使う（D-087）。
 
 Simple と Advanced は同じ APVTS / `MetaState` を見ているだけで、切り替えは表示の入れ替えにすぎない。
 

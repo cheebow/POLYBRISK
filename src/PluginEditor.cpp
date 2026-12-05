@@ -19,6 +19,7 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
         content.addAndMakeVisible (*c);
 
     // 出力音量 (ヘッダー右端)
+    setStyle (outputGain, juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     outputGain.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 20);
     outputGain.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     outputGain.setNumDecimalPlacesToDisplay (1);
@@ -29,7 +30,8 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
     if (auto* parameter = p.getValueTreeState().getParameter (polybrisk::params::id::outputGain))
         polybrisk::params::useCheckedTextEntry (outputGain, *parameter);
 
-    outputGain.setDoubleClickReturnValue (true, 0.0);
+    outputGain.setDoubleClickReturnValue (true, 0.0);      // Option クリックで 0 dB (JUCE の規則)
+    outputGain.onReset = [this] { resetLikeJuce (outputGain, 0.0); };   // ダブルクリックで 0 dB
     outputGain.updateText();
     outputLabel.setText ("OUT", juce::dontSendNotification);
     outputLabel.setFont (font (11.0f, true));
@@ -49,6 +51,7 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
     content.addChildComponent (modWheel);
     bendWheel.setVisible (showKeyboard);
     modWheel.setVisible (showKeyboard);
+    modWheel.setAccentColour (colours::cyan);   // 0.1.1 と同じ色 (Kit の既定はテーマの accentPartner)
     bendWheel.onChange = [this] (float v) { polyBrisk.setUiPitchBend (v); };
     modWheel.onChange = [this] (float v) { polyBrisk.setUiModWheel (v); };
 
@@ -102,6 +105,8 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
     advancedTab.setClickingTogglesState (true);
     simpleTab.setConnectedEdges (juce::Button::ConnectedOnRight);
     advancedTab.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    kit::setRoundedCorners (simpleTab, true);       // つながった辺も角は丸く (0.1.1 と同じ形)
+    kit::setRoundedCorners (advancedTab, true);
     // ブラウザーを開いている間に押されたら、ブラウザーを閉じて選んだ画面を見せる (すでに選ばれている側を押した場合も)
     simpleTab.onClick = [this] { if (simpleTab.getToggleState()) { setAdvanced (false); showBrowser (false); } };
     advancedTab.onClick = [this] { if (advancedTab.getToggleState()) { setAdvanced (true); showBrowser (false); } };
@@ -121,10 +126,9 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
     setSize (baseWidth, baseHeight());
 
     // ホストのキー操作を横取りしない (D-076): キーを受け取るのは文字の入力欄だけ。ほかの部品がフォーカスを
-    // 受け取ったら、キーを処理しない content へすぐに移す (globalFocusChanged)。入力欄は、入力を終えたら手放す
-    markAsFocusSink (content);
+    // 受け取ったら、キーを処理しない content へすぐに移す (Kit の KeyboardFocusGuard)。入力欄は、入力を終えたら手放す
     releaseKeysAfterTextEntry (*this);
-    juce::Desktop::getInstance().addFocusChangeListener (this);
+    focusGuard = std::make_unique<kit::KeyboardFocusGuard> (*this, content);
 
     timerCallback();
     startTimerHz (30);      // メーターがなめらかに見える周期
@@ -132,25 +136,15 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
 
 PolyBriskAudioProcessorEditor::~PolyBriskAudioProcessorEditor()
 {
-    juce::Desktop::getInstance().removeFocusChangeListener (this);
+    focusGuard.reset();
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
 juce::Component* PolyBriskAudioProcessorEditor::focusTargetFor (juce::Component* focused)
 {
-    // 自分の画面の外 (ほかのウインドウ、選択欄のメニュー) には関与しない
-    if (focused == nullptr || ! isParentOf (focused))
-        return nullptr;
-
-    return mayHoldKeyboardFocus (*focused) ? nullptr : &content;
-}
-
-void PolyBriskAudioProcessorEditor::globalFocusChanged (juce::Component* focused)
-{
-    // ボタンや選択欄がフォーカスを受け取った: キーを処理しない content へ移す。以後のキーはホストへ渡る
-    if (auto* target = focusTargetFor (focused))
-        target->grabKeyboardFocus();
+    // 自分の画面の外 (ほかのウインドウ、選択欄のメニュー)、入力欄、受け皿なら nullptr。それ以外は content
+    return focusGuard != nullptr ? focusGuard->targetFor (focused) : nullptr;
 }
 
 void PolyBriskAudioProcessorEditor::setAdvanced (bool advanced)

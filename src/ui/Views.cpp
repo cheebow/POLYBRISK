@@ -639,6 +639,7 @@ void MacroEditor::rebuild()
 
                 for (auto* s : { &row->low, &row->high })
                 {
+                    setStyle (*s, juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
                     s->setRange (-100.0, 100.0, 1.0);
                     s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 44, 18);
                     s->setTextValueSuffix ("%");
@@ -651,7 +652,8 @@ void MacroEditor::rebuild()
                     };
 
                     s->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-                    s->setDoubleClickReturnValue (true, 0.0);
+                    s->setDoubleClickReturnValue (true, 0.0);   // Option クリックで 0 %
+                    s->onReset = [s] { resetLikeJuce (*s, 0.0); };   // ダブルクリックで 0 %
                     s->onValueChange = [this, m, raw] { commitRow (m, *raw); };
                 }
 

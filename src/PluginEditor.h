@@ -10,8 +10,7 @@
     Simple と Advanced は同じ APVTS / MetaState を見ているだけなので、切り替えても音は変わらない。
     ウインドウは縦横比を保って拡大縮小でき、中身は基準サイズからのスケールで描く。 */
 class PolyBriskAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                            private juce::Timer,
-                                            private juce::FocusChangeListener
+                                            private juce::Timer
 {
 public:
     static constexpr int numAdvancedTabs = polybrisk::ui::AdvancedView::numTabs;
@@ -44,7 +43,6 @@ private:
     };
 
     void timerCallback() override;
-    void globalFocusChanged (juce::Component* focused) override;
     void setAdvanced (bool advanced);
     void layoutContent();
     int baseHeight() const noexcept { return 700 + (showKeyboard ? keyboardHeight : 0); }
@@ -63,7 +61,7 @@ private:
 
     Content content { *this };
     juce::TextButton previous { "<" }, next { ">" }, presetName, save { "Save" }, simpleTab { "SIMPLE" }, advancedTab { "ADVANCED" };
-    juce::Slider outputGain { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+    polybrisk::ui::ValueSlider outputGain;
     juce::Label outputLabel;
     polybrisk::ui::OutputMeter outputMeter;     // OUT のスライダーの下の細いメーター
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outputAttachment;
@@ -76,6 +74,12 @@ private:
     juce::String shownPresetName;
     juce::String saveArmedId, saveArmedRevision;    // Save の確認待ち: 対象の音色と、置き換えることになる版
     bool shownAdvanced = false;
+
+    // ツールチップを表示する (0.1.1 には無く、ボタンに付けたツールチップが出なかった。D-087)
+    juce::TooltipWindow tooltips { this, 600 };
+    // ホストのキー操作を横取りしない (D-076): キーを受け取るのは文字の入力欄だけ。ほかの部品がフォーカスを受け取ったら、
+    // キーを処理しない content へすぐに移す。最後に作り、最初に壊す (見張る部品より短く生きる)
+    std::unique_ptr<polybrisk::ui::kit::KeyboardFocusGuard> focusGuard;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PolyBriskAudioProcessorEditor)
 };

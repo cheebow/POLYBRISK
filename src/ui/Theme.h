@@ -2,9 +2,16 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-/** POLYBRISK の配色と LookAndFeel (SPEC §13: ダーク基調。配色は assets/branding と共通、D-013)。 */
+#include <cheebow/audio/ui/Meter.h>
+#include <cheebow/audio/ui/Theme.h>
+
+/** POLYBRISK の配色と LookAndFeel (SPEC §13: ダーク基調。配色は assets/branding と共通、D-013)。
+    土台は CheebowAudioKit の共通 UI (cheebow::audio::ui。D-087): 色はテーマ (theme())、ノブとスライダーの操作は
+    Interaction、メーターの目盛りは MeterScale。POLYBRISK の形のままにするものだけを、ここで描く
+    (ノブ、横のスライダー、タブ)。 */
 namespace polybrisk::ui
 {
+namespace kit = cheebow::audio::ui;
 
 namespace colours
 {
@@ -29,23 +36,32 @@ inline juce::Font font (float height, bool bold = false)
 /** ロゴマーク (デチューンした鋸歯状波が重なるモチーフ) を area いっぱいに描く。 */
 void drawLogoMark (juce::Graphics& g, juce::Rectangle<float> area);
 
-class LookAndFeel final : public juce::LookAndFeel_V4
+/** POLYBRISK のテーマ: 塗りは橙、ノブの弧と製品名は黄 → ピンク、選択中のボタンの字は白。
+    メーターは cyan → 黄 (-9 dB) → ピンク (-2 dB)。 */
+kit::Theme theme();
+
+/** ノブとスライダーの操作 (0.1.1 と同じ): ドラッグ 220 px、Shift で 1400 px、ダブルクリックで既定値、
+    Option (Alt) クリックで既定値 (JUCE の規則: Option だけを押したとき。setDoubleClickReturnValue で設定する)、
+    右クリックのメニューなし (右ボタンでもふつうにドラッグできる)。 */
+kit::Interaction interaction();
+
+/** 出力メーターの目盛り: -48..0 dB、-9 / -2 dB で色が変わる、LIMIT は 0.8 (安全用リミッターのしきい値)、落ち方 0.83。 */
+kit::MeterScale meterScale();
+
+class LookAndFeel final : public kit::LookAndFeel
 {
 public:
     LookAndFeel();
 
+    // ノブ: 弧は bounds の左下 (黄) から右上 (ピンク) へのグラデーション。範囲が 0 をまたぐノブは 0 の位置から塗る。
+    // ポインターを乗せても明るくしない、フォーカスの輪なし (Kit の形と違うので、POLYBRISK の形で描く)
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
                            float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
+    // 横のスライダー: 塗りは常に橙、つまみは常に本文の色。範囲が 0 をまたぐものは 0 の位置から塗る
     void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                            float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& backgroundColour,
-                               bool highlighted, bool down) override;
-    juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override;
-    juce::Font getLabelFont (juce::Label&) override;
-    juce::Font getPopupMenuFont() override;
+    // タブ: 選択中の下線は橙の単色
     void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool isMouseOver, bool isMouseDown) override;
-    int getTabButtonBestWidth (juce::TabBarButton&, int tabDepth) override;
 };
 
 } // namespace polybrisk::ui

@@ -42,6 +42,7 @@ ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* par
     styleLabel (label, labelText);
     addAndMakeVisible (label);
 
+    setStyle (slider, juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
     slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, preferredWidth(), 18);
     slider.setColour (juce::Slider::textBoxTextColourId, colours::text);
     slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
@@ -59,7 +60,10 @@ ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* par
         if (auto* parameter = apvts.getParameter (parameterId))
             params::useCheckedTextEntry (slider, *parameter);
 
-        slider.setDoubleClickReturnValue (true, static_cast<double> (definition.defaultValue));
+        // ダブルクリックと Option クリック: 既定値へ (Option クリックは JUCE の規則。interaction() の説明)
+        const auto defaultValue = static_cast<double> (definition.defaultValue);
+        slider.setDoubleClickReturnValue (true, defaultValue);
+        slider.onReset = [this, defaultValue] { resetLikeJuce (slider, defaultValue); };
         slider.updateText();
     }
 }
@@ -365,74 +369,6 @@ void Section::resized()
 }
 
 // ===========================================================================
-// キーボードフォーカス (D-076)
-// ===========================================================================
-namespace
-{
-const juce::Identifier focusSinkProperty { "polybriskFocusSink" };
-const juce::Identifier focusReleaseProperty { "polybriskReleasesFocus" };
-}
-
-void markAsFocusSink (juce::Component& component)
-{
-    component.getProperties().set (focusSinkProperty, true);
-    component.setWantsKeyboardFocus (true);
-}
-
-bool isFocusSink (const juce::Component& component)
-{
-    return component.getProperties().contains (focusSinkProperty);
-}
-
-bool mayHoldKeyboardFocus (const juce::Component& component)
-{
-    if (isFocusSink (component))
-        return true;
-
-    // 入力欄そのもの、またはその内側 (ノブの数値入力や、編集できる選択欄の入力欄も TextEditor)
-    for (const auto* c = &component; c != nullptr; c = c->getParentComponent())
-        if (dynamic_cast<const juce::TextEditor*> (c) != nullptr)
-            return true;
-
-    return false;
-}
-
-void releaseKeysAfterTextEntry (juce::Component& root)
-{
-    if (auto* editor = dynamic_cast<juce::TextEditor*> (&root))
-    {
-        if (! editor->getProperties().contains (focusReleaseProperty))
-        {
-            editor->getProperties().set (focusReleaseProperty, true);
-            const juce::Component::SafePointer<juce::TextEditor> safe (editor);
-
-            const auto thenRelease = [safe] (std::function<void()> existing)
-            {
-                return [safe, handler = std::move (existing)]
-                {
-                    if (handler != nullptr)
-                        handler();
-
-                    if (safe != nullptr)
-                        safe->giveAwayKeyboardFocus();
-                };
-            };
-
-            editor->onEscapeKey = thenRelease (editor->onEscapeKey);
-
-            // 複数行の欄では Return は改行に使うことがあるので、1 行の欄だけ
-            if (! editor->isMultiLine())
-                editor->onReturnKey = thenRelease (editor->onReturnKey);
-        }
-
-        return;     // 入力欄の内側の部品には触れない
-    }
-
-    for (auto* child : root.getChildren())
-        releaseKeysAfterTextEntry (*child);
-}
-
-// ===========================================================================
 // OutputMeter
 // ===========================================================================
 void OutputMeter::push (float left, float right)
@@ -442,8 +378,8 @@ void OutputMeter::push (float left, float right)
 
     for (int ch = 0; ch < 2; ++ch)
     {
-        // 上がるときはすぐ、下がるときは 1 周期に約 -1.6 dB
-        float v = juce::jmax (in[ch], level[ch] * 0.83f);
+        // 上がるときはすぐ、下がるときは 1 周期に約 -1.6 dB (meterScale().decay)。表示は 2 (+6 dB) で頭打ち
+        float v = kit::nextMeterLevel (level[ch], in[ch], meterScale().decay);
         v = v < 1.0e-4f ? 0.0f : juce::jmin (v, 2.0f);
         changed = changed || std::abs (v - level[ch]) > 1.0e-4f;
         level[ch] = v;
@@ -453,145 +389,24 @@ void OutputMeter::push (float left, float right)
         repaint();
 }
 
+bool OutputMeter::limitShown() const noexcept
+{
+    // 安全用リミッターのしきい値 (0.8 = 約 -1.9 dBFS) を超えた: 音が丸められている
+    return juce::jmax (level[0], level[1]) >= meterScale().limitLevel;
+}
+
 void OutputMeter::paint (juce::Graphics& g)
 {
-    auto bars = getLocalBounds().withTrimmedLeft (barLeft).removeFromBottom (6).toFloat();
+    // 左右 2 本の 2 px の棒 (1 px あけて)。色の帯と目盛りは meterScale()、色はテーマ (cyan / 黄 / ピンク)
+    const auto bars = getLocalBounds().withTrimmedLeft (barLeft).removeFromBottom (6).toFloat();
+    kit::drawMeterBars (g, bars, level, 2, meterScale(), kit::themeOf (*this), false, 2.0f, 1.0f);
 
-    for (int ch = 0; ch < 2; ++ch)
+    if (limitShown())
     {
-        const auto bar = bars.withHeight (2.0f).translated (0.0f, static_cast<float> (ch) * 3.0f);
-        g.setColour (colours::background);
-        g.fillRect (bar);
-
-        const float db = juce::Decibels::gainToDecibels (level[ch], -60.0f);
-        const float fraction = juce::jlimit (0.0f, 1.0f, (db + 48.0f) / 48.0f);
-        g.setColour (db > -2.0f ? colours::accentHot : (db > -9.0f ? colours::accentWarm : colours::cyan));
-        g.fillRect (bar.withWidth (bar.getWidth() * fraction));
-    }
-
-    // 安全用リミッターのしきい値 (0.8 = 約 -1.9 dBFS) を超えた: 音が丸められている
-    if (juce::jmax (level[0], level[1]) >= 0.8f)
-    {
-        g.setColour (colours::accentHot);
+        g.setColour (kit::themeOf (*this).meterHigh);
         g.setFont (font (9.0f, true));
         g.drawText ("LIMIT", getLocalBounds().withWidth (barLeft).removeFromBottom (10), juce::Justification::centredRight);
     }
-}
-
-// ===========================================================================
-// PerformanceWheel
-// ===========================================================================
-PerformanceWheel::PerformanceWheel (Kind k, const juce::String& labelText) : kind (k), label (labelText)
-{
-    setWantsKeyboardFocus (false);
-}
-
-juce::Rectangle<float> PerformanceWheel::track() const
-{
-    return getLocalBounds().toFloat().withTrimmedBottom (static_cast<float> (labelHeight)).reduced (5.0f, 4.0f);
-}
-
-void PerformanceWheel::setValue (float newValue)
-{
-    const float low = kind == Kind::pitchBend ? -1.0f : 0.0f;
-    newValue = juce::jlimit (low, 1.0f, newValue);
-
-    if (! juce::approximatelyEqual (newValue, value))
-    {
-        value = newValue;
-        repaint();
-
-        if (onChange != nullptr)
-            onChange (value);
-    }
-}
-
-void PerformanceWheel::setDisplayValue (float newValue)
-{
-    if (isMouseButtonDown())
-        return;
-
-    newValue = juce::jlimit (kind == Kind::pitchBend ? -1.0f : 0.0f, 1.0f, newValue);
-
-    if (! juce::approximatelyEqual (newValue, value))
-    {
-        value = newValue;
-        repaint();
-    }
-}
-
-void PerformanceWheel::paint (juce::Graphics& g)
-{
-    const auto area = track();
-    const bool bend = kind == Kind::pitchBend;
-    const auto colour = bend ? colours::accent : colours::cyan;
-
-    // 溝
-    g.setColour (colours::background.darker (0.4f));
-    g.fillRoundedRectangle (area, 5.0f);
-    g.setColour (colours::outline);
-    g.drawRoundedRectangle (area.reduced (0.5f), 5.0f, 1.0f);
-
-    // つまみの位置 (0..1、上が大きい)
-    const float thumbHeight = 14.0f;
-    const float travel = area.getHeight() - thumbHeight - 4.0f;
-    const float position = bend ? 0.5f * (value + 1.0f) : value;
-    const float thumbY = area.getBottom() - 2.0f - thumbHeight - position * travel;
-
-    // 0 の位置からつまみまでを色で埋める
-    const float zeroY = area.getBottom() - 2.0f - thumbHeight * 0.5f - (bend ? 0.5f : 0.0f) * travel;
-    const float thumbCentre = thumbY + thumbHeight * 0.5f;
-    const auto fill = juce::Rectangle<float> (area.getX() + 3.0f, juce::jmin (zeroY, thumbCentre),
-                                              area.getWidth() - 6.0f, std::abs (zeroY - thumbCentre));
-    g.setColour (colour.withAlpha (0.35f));
-    g.fillRoundedRectangle (fill, 2.0f);
-
-    if (bend)
-    {
-        g.setColour (colours::textDim.withAlpha (0.5f));
-        g.fillRect (juce::Rectangle<float> (area.getX() + 2.0f, zeroY - 0.5f, area.getWidth() - 4.0f, 1.0f));
-    }
-
-    // つまみ: 横の溝を 3 本入れる
-    const auto thumb = juce::Rectangle<float> (area.getX() + 2.0f, thumbY, area.getWidth() - 4.0f, thumbHeight);
-    g.setColour (colours::panelLight.brighter (isMouseButtonDown() ? 0.35f : 0.15f));
-    g.fillRoundedRectangle (thumb, 3.0f);
-    g.setColour (colour);
-    g.fillRect (juce::Rectangle<float> (thumb.getX() + 3.0f, thumb.getCentreY() - 1.0f, thumb.getWidth() - 6.0f, 2.0f));
-    g.setColour (colours::background.withAlpha (0.6f));
-    g.fillRect (juce::Rectangle<float> (thumb.getX() + 3.0f, thumb.getY() + 3.0f, thumb.getWidth() - 6.0f, 1.0f));
-    g.fillRect (juce::Rectangle<float> (thumb.getX() + 3.0f, thumb.getBottom() - 4.0f, thumb.getWidth() - 6.0f, 1.0f));
-
-    g.setColour (colours::textDim);
-    g.setFont (font (9.5f, true));
-    g.drawText (label, getLocalBounds().removeFromBottom (labelHeight), juce::Justification::centred);
-}
-
-void PerformanceWheel::mouseDown (const juce::MouseEvent&)
-{
-    valueAtDown = value;
-    repaint();
-}
-
-void PerformanceWheel::mouseDrag (const juce::MouseEvent& e)
-{
-    // 相対ドラッグ。溝の端から端で、値の全範囲を動く
-    const float travel = juce::jmax (1.0f, track().getHeight() - 18.0f);
-    const float range = kind == Kind::pitchBend ? 2.0f : 1.0f;
-    setValue (valueAtDown - static_cast<float> (e.getDistanceFromDragStartY()) / travel * range);
-}
-
-void PerformanceWheel::mouseUp (const juce::MouseEvent&)
-{
-    if (kind == Kind::pitchBend)
-        setValue (0.0f);      // ばねで中央へ戻る
-
-    repaint();
-}
-
-void PerformanceWheel::mouseDoubleClick (const juce::MouseEvent&)
-{
-    setValue (0.0f);
 }
 
 } // namespace polybrisk::ui

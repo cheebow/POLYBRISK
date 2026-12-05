@@ -1241,3 +1241,30 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **変更**（FMLUME と同じ規則）: `FolderLock` は、持っているあいだ、フォルダーの装置番号と inode と取ったスレッドを登録する。`publishAsNew` と `moveFileAsNew` は、書く先の上のフォルダー（親から根まで。POLYBRISK のロックは `root` に掛け、ファイルはその下に書くため）のロックをこのスレッドが持っているときだけ協調的な方式を使い、それ以外は `atomic`（1 回の操作でできるディスクでだけ作る）。できなければ新しい `PublishResult::Status::unsupported` で断り、何も書かない。
 - **保存の仕様への影響**: APFS・HFS+ など、1 回の操作で「なければ作る」ができるディスクでは何も変わらない。ユーザープリセットの保存・名前の変更・取り込みは、exFAT などでも 0.1.1 と同じく保存する。**Export の新しいファイルを、exFAT・FAT32 や一部のネットワーク共有へ書き出せなくなった**（0.1.1 はロックなしで名前を確保して移していた）。そのときは「`<名前>` was not created: this disk cannot create a new file without the risk of replacing another one. Nothing was written.」と表示し、何も作らない。既存のファイルの確認済みの置き換え（Export）は変わらない（flock を使う。flock のないディスクでは以前から断る）。開発ツールの出力も同じ（出力先は通常 `build/`）。
 - テスト: exFAT のようなディスクで、ロックの外では断ること、別のスレッドのロックやこのスレッドの別のフォルダーのロックでは許可にならないこと、`root` のロックの下の `Presets/User` では作ること、ロックを放した後は断ること、1 回の操作でできるディスクではロックの外でも作ること、`saveUser` は作り Export の新規は理由つきで断ることを確かめる。ロックの中で使う形にした既存の `moveFileAsNew` のテスト。変異 3 つ（常に協調、スレッドを見ない、親だけを見る）を検出。全音色の再検証は、音声に関係しないのでしていない。FAT 系の実ディスクでは確かめていない。
+
+## D-087 エディターの土台を CheebowAudioKit SDK の共通 UI へ移す（Kit 段階 6E-3、2026-12-05、ユーザーの指示）
+
+- 利用者の指示（CheebowAudioKit D-049、段階 6E-3）: 製品固有の見た目・レイアウト・操作性は変えず、共通化できる UI の内部実装を Kit へ移す。FMLUME・SONOVEIL と同じ操作方式へ強制的に変えない。
+- **前段: SDK 0.2.0 → 0.6.0（`ccf3a77`、UI は変えない）**: POLYBRISK が使う Core の変更は、Kit の K-3（協調的な新規作成は、呼んだスレッドが上のフォルダーの FolderLock を持つときだけ）、予約した名前が消えたときの ioError、`SafeFileWriter::seek`。POLYBRISK は D-086 で同じ規則を自分の層に持つ。Kit の検査と重なるが害はないので残した。テスト（268,409 件）、画面、PluginLab、`polybrisk_no_file_faults` は移行前と同じ。
+- **SDK 0.7.0**（Kit `9e0c255`、SDK `e655dd235956c20b96a94e902387262e5d4e3d94`）: 0.6.0 では POLYBRISK の操作性を保てないので、Kit に 2 つを足し、1 つを直した。
+  - `Interaction::rightClickDrags`: メニューを出さないとき、右クリックをふつうのクリックとして渡す（0.1.1 の右ボタンのドラッグ）。
+  - `PerformanceWheel::setAccentColour`: モジュレーションのホイールを cyan で描く。
+  - 無効なスライダーでは、ダブルクリックなどで何もしない（juce::Slider と同じ。Gate が OFF のときの Depth）。
+- **Kit へ移したもの**:
+  - `ui::LookAndFeel` は `kit::LookAndFeel` の派生になった。色はテーマ（`ui::theme()`。値は 0.1.1 の `colours` と同じ）から。ボタンの背景、字の大きさ、タブの幅、Label・TextEditor・メニュー・ツールチップの色は Kit のもの。
+  - `FineSlider` → `kit::ValueSlider`。操作の規則は `ui::interaction()`（ドラッグ 220 px、Shift で 1400 px、ダブルクリックで既定値、右クリックのメニューなし、右ボタンでドラッグ）。Option クリックで既定値は、0.1.1 と同じく JUCE の `setDoubleClickReturnValue` が扱う（Option だけのとき。Option + Shift はドラッグ）。ダブルクリックは JUCE と同じ処理（`resetLikeJuce`: ドラッグの通知の中で値を戻す。同じ値なら何も送らない）。
+  - キーボードフォーカスの受け皿（`FocusChangeListener`）→ `kit::KeyboardFocusGuard`。`isFocusSink`・`markAsFocusSink`・`mayHoldKeyboardFocus`・`releaseKeysAfterTextEntry` は Kit のもの。
+  - メーター: 落ち方と描画は `kit::nextMeterLevel`・`kit::drawMeterBars`（`ui::meterScale()`: -48 dB、黄 -9 dB、ピンク -2 dB、LIMIT 0.8、0.83）。表示の上限 2.0 と LIMIT の字は製品。
+  - ホイール → `kit::PerformanceWheel`。
+- **製品に残したもの**: 配色の値、黄 → ピンクのグラデーションのノブ（`drawRotarySlider`。自動の両極、ホバーや焦点の輪なし）、横のスライダー（`drawLinearSlider`）、タブ（`drawTabButton`）、ロゴ、SwitchButton、`ParamKnob`・`ParamToggle`・`ParamChoice`、数値の入力の規則（`useCheckedTextEntry`、LEGACY-004）、`Section` とページの配置、SIMPLE / ADVANCED、ヘッダー、1040 × 700 を基準にした 70〜200 % の拡大縮小、プリセットブラウザーと「もう一度押す」確認、マクロの編集、Gate。
+- **使わなかったもの**: Kit の `Header`（配置が違う。ヘッダーは製品のまま、中の部品だけ Kit）。Kit の `Resize.h`（Standalone の最小の高さが 549 から 548 になり、拡大率の決め方も違う。SDK にも入れていない）。
+- **意図した違い**:
+  - **ツールチップを表示する**: 0.1.1 は 3 つの部品（ブラウザーの Clear・Init・Lock）に `setTooltip` があったが、`TooltipWindow` がなく、表示されなかった（JUCE は TooltipWindow がないと出さない。移行前のビルドで、エディターにもデスクトップにもないことを確かめた）。エディターに `TooltipWindow`（600 ms）を置いた。
+  - 無効なボタンの縁が薄くなる（Kit の描き方。画面の比較で、無効な Undo・Delete・Clear CC だけ）。
+  - 入力欄の編集中の色が Kit のもの。
+  - キーボードの受け皿が、エディターそのものに移ったフォーカスも受け皿へ移す（0.1.1 はエディターを対象外にしていた）。
+  - ホイールに名前（`setTitle`: BEND・MOD）がある（支援技術向け）。
+- **変えていないもの**: パラメーター（ID・順序・範囲・意味）、状態・プリセット・設定の形式、Factory 音色、DSP、文面、版（0.1.1）。すべてのスライダーの操作（ドラッグ、Shift、右ボタン、Option、Option + Shift、Cmd、ダブルクリック、受け付けない入力・正しい入力）の値・ジェスチャー・通知の回数は、移行前と同じ。
+- テスト: `tests/ui/UiKitTests.cpp`（テーマと操作の規則、TooltipWindow、ノブの操作とジェスチャー、メーター、ホイールの色、2 つのインスタンスの分離、エディターの作成と破棄 24 回）。`KeyboardFocusTests`・`NumberInputTests` はそのまま合格。
+- `scripts/test_cmake_guards.sh`: 配布用ビルドの検査が、固定した SDK の版を `CMakeLists.txt` から読むようにした（0.2.0 と書いたままで、0.6.0 への固定の後に失敗していた）。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6E_3_POLYBRISK_REPORT.md`。

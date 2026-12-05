@@ -5,6 +5,10 @@
 #include "state/Parameters.h"
 #include "ui/Theme.h"
 
+#include <cheebow/audio/ui/Controls.h>
+#include <cheebow/audio/ui/Focus.h>
+#include <cheebow/audio/ui/Widgets.h>
+
 #include <array>
 #include <functional>
 #include <memory>
@@ -15,18 +19,30 @@
 namespace polybrisk::ui
 {
 
-/** ドラッグ・Shift で微調整・ダブルクリックで既定値・数値入力ができるスライダー (SPEC §13)。 */
-class FineSlider final : public juce::Slider
-{
-public:
-    using juce::Slider::Slider;
+/** ドラッグ・Shift で微調整・ダブルクリックで既定値・数値入力ができるスライダー (SPEC §13)。
+    CheebowAudioKit の ValueSlider: 操作 (ドラッグの量、Shift、ダブルクリック、右クリック) は LookAndFeel の
+    interaction() から読む (ui/Theme.h。0.1.1 の FineSlider と同じ操作)。既定値へ戻す処理は onReset に設定する。
+    Option クリックで既定値は、JUCE の setDoubleClickReturnValue による (Option だけを押したとき)。 */
+using ValueSlider = kit::ValueSlider;
 
-    void mouseDown (const juce::MouseEvent& e) override
+/** ダブルクリックで、スライダーを value へ戻す。0.1.1 (juce::Slider の setDoubleClickReturnValue) と同じ処理:
+    ジェスチャー (スライダーのドラッグの開始と終了) の中で setValue する。値がいまと同じなら、ホストへは何も送らない
+    (パラメーターの値の比較は、JUCE と同じくスライダーの値で行う)。 */
+inline void resetLikeJuce (juce::Slider& slider, double value)
+{
+    if (slider.getMinimum() <= value && value <= slider.getMaximum())
     {
-        setMouseDragSensitivity (e.mods.isShiftDown() ? 1400 : 220);
-        juce::Slider::mouseDown (e);
+        const juce::Slider::ScopedDragNotification drag (slider);
+        slider.setValue (value, juce::sendNotificationSync);
     }
-};
+}
+
+/** style と数値の欄の位置を設定する (juce::Slider の、style を取るコンストラクターと同じ状態にする)。 */
+inline void setStyle (ValueSlider& slider, juce::Slider::SliderStyle style, juce::Slider::TextEntryBoxPosition box)
+{
+    slider.setSliderStyle (style);
+    slider.setTextBoxStyle (box, false, 80, 20);
+}
 
 /** 連続値・整数パラメーター用のノブ。名前を上、値を下に表示する。 */
 class ParamKnob final : public juce::Component
@@ -40,7 +56,7 @@ public:
     int preferredWidth() const noexcept { return juce::jmax (knobSize + 14, 70); }
     int preferredHeight() const noexcept { return knobSize + 38; }
 
-    FineSlider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+    ValueSlider slider;
 
 private:
     juce::Label label;
@@ -216,16 +232,12 @@ private:
 // 部品ごとに setWantsKeyboardFocus (false) を設定する方法は採らない: JUCE は、有効 / 無効の切り替えや見た目の
 // 更新のたびにその設定を元に戻し (Label、ComboBox)、表示していないタブの部品は階層にいないので設定も届かない。
 
-/** キーボードフォーカスの受け皿にする。受け皿はフォーカスを受け取るが、キーは処理しない。 */
-void markAsFocusSink (juce::Component& component);
-bool isFocusSink (const juce::Component& component);
-
-/** この部品がキーボードフォーカスを持ち続けてよいか。文字の入力欄 (juce::TextEditor) とその内側、受け皿なら true。 */
-bool mayHoldKeyboardFocus (const juce::Component& component);
-
-/** root 以下の文字の入力欄が、入力を終えたらフォーカスを手放すようにする: Esc、および 1 行の欄の Return。
-    既にある Return / Esc の処理は残し、そのあとに手放す。入力欄を作り直したら、もう一度呼ぶ。何度呼んでもよい。 */
-void releaseKeysAfterTextEntry (juce::Component& root);
+// 仕組みは CheebowAudioKit の共通 UI (cheebow/audio/ui/Focus.h。POLYBRISK から取り出したもの)。エディターは
+// KeyboardFocusGuard を持つ。名前はこれまでどおり polybrisk::ui からも使える。
+using kit::isFocusSink;
+using kit::markAsFocusSink;
+using kit::mayHoldKeyboardFocus;
+using kit::releaseKeysAfterTextEntry;
 
 /** ヘッダーの OUT の下に置く、細いステレオの出力メーター (D-071)。
     左右 1 本ずつの横棒で、目盛りは -48〜0 dB。ピークを表示し、時間とともに下がる。
@@ -241,6 +253,9 @@ public:
     /** 棒を描く範囲の左端 (自分の座標)。これより左は LIMIT の表示に使う。 */
     void setBarLeft (int x) { barLeft = x; }
 
+    float shownLevel (int channel) const noexcept { return level[channel == 0 ? 0 : 1]; }
+    bool limitShown() const noexcept;
+
     void paint (juce::Graphics&) override;
 
 private:
@@ -251,35 +266,6 @@ private:
 /** 画面内鍵盤の横に置くホイール (ピッチベンド / モジュレーション)。Standalone 用 (D-067)。
     ピッチベンドは中央が 0 で、マウスを離すと中央へ戻る。モジュレーションは下端が 0 で、離した位置に残る。
     値は onChange で通知する (ベンド: -1..1、モジュレーション: 0..1)。パラメーターではない。 */
-class PerformanceWheel final : public juce::Component
-{
-public:
-    enum class Kind { pitchBend, modulation };
-
-    PerformanceWheel (Kind kind, const juce::String& labelText);
-
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-
-    float getValue() const noexcept { return value; }
-
-    /** 外部の MIDI で動いた値を表示に反映する (onChange は呼ばない)。ドラッグ中は無視する。 */
-    void setDisplayValue (float newValue);
-    std::function<void (float)> onChange;
-
-    static constexpr int labelHeight = 14;
-
-private:
-    juce::Rectangle<float> track() const;
-    void setValue (float newValue);
-
-    Kind kind;
-    juce::String label;
-    float value = 0.0f;
-    float valueAtDown = 0.0f;
-};
+using PerformanceWheel = kit::PerformanceWheel;   // CheebowAudioKit の共通 UI。モジュレーションの色はエディターが cyan にする
 
 } // namespace polybrisk::ui
