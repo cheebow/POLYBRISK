@@ -63,9 +63,9 @@ endif()
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(POLYBRISK_KIT_SDK_VERSION "0.2.0")
-set(POLYBRISK_KIT_SDK_COMMIT "a33dc08e467f102015d9b250bb5fc93c9b9507db")
-set(POLYBRISK_KIT_SOURCE_COMMIT "d7193f01bea9fc9e7c390c7f7d7eaec126773ab1")
+set(POLYBRISK_KIT_SDK_VERSION "0.6.0")
+set(POLYBRISK_KIT_SDK_COMMIT "4fc25d308033078bb2859e1a60039b3cf3a32a8b")
+set(POLYBRISK_KIT_SOURCE_COMMIT "6cd0388f918c1403f3fbbd5b8005baf79474947c")
 set(POLYBRISK_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(POLYBRISK_DISTRIBUTION_BUILD "Distribution build (scripts/package.sh): release identity, no auto-copy, the pinned SDK only" OFF)
