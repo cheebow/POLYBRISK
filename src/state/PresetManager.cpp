@@ -1,5 +1,7 @@
 #include "state/PresetManager.h"
 
+#include <cheebow/audio/plugin/PresetRevision.h>
+
 #include "PresetData.h"
 #include "state/PresetSerializer.h"
 #include "state/SafeFile.h"
@@ -51,18 +53,16 @@ juce::File& defaultRootOverride()
     return root;
 }
 
-/** 版: どのファイルの、どの中身か。 */
-juce::String revisionOf (const juce::String& fileName, const juce::MemoryBlock& bytes)
-{
-    return juce::SHA256 (bytes.getData(), bytes.getSize()).toHexString() + ":" + fileName;
-}
+// 版の文字列 ("<内容の SHA-256>:<ファイル名>"、読めないファイルは "unread:...") と、版で決める規則 (置き換えてよいか、
+// 見ていた版のままか) は、CheebowAudioKit の cheebow/audio/plugin/PresetRevision.h (Kit 段階 6F-8、D-090)。
+// 手順 (ロック、読み直し、書き込み)、ファイルの名前の決め方、文面は POLYBRISK のもの
+namespace revisions = cheebow::audio::presets;
+using revisions::revisionOf;
 
 /** プリセットファイルを読む。プリセットであり得る大きさ (preset::maxFileBytes) を超えるものは読まない。 */
 bool readLimited (const juce::File& file, juce::MemoryBlock& bytes)
 {
-    bytes.reset();
-    return file.existsAsFile() && file.getSize() <= preset::maxFileBytes && file.loadFileAsData (bytes)
-        && static_cast<juce::int64> (bytes.getSize()) <= preset::maxFileBytes;
+    return revisions::readLimited (file, preset::maxFileBytes, bytes);
 }
 
 juce::String textOf (const juce::MemoryBlock& bytes)
@@ -73,12 +73,7 @@ juce::String textOf (const juce::MemoryBlock& bytes)
 /** その名前のファイルの版。プリセットとして読めなくても (大きすぎる・開けない)、何かの版は返す。 */
 juce::String revisionOfFile (const juce::File& file)
 {
-    juce::MemoryBlock bytes;
-
-    if (! readLimited (file, bytes))
-        return "unread:" + juce::String (file.getSize()) + ":" + juce::String (file.getLastModificationTime().toMilliseconds()) + ":" + file.getFileName();
-
-    return revisionOf (file.getFileName(), bytes);
+    return revisions::revisionOfFile (file, preset::maxFileBytes);
 }
 
 /** 書く前の確認: 読む側が受け付けない大きさ・内容のファイルは書かない。 */
@@ -619,7 +614,7 @@ PresetSaveResult PresetManager::saveUser (const juce::String& name, const juce::
     {
         // 確認を取ったのは、ある 1 つの版について。そのファイルが消えた・変わったなら、答えはもう当てはまらない
         // (消されたプリセットを、黙って作り直すこともしない)
-        const auto agreedFile = folder.getChildFile (intent.replaceRevision.fromLastOccurrenceOf (":", false, false));
+        const auto agreedFile = folder.getChildFile (revisions::fileNameOfRevision (intent.replaceRevision));
 
         if (! agreedFile.exists())
             return failure ("\"" + trimmed + "\" was deleted or renamed in another POLYBRISK; nothing was saved. Save again to keep it as a new preset.");
@@ -635,11 +630,13 @@ PresetSaveResult PresetManager::saveUser (const juce::String& name, const juce::
         const bool isOwn = own.isNotEmpty();
         const auto expected = intent.replaceRevision.isNotEmpty() ? intent.replaceRevision : own;
 
-        if (expected.isEmpty() || current != expected)
-        {
-            if (intent.confirmedByUser)
-                return failure ("\"" + trimmed + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+        const auto decision = revisions::decideReplace (current, expected, intent.confirmedByUser);
 
+        if (decision == revisions::ReplaceDecision::changedSinceAsked)
+            return failure ("\"" + trimmed + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+
+        if (decision == revisions::ReplaceDecision::askUser)
+        {
             PresetSaveResult result;
             result.status = PresetSaveResult::Status::needsConfirmation;
             result.why = isOwn ? PresetSaveResult::Why::changedElsewhere : PresetSaveResult::Why::nameTaken;
@@ -699,11 +696,13 @@ PresetSaveResult PresetManager::saveCurrent (const PresetSaveIntent& intent)
     const bool isOwn = own.isNotEmpty();
     const auto expected = intent.replaceRevision.isNotEmpty() ? intent.replaceRevision : own;
 
-    if (expected.isEmpty() || entry.revision != expected)
-    {
-        if (intent.confirmedByUser)
-            return failure ("\"" + entry.info.name + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+    const auto decision = revisions::decideReplace (entry.revision, expected, intent.confirmedByUser);
 
+    if (decision == revisions::ReplaceDecision::changedSinceAsked)
+        return failure ("\"" + entry.info.name + "\" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.");
+
+    if (decision == revisions::ReplaceDecision::askUser)
+    {
         PresetSaveResult result;
         result.status = PresetSaveResult::Status::needsConfirmation;
         result.why = isOwn ? PresetSaveResult::Why::changedElsewhere : PresetSaveResult::Why::cameWithProject;
@@ -738,10 +737,12 @@ juce::Result PresetManager::deleteUser (int index, const juce::String& expectedR
     rescan();
     const auto* current = findUserEntry (seen.file);
 
-    if (current == nullptr)
+    const auto version = revisions::compareWithSeen (current != nullptr ? &current->revision : nullptr, expected);
+
+    if (version == revisions::SeenVersion::gone)
         return juce::Result::fail ("\"" + seen.info.name + "\" was already deleted or renamed in another POLYBRISK.");
 
-    if (current->revision != expected)
+    if (version == revisions::SeenVersion::changed)
         return juce::Result::fail ("\"" + seen.info.name + "\" was changed in another POLYBRISK; it was not deleted. Please try again.");
 
     const auto file = current->file;
@@ -787,10 +788,12 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
     rescan();
     const auto* current = findUserEntry (seen.file);
 
-    if (current == nullptr)
+    const auto version = revisions::compareWithSeen (current != nullptr ? &current->revision : nullptr, seen.revision);
+
+    if (version == revisions::SeenVersion::gone)
         return juce::Result::fail ("\"" + seen.info.name + "\" was deleted or renamed in another POLYBRISK; nothing was changed.");
 
-    if (current->revision != seen.revision)
+    if (version == revisions::SeenVersion::changed)
         return juce::Result::fail ("\"" + seen.info.name + "\" was changed in another POLYBRISK; it was not renamed. Please try again.");
 
     const auto entry = *current;

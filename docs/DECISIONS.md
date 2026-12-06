@@ -1286,3 +1286,13 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - Kit の型が持つのは「値でない（または有限でない）なら、今の正規化値をそのまま返す」ことだけ。これまでは `convertTo0to1 (get())` を返していた。JUCE の `getValue()` は同じ式（`convertTo0to1 (value)`）で、整数のパラメーターの値は常に整数なので、返る値のビットは同じ。
 - **変えていないもの**: パラメーターの ID・順序・名前・単位・範囲・スキュー・既定値・versionHint・ステップ数・自動化の可否、ホストへの通知とジェスチャー、画面の数値の入力（`useCheckedTextEntry`）、状態・プリセットの形式、DSP、UI、版（0.1.1）。テストの期待値は変えていない。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6F_6_POLYBRISK_REPORT.md`（全 140 パラメーターの属性と、文字列 → 値のビットを移行前と比べた）。
+
+## D-090 User プリセットの版と、版で決める規則を CheebowAudioKit SDK のものにする（Kit 段階 6F-8、2026-12-06、ユーザーの指示）
+
+- 利用者の指示（CheebowAudioKit の段階 6F-8、Kit D-066）: プリセットの更新の処理のうち、POLYBRISK と FXtend で同じ形のものを Kit の部品にする。
+- **SDK 0.9.0 → 0.10.0**: Kit `8db470f`、SDK `ea8f40822041b6e3822aa926479fbf0454c4d5d5`。0.9.0 からの差は `cheebow/audio/plugin/PresetRevision.h`（ヘッダーだけ）と、そのターゲット `CheebowAudioKit::juce_preset_rules` の追加だけ。
+- Kit のものにしたもの（`src/state/PresetManager.cpp`）: 版の文字列（`<内容の SHA-256>:<ファイル名>`、読めないファイルは `unread:…`）、置き換えの判断（`decideReplace`: 置き換えてよいのは、このインスタンスが読み込んだ・保存した版か、確認で見せた版だけ。確認の直後に版が違えば、もう一度尋ねずに断る）、改名・削除の判断（`compareWithSeen`: 見ていた版のままのときだけ）。
+- POLYBRISK に残したもの: 手順（フォルダーのロック、読み直し、書き込み、読み直し）、ファイルの名前の決め方、形式とシリアライズ、`PresetSaveResult`・`PresetSaveIntent` と確認の理由、「このインスタンスが読み込んだ版」の記録、お気に入りと Performance Lock、文面、画面の流れ。
+- **意図した違い（1 つ）**: 版からファイル名を取り出すとき、ファイル名に `:` があっても正しく取り出す（以前は最後の `:` より後ろだけを使った）。POLYBRISK が作るファイル名に `:` は入らないので、手で置いたファイルを確認の後に置き換える場合だけが変わる（以前は「deleted or renamed」と断っていた）。
+- 版はメモリーの中だけで使い、ファイルにも状態にも保存しない。プリセットの形式、状態、文面、判断の結果は変えていない。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6F_8_REPORT.md`。
