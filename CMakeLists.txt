@@ -56,6 +56,8 @@ endif()
 # 値でない文字列で今の値を動かさないホストのパラメーター (CheckedFloatParameter・CheckedIntParameter。解析の規則は POLYBRISK が渡す) は、
 # CheebowAudioKit::juce_parameters を使う (D-089)。
 # User プリセットの版の文字列と、版で決める置き換え・改名・削除の規則は、CheebowAudioKit::juce_preset_rules を使う (D-090)。
+# ホストへの通知の中継の骨組み (ラッパーのリスナーを預かる、スレッドごとに貯める、JUCE と同じ順で渡す) は、
+# CheebowAudioKit::juce_host を使う (D-091。貯める種類と、古くなった通知の扱いは POLYBRISK の方針: src/state/HostNotifier.h)。
 # 共通 UI は、下で取得する POLYBRISK の JUCE でコンパイルする (Kit は JUCE を取得しない)。CheebowAudioKit は
 # 非公開のリポジトリーで開発され、製品が使う部分は、そこから生成した CheebowAudioKit SDK として公開されている
 # (SDK の 1 つのコミット = Kit の 1 つのコミットの書き出し。SDK-MANIFEST.json に記録)。POLYBRISK は SDK の完全なコミットに固定する。
@@ -68,9 +70,9 @@ endif()
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(POLYBRISK_KIT_SDK_VERSION "0.10.0")
-set(POLYBRISK_KIT_SDK_COMMIT "ea8f40822041b6e3822aa926479fbf0454c4d5d5")
-set(POLYBRISK_KIT_SOURCE_COMMIT "8db470fbcc5f36e0ec488a7bb2b65e2457a56844")
+set(POLYBRISK_KIT_SDK_VERSION "0.11.0")
+set(POLYBRISK_KIT_SDK_COMMIT "f14bdfa9110244aa5ad7723ca2236e686ded6295")
+set(POLYBRISK_KIT_SOURCE_COMMIT "24d9741bedfaa1cc561954799add925c3c04f8ab")
 set(POLYBRISK_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-SDK.git" CACHE STRING
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(POLYBRISK_DISTRIBUTION_BUILD "Distribution build (scripts/package.sh): release identity, no auto-copy, the pinned SDK only" OFF)
@@ -293,6 +295,7 @@ target_link_libraries(PolyBrisk
         CheebowAudioKit::juce_ui    # 共通 UI (D-087)
         CheebowAudioKit::juce_parameters # 値でない文字列で今の値を動かさないパラメーター (D-089)
         CheebowAudioKit::juce_preset_rules # プリセットの版と、版で決める置き換え・改名・削除の規則 (D-090)
+        CheebowAudioKit::juce_host # ホストへの通知の中継の骨組み (D-091)
         juce::juce_audio_utils
         juce::juce_cryptography     # プリセットの版 (SHA-256)。LEGACY-005
     PUBLIC
@@ -358,6 +361,7 @@ if(POLYBRISK_BUILD_TESTS)
             CheebowAudioKit::juce_ui
             CheebowAudioKit::juce_parameters
             CheebowAudioKit::juce_preset_rules
+            CheebowAudioKit::juce_host
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
@@ -381,6 +385,7 @@ if(POLYBRISK_BUILD_TESTS)
             CheebowAudioKit::juce_ui
             CheebowAudioKit::juce_parameters
             CheebowAudioKit::juce_preset_rules
+            CheebowAudioKit::juce_host
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp
@@ -407,6 +412,7 @@ if(POLYBRISK_BUILD_TESTS)
             CheebowAudioKit::juce_ui
             CheebowAudioKit::juce_parameters
             CheebowAudioKit::juce_preset_rules
+            CheebowAudioKit::juce_host
             juce::juce_audio_utils
             juce::juce_cryptography
             juce::juce_dsp

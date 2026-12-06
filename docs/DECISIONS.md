@@ -1296,3 +1296,12 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **意図した違い（1 つ）**: 版からファイル名を取り出すとき、ファイル名に `:` があっても正しく取り出す（以前は最後の `:` より後ろだけを使った）。POLYBRISK が作るファイル名に `:` は入らないので、手で置いたファイルを確認の後に置き換える場合だけが変わる（以前は「deleted or renamed」と断っていた）。
 - 版はメモリーの中だけで使い、ファイルにも状態にも保存しない。プリセットの形式、状態、文面、判断の結果は変えていない。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6F_8_REPORT.md`。
+
+## D-091 ホストへの通知の中継の骨組みを CheebowAudioKit のものにする（Kit 段階 6G-2、2026-12-07、ユーザーの指示）
+
+- 利用者の指示（CheebowAudioKit の段階 6G、Kit D-070）: 3 製品にある `HostNotifier` の共通の骨組みを Kit の部品にし、最初に POLYBRISK へ入れる。
+- **変更**: `src/state/HostNotifier.*` を、Kit の `cheebow::audio::plugin::HostNotifierBase`（`CheebowAudioKit::juce_host`）の派生クラスにした。Kit のものにしたのは骨組み: ラッパーのリスナーの一覧と専用のロック、スレッドごとの `Deferral` の連なり、4 つの通知の受け口、JUCE と同じ順で 1 つずつ渡すこと。
+- **POLYBRISK に残したもの（方針）**: 貯めるのは値の通知だけ（ジェスチャーと表示の更新はその場で渡す）、入れ子の `Deferral` はそれぞれが自分の分を渡す、`soundReplaced`・`valuesEdited` の世代と、世代が古くなったら残りを渡さないこと。`polybrisk::HostNotifier` と `Deferral` の公開の形（`add`・`remove`、`Deferral (HostNotifier*)`、`soundReplaced`、`valuesEdited`）は同じで、呼び出し元（`PluginProcessor`、`PresetManager`）は変えていない。
+- **変えていないもの**: ホストへの通知の種類・順序・値・スレッド・タイミング（移行前後の通知の列が一致）、パラメーター、状態・プリセットの形式、DSP、UI、版（0.1.1）。テストの期待値は変えていない。
+- 固定する SDK を 0.10.0 から 0.11.0（`f14bdfa`、元の Kit `24d9741`。`HostNotifier.h`・`HostNotifier.cpp` と `CheebowAudioKit::juce_host` の追加だけ）へ上げた。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6G_FIRST_REPORT.md`。
