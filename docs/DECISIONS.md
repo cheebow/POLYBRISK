@@ -1277,3 +1277,12 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - Kit の `strict` は、この実装（0.1.1 まで、`dcd339a`）と FMLUME・FXtend の実装から作ったもので、Kit の比較の道具（`tests/compare/k8_strict_numbers`、無作為 300 万件と表 81 件、arm64・x86_64）で結果のビットが一致することを確かめてある（Kit D-058）。
 - **変えていないもの**: 受け付ける文字列の規則（前後の空白、アンダーフロー、inf / nan、16 進、5 桁以上の指数を断る）、パラメーター（ID・順序・範囲・意味）、状態・プリセット・設定の形式、Factory 音色、DSP、UI、文面、版（0.1.1）。テストの期待値は変えていない。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6F_2_POLYBRISK_REPORT.md`。
+
+## D-089 値でない文字列で今の値を返すパラメーターの型を CheebowAudioKit SDK のものにする（Kit 段階 6F-6、2026-12-06、ユーザーの指示）
+
+- 利用者の指示（CheebowAudioKit の段階 6F-6、Kit D-063）: 4 製品がそれぞれ持つ `Checked*Parameter`・`Strict*Parameter` を Kit の部品にまとめる。POLYBRISK が最初。
+- **SDK 0.8.0 → 0.9.0**: Kit `2217e0a`、SDK `504490110bf89799e389581d85df63c52476db35`。0.8.0 からの差は `cheebow/audio/plugin/CheckedParameter.h`（ヘッダーだけ）と、そのターゲット `CheebowAudioKit::juce_parameters` の追加だけで、POLYBRISK が使うほかの部品は変わらない。
+- **変更**: `src/state/Parameters.cpp` の `CheckedFloatParameter`・`CheckedIntParameter`（`juce::AudioParameterFloat`・`...Int` の派生）を削り、Kit の `cheebow::audio::plugin::CheckedFloatParameter`・`CheckedIntParameter` を使う。文字列を値にする規則は、これまでと同じ `parseValueText (parameter, text, false)` を渡す（厳密な数値、単位、範囲の外は端、`snapToLegalValue`。kHz の換算は画面の入力だけ）。
+- Kit の型が持つのは「値でない（または有限でない）なら、今の正規化値をそのまま返す」ことだけ。これまでは `convertTo0to1 (get())` を返していた。JUCE の `getValue()` は同じ式（`convertTo0to1 (value)`）で、整数のパラメーターの値は常に整数なので、返る値のビットは同じ。
+- **変えていないもの**: パラメーターの ID・順序・名前・単位・範囲・スキュー・既定値・versionHint・ステップ数・自動化の可否、ホストへの通知とジェスチャー、画面の数値の入力（`useCheckedTextEntry`）、状態・プリセットの形式、DSP、UI、版（0.1.1）。テストの期待値は変えていない。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6F_6_POLYBRISK_REPORT.md`（全 140 パラメーターの属性と、文字列 → 値のビットを移行前と比べた）。

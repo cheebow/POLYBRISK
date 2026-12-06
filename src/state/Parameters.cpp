@@ -2,6 +2,8 @@
 
 #include "state/NumberText.h"
 
+#include <cheebow/audio/plugin/CheckedParameter.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -375,32 +377,15 @@ void useCheckedTextEntry (juce::Slider& slider, juce::RangedAudioParameter& para
 namespace
 {
 /** juce::AudioParameterFloat と ...Int は、どんな文字列も数値にする: "loud" は 0、"12abc" は 12 になり、パラメーターが
-    そこへ動いて、ホストがオートメーションとして記録する (LEGACY-004)。この 2 つは、全体が 1 つの値である文字列だけを
-    値として受け取る。ホストがそれ以外の文字列の値を尋ねてきたら、いまの値を返す (プラグインの形式には「それは値では
-    ない」と答える手段がない) ので、その答えを適用しても何も変わらない。ID・範囲・既定値・表示など、ほかはすべて JUCE のまま。 */
-class CheckedFloatParameter final : public juce::AudioParameterFloat
+    そこへ動いて、ホストがオートメーションとして記録する (LEGACY-004)。レイアウトの数値のパラメーターは、全体が 1 つの値である
+    文字列だけを値として受け取る (CheebowAudioKit の CheckedFloatParameter・CheckedIntParameter、D-089)。ホストがそれ以外の
+    文字列の値を尋ねてきたら、いまの値を返す (プラグインの形式には「それは値ではない」と答える手段がない) ので、その答えを
+    適用しても何も変わらない。文字列を値にする規則 (厳密な数値、単位、範囲の端、snapToLegalValue) は、ここで渡す POLYBRISK のもの。
+    ID・範囲・既定値・表示など、ほかはすべて JUCE のまま。 */
+std::optional<float> hostValueFromText (const juce::RangedAudioParameter& parameter, const juce::String& text)
 {
-public:
-    using juce::AudioParameterFloat::AudioParameterFloat;
-
-    float getValueForText (const juce::String& text) const override
-    {
-        const auto value = parseValueText (*this, text, false);
-        return convertTo0to1 (value.has_value() ? *value : get());
-    }
-};
-
-class CheckedIntParameter final : public juce::AudioParameterInt
-{
-public:
-    using juce::AudioParameterInt::AudioParameterInt;
-
-    float getValueForText (const juce::String& text) const override
-    {
-        const auto value = parseValueText (*this, text, false);
-        return convertTo0to1 (value.has_value() ? *value : static_cast<float> (get()));
-    }
-};
+    return parseValueText (parameter, text, false);
+}
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -428,8 +413,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 break;
 
             case Kind::integer:
-                layout.add (std::make_unique<CheckedIntParameter> (
-                    pid, d.name, static_cast<int> (d.min), static_cast<int> (d.max), static_cast<int> (d.defaultValue),
+                layout.add (std::make_unique<cheebow::audio::plugin::CheckedIntParameter> (
+                    hostValueFromText, pid, d.name, static_cast<int> (d.min), static_cast<int> (d.max), static_cast<int> (d.defaultValue),
                     juce::AudioParameterIntAttributes().withLabel (d.unit)));
                 break;
 
@@ -439,8 +424,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 if (d.skewCentre > d.min && d.skewCentre < d.max)
                     range.setSkewForCentre (d.skewCentre);
 
-                layout.add (std::make_unique<CheckedFloatParameter> (
-                    pid, d.name, range, d.defaultValue,
+                layout.add (std::make_unique<cheebow::audio::plugin::CheckedFloatParameter> (
+                    hostValueFromText, pid, d.name, range, d.defaultValue,
                     juce::AudioParameterFloatAttributes().withLabel (d.unit)));
                 break;
             }
