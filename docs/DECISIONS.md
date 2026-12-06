@@ -1268,3 +1268,12 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - テスト: `tests/ui/UiKitTests.cpp`（テーマと操作の規則、TooltipWindow、ノブの操作とジェスチャー、メーター、ホイールの色、2 つのインスタンスの分離、エディターの作成と破棄 24 回）。`KeyboardFocusTests`・`NumberInputTests` はそのまま合格。
 - `scripts/test_cmake_guards.sh`: 配布用ビルドの検査が、固定した SDK の版を `CMakeLists.txt` から読むようにした（0.2.0 と書いたままで、0.6.0 への固定の後に失敗していた）。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6E_3_POLYBRISK_REPORT.md`。
+
+## D-088 数値の解析を CheebowAudioKit SDK の厳密な数値の解析の上の薄い層にする（Kit 段階 6F-2、2026-12-06、ユーザーの指示）
+
+- 利用者の指示（CheebowAudioKit の段階 6F-1・6F-2、Kit D-058・D-059）: POLYBRISK の数値の解析を、Kit の `cheebow::audio::strict`（SDK 0.8.0）の上の薄い層にする。名前空間・呼び出し側の仕様・表示形式・厳密な規則・UI とホストの値の入力・プリセットと状態の解析の結果・数値の精度を保つ。
+- **前段: SDK 0.7.0 → 0.8.0（`652bf94`、数値の解析は変えない）**: Kit `f9443ec`、SDK `8bfd0c805b9f82161692547cb6902fb2cca61889`。0.7.0 からの差は `StrictNumberText` の追加だけで、POLYBRISK が使う部品は変わらない。
+- **変更**: `src/state/NumberText.cpp` の実装を、Kit の `strict` の同名の関数を既定の `Policy`（指数が 5 桁以上なら断る）で呼ぶだけにした。`polybrisk::text` の 5 つの関数（`isDecimal`・`parseDecimal`・`parseDecimalFloat`・`parseInteger`・`parseValueText`）の宣言と説明は変えていない。kHz の換算（`Parameters::parseValueText`）、受け付けない文字列で今の値を返すパラメーターの型（`CheckedFloatParameter`・`CheckedIntParameter`）、表示形式は製品のまま。
+- Kit の `strict` は、この実装（0.1.1 まで、`dcd339a`）と FMLUME・FXtend の実装から作ったもので、Kit の比較の道具（`tests/compare/k8_strict_numbers`、無作為 300 万件と表 81 件、arm64・x86_64）で結果のビットが一致することを確かめてある（Kit D-058）。
+- **変えていないもの**: 受け付ける文字列の規則（前後の空白、アンダーフロー、inf / nan、16 進、5 桁以上の指数を断る）、パラメーター（ID・順序・範囲・意味）、状態・プリセット・設定の形式、Factory 音色、DSP、UI、文面、版（0.1.1）。テストの期待値は変えていない。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6F_2_POLYBRISK_REPORT.md`。
