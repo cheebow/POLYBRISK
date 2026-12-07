@@ -1101,7 +1101,22 @@ juce::Result PresetManager::exportCurrent (const juce::File& destination, bool m
     if (writer.finish().failed())
         return juce::Result::fail ("Could not export: " + destination.getFullPathName());
 
-    const auto published = agreed.exists ? writer.publishReplacing (agreed) : writer.publishAsNew();
+    auto published = agreed.exists ? writer.publishReplacing (agreed) : writer.publishAsNew();
+
+    // 1 回の操作で「なければ作る」ができないディスク (exFAT など) への新しいファイル: 0.1.1 と同じく書き出す。
+    // 書き出し先のフォルダーのロック (".lock"。ほかの POLYBRISK を締め出す) を取り、その中で、名前を空のファイルで
+    // 確保してから移す (Kit の協調的な方式。FXtend の Export と同じ。D-095)。既にあるファイルは、ここでも置き換えない
+    // (確保は O_EXCL)。ロックを取れなければ、何も書かない。そのほかのディスクでは、ロックも ".lock" も作らない
+    if (! agreed.exists && published.status == files::PublishResult::Status::unsupported)
+    {
+        const auto folder = destination.getParentDirectory();
+        const files::FolderLock lock (folder, "The folder " + folder.getFullPathName());
+
+        if (! lock.held)
+            return juce::Result::fail (lock.reason);
+
+        published = writer.publishAsNew();
+    }
 
     if (published.status == files::PublishResult::Status::targetExists)
         return juce::Result::fail (destination.getFileName() + " was created by something else a moment ago, so it was not replaced. Please export again.");

@@ -2,6 +2,7 @@
 #include "TestHelpers.h"
 #include "state/SafeFileFaults.h"
 
+#include <atomic>
 #include <cerrno>
 #include <memory>
 #include <thread>
@@ -170,7 +171,7 @@ public:
             expect (write (text).wasOk());
         }
 
-        beginTest ("On such a disk, saving into the preset folder still works, and Export of a new file is refused with a reason");
+        beginTest ("On such a disk, saving into the preset folder still works, and Export of a new file works under the destination folder's lock (D-095)");
         {
             const TempFolder temp;
             PolyBriskAudioProcessor processor (temp.folder);
@@ -178,15 +179,97 @@ public:
             const FaultScope faults;
             files::fileFaults().noExclusiveRename = true;
             files::fileFaults().noHardLinks = true;
+            files::fileFaults().lockWaitMilliseconds = 20;
 
             expect (manager.saveUser ("Kept on exFAT", "SuperSAW", {}, {}).wasOk());
             expect (manager.getUserPresetFolder().getChildFile ("Kept on exFAT.json").existsAsFile());
 
-            const auto destination = temp.folder.getChildFile ("exported.json");
-            const auto result = manager.exportCurrent (destination, false);
-            expect (result.failed());
-            expectEquals (result.getErrorMessage(), juce::String ("exported.json was not created: this disk cannot create a new file without the risk of replacing another one. Nothing was written."));
-            expect (! destination.exists());
+            const TempFolder disk;
+            const auto noTemporaryFiles = [&disk] { return disk.folder.findChildFiles (juce::File::findFiles, false, ".polybrisk-*").isEmpty(); };
+
+            // 新しいファイル: 0.1.1 と同じく書き出す。書き出し先のフォルダーに ".lock" が残る
+            const auto destination = disk.folder.getChildFile ("exported.json");
+            expect (manager.exportCurrent (destination, false).wasOk());
+            expect (juce::JSON::parse (destination.loadFileAsString()).isObject());
+            expect (disk.folder.getChildFile (".lock").existsAsFile());
+            expect (noTemporaryFiles());
+
+            // 既にあるファイルは、確認がなければ置き換えない
+            const auto users = disk.folder.getChildFile ("users-own.json");
+            expect (users.replaceWithText ("the user's own file"));
+            expect (manager.exportCurrent (users, false).failed());
+            expectEquals (users.loadFileAsString(), juce::String ("the user's own file"));
+
+            // ダイアログの後、書き出す瞬間までにほかのものが同じ名前のファイルを作った: 置き換えない
+            const auto raced = disk.folder.getChildFile ("raced.json");
+            files::fileFaults().beforePublish = [&raced] (const juce::File& target)
+            {
+                if (target == raced && ! raced.exists())
+                    raced.replaceWithText ("made by something else");
+            };
+            const auto lost = manager.exportCurrent (raced, false);
+            files::fileFaults().beforePublish = nullptr;
+            expect (lost.failed());
+            expectEquals (lost.getErrorMessage(), juce::String ("raced.json was created by something else a moment ago, so it was not replaced. Please export again."));
+            expectEquals (raced.loadFileAsString(), juce::String ("made by something else"));
+            expect (noTemporaryFiles());
+
+            // ほかの POLYBRISK (0.1.0 / 0.1.1 を含む) がそのフォルダーのロックを持っている: 何も書かない
+            {
+                const OldVersionLock other (disk.folder);
+                expect (other.held);
+                const auto busy = disk.folder.getChildFile ("busy.json");
+                const auto refused = manager.exportCurrent (busy, false);
+                expect (refused.failed());
+                expectEquals (refused.getErrorMessage(), "The folder " + disk.folder.getFullPathName() + " is in use by another POLYBRISK; nothing was changed. Please try again.");
+                expect (! busy.exists());
+                expect (noTemporaryFiles());
+            }
+
+            // 確認をもらった置き換えは、今までどおり (置き換えにはロックの要らない rename を使う)
+            const auto before = users.loadFileAsString();
+            expect (manager.exportCurrent (users, true).wasOk());
+            expect (users.loadFileAsString() != before);
+
+            // 2 つのインスタンスが同じ新しい名前へ同時に書き出す: 1 つだけが作り、もう 1 つは置き換えずに断られる
+            {
+                PolyBriskAudioProcessor second (temp.folder);
+                const auto both = disk.folder.getChildFile ("both.json");
+                std::atomic<bool> go { false };
+                std::atomic<int> succeeded { 0 }, refusedAsExisting { 0 };
+                const auto run = [&] (polybrisk::PresetManager& m)
+                {
+                    while (! go.load())
+                        std::this_thread::yield();
+
+                    const auto r = m.exportCurrent (both, false);
+
+                    if (r.wasOk())
+                        ++succeeded;
+                    else if (r.getErrorMessage().contains ("already exists") || r.getErrorMessage().contains ("was created by something else"))
+                        ++refusedAsExisting;
+                };
+                files::fileFaults().lockWaitMilliseconds = 3000;
+                std::thread t1 ([&] { run (manager); }), t2 ([&] { run (second.getPresetManager()); });
+                go = true;
+                t1.join();
+                t2.join();
+                expectEquals (succeeded.load(), 1);
+                expectEquals (refusedAsExisting.load(), 1);
+                expect (juce::JSON::parse (both.loadFileAsString()).isObject());
+                expect (noTemporaryFiles());
+            }
+        }
+
+        beginTest ("On an ordinary disk, Export takes no lock and leaves no .lock");
+        {
+            const TempFolder temp;
+            PolyBriskAudioProcessor processor (temp.folder);
+            const TempFolder disk;
+            const auto destination = disk.folder.getChildFile ("exported.json");
+            expect (processor.getPresetManager().exportCurrent (destination, false).wasOk());
+            expect (destination.existsAsFile());
+            expect (! disk.folder.getChildFile (".lock").exists());
         }
 
         beginTest ("The folder lock's messages are 0.1.1's");

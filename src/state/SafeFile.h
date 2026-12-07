@@ -29,7 +29,8 @@
         確保してから移す (Kit の NewFileGuarantee::cooperative)。ただし、その方式の前提 (ほかの書き手を締め出す
         FolderLock) が成り立つとき、つまり、書く先の上のフォルダーの FolderLock をこのスレッドが持っているときだけ
         (ユーザープリセットの保存・名前の変更・取り込み)。ロックの外 (Export、開発ツール) では atomic: そうした
-        ディスクでは新しいファイルを作らず、Status::unsupported で断る (0.1.1 はロックの外でも確保して移していた)
+        ディスクでは新しいファイルを作らず、Status::unsupported で断る (0.1.1 はロックの外でも確保して移していた)。
+        Export は、断られたら書き出し先のフォルダーの FolderLock を取ってやり直す (PresetManager::exportCurrent。D-095)
 
     メッセージスレッドなど、待ってよいスレッドから使う。オーディオスレッドからは使わない。 */
 namespace polybrisk::files
