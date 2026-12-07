@@ -134,11 +134,6 @@ SafeFileWriter::SafeFileWriter (const juce::File& targetToUse)
 
 SafeFileWriter::~SafeFileWriter() = default;    // 公開していなければ、Kit が自分の一時ファイルだけを消す
 
-bool SafeFileWriter::openedOk() const noexcept
-{
-    return writer.isOpen() || finishedOnce;
-}
-
 bool SafeFileWriter::write (const void* data, size_t numBytes)
 {
     return writer.write (data, numBytes);

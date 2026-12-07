@@ -63,7 +63,6 @@ struct PublishResult
     juce::String message;
 
     bool wasOk() const noexcept                 { return status == Status::ok; }
-    juce::Result toResult() const               { return wasOk() ? juce::Result::ok() : juce::Result::fail (message); }
 };
 
 class SafeFileWriter
@@ -74,8 +73,6 @@ public:
 
     /** 公開されなかった一時ファイルを消す。 */
     ~SafeFileWriter();
-
-    bool openedOk() const noexcept;
 
     /** 一時ファイルへ追記する。失敗は覚えておき、finish() が報告する。 */
     bool write (const void* data, size_t numBytes);
