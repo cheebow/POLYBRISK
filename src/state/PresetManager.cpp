@@ -99,6 +99,12 @@ PresetSaveResult failure (const juce::String& message)
     result.message = message;
     return result;
 }
+
+/** 一覧用の代用の ID。ファイルに ID がない、または同じ ID のファイルが先にあるときに、一覧の中だけで使う。 */
+juce::String standInIdFor (const juce::File& file)
+{
+    return "user:" + file.getFileNameWithoutExtension();
+}
 } // namespace
 
 const juce::StringArray& PresetManager::standardCategories()
@@ -208,12 +214,15 @@ void PresetManager::rescan()
                 entry.info.factory = false;
                 entry.file = file;
                 entry.revision = revisionOf (file.getFileName(), bytes);
+                entry.idInFile = entry.info.id;     // ファイルに書かれている ID。下の代用の ID とは別に持つ
 
                 // ID は一覧の中で一意にする。空、または既にある ID (Factory を書き出して取り込んだコピー、
                 // 同じファイルを二度取り込んだもの、手でコピーしたファイル) は、ファイル名から作る。
                 // 重なったままだと、現在の音色の特定・前後移動・お気に入りが別の音色を指す (D-068)。
+                // これは一覧の中だけの代用の ID: ファイルの ID は idInFile に残し、保存・改名・削除ではそちらを見る
+                // (代用の ID をファイルに書くと、元の音色の ID が変わる。独立コードレビュー 2 の L-12)
                 if (entry.info.id.isEmpty() || idInUse (entry.info.id))
-                    entry.info.id = "user:" + file.getFileNameWithoutExtension();
+                    entry.info.id = standInIdFor (file);
 
                 entries.push_back (entry);
             }
@@ -359,16 +368,51 @@ int PresetManager::getCurrentIndex() const
         loaded = loadedFileName;
     }
 
+    // ただし、名前が同じでも、いまの音色の ID と結び付かないファイルは別の音色 (読み込んだファイルが消えたあとに、
+    // 同じ名前で作られたもの。独立コードレビュー 2 の L-14)。その場合は、下の ID での検索に任せる
     if (loaded.isNotEmpty())
         for (int i = 0; i < getNumPresets(); ++i)
-            if (! entries[static_cast<size_t> (i)].info.factory && entries[static_cast<size_t> (i)].file.getFileName() == loaded)
+        {
+            const auto& entry = entries[static_cast<size_t> (i)];
+
+            if (! entry.info.factory && entry.file.getFileName() == loaded && refersTo (entry, current.id))
                 return i;
+        }
 
     for (int i = 0; i < getNumPresets(); ++i)
         if (entries[static_cast<size_t> (i)].info.id == current.id)
             return i;
 
+    // 代用の ID は「その名前のファイル」という意味しか持たない。複製があるあいだに元のファイルを読み込むと、いまの音色の
+    // ID は代用の ID になり、プロジェクトにも残る。複製が消えると、元のファイルは一覧でファイルの ID に戻るので、
+    // 上の検索では見つからない。その名前のファイルがあれば、それを指す (Save は、読み込んだ版でなければ確認を経る)
+    if (current.id.startsWith ("user:"))
+        for (int i = 0; i < getNumPresets(); ++i)
+        {
+            const auto& entry = entries[static_cast<size_t> (i)];
+
+            if (! entry.info.factory && standInIdFor (entry.file) == current.id)
+                return i;
+        }
+
     return -1;
+}
+
+/** presetId (いまの音色の ID、お気に入りの ID) が、このファイルの音色を指すか。ファイルに書かれている ID、一覧の ID、
+    このファイルの代用の ID のどれかであればよい (複製があるあいだは、一覧の ID とファイルの ID が違う)。 */
+bool PresetManager::refersTo (const Entry& userEntry, const juce::String& presetId)
+{
+    return presetId.isNotEmpty()
+        && (presetId == userEntry.info.id || presetId == userEntry.idInFile || presetId == standInIdFor (userEntry.file));
+}
+
+/** ファイルを書き直す (Save、同名への Save As、改名) ときに、ファイルに入れる ID。ファイルに ID があれば、それを保つ:
+    一覧の代用の ID を書くと、元の音色の ID が恒久的に変わり、お気に入りと、その ID を持つプロジェクトとの対応が切れる
+    (独立コードレビュー 2 の L-12)。ID のないファイルには、今までどおり一覧の ID (ファイル名から作ったもの) を入れる:
+    いまの音色・プロジェクトが持つ ID と同じで、改名のあとも同じ音色として扱える (0.1.0 からの挙動)。 */
+juce::String PresetManager::idToKeepInFile (const Entry& userEntry)
+{
+    return userEntry.idInFile.isNotEmpty() ? userEntry.idInFile : userEntry.info.id;
 }
 
 bool PresetManager::idInUse (const juce::String& presetId) const
@@ -547,7 +591,7 @@ juce::File PresetManager::fileForName (const juce::String& name) const
     return file;
 }
 
-PresetSaveResult PresetManager::writePreset (const juce::File& file, PresetInfo info, bool replacing)
+PresetSaveResult PresetManager::writePreset (const juce::File& file, PresetInfo info, bool replacing, const juce::String& idForFile)
 {
     // User フォルダーの直下以外には書かない (名前の処理に漏れがあっても、外へは出さない)
     if (! isInsideUserFolder (file))
@@ -558,7 +602,12 @@ PresetSaveResult PresetManager::writePreset (const juce::File& file, PresetInfo 
     {
         // 書き出すあいだに、ホストの状態の復元やプリセットの読込が割り込まないようにする (ファイルを書くあいだは持たない)
         const juce::ScopedLock sl (stateLock);
-        json = preset::toJson (apvts, meta, info);
+        auto written = info;
+
+        if (idForFile.isNotEmpty())
+            written.id = idForFile;     // ファイルの ID を保つ。いまの音色の ID (info.id) は、一覧の代用の ID のことがある
+
+        json = preset::toJson (apvts, meta, written);
         writtenGeneration = soundGeneration;
     }
 
@@ -673,9 +722,10 @@ PresetSaveResult PresetManager::saveUser (const juce::String& name, const juce::
             return result;
         }
 
-        // 同名を上書きする場合は、一覧上の ID を引き継ぐ (お気に入りを保つ)
+        // 同名を上書きする場合は、そのファイルの ID を引き継ぐ (お気に入りを保つ)。一覧の代用の ID ではなく、
+        // ファイルに書かれている ID (L-12)
         if (const auto* entry = findUserEntry (file))
-            info.id = entry->info.id;
+            info.id = idToKeepInFile (*entry);
     }
 
     if (info.id.isEmpty())
@@ -742,11 +792,12 @@ PresetSaveResult PresetManager::saveCurrent (const PresetSaveIntent& intent)
         return result;
     }
 
+    // いまの音色の ID は変えない (getCurrentIndex が、このファイルを指すと認めた ID。複製があるあいだは、一覧の代用の ID の
+    // ことがある)。ファイルには、ファイルに書かれていた ID を保つ (L-12)
     auto info = meta.getPresetInfo();
-    info.id = entry.info.id;
     info.tags = tidyTags (info.tags);
     info.factory = false;
-    return writePreset (entry.file, info, true);
+    return writePreset (entry.file, info, true, idToKeepInFile (entry));
 }
 
 juce::Result PresetManager::deleteUser (int index, const juce::String& expectedRevision)
@@ -782,17 +833,26 @@ juce::Result PresetManager::deleteUser (int index, const juce::String& expectedR
     if (ownRevisionOf (file).isNotEmpty())
         clearLoadedRevision();
 
-    // お気に入りからも外す (同じロックの中で。失敗しても、プリセットは消えている)
-    changeSettingsLocked ([this, &presetId]
-    {
-        if (! favourites.contains (presetId))
-            return false;
-
-        favourites.removeString (presetId);
-        return true;
-    });
-
     rescan();
+
+    // お気に入りからも外す (同じロックの中で。失敗しても、プリセットは消えている)。
+    // ただし、その ID の音色がまだ残っていれば外さない: 手で複製したファイルは元と同じ ID を持ち、一覧では名前の順で先の
+    // 複製の方がその ID を持つ。複製を消したときに外すと、元の音色のお気に入りが消える (独立コードレビュー 2 の L-13)
+    bool stillThere = false;
+
+    for (const auto& e : entries)
+        stillThere = stillThere || e.info.id == presetId || (! e.info.factory && e.idInFile == presetId);
+
+    if (! stillThere)
+        changeSettingsLocked ([this, &presetId]
+        {
+            if (! favourites.contains (presetId))
+                return false;
+
+            favourites.removeString (presetId);
+            return true;
+        });
+
     return juce::Result::ok();
 }
 
@@ -825,6 +885,11 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
         return juce::Result::fail ("\"" + seen.info.name + "\" was changed in another POLYBRISK; it was not renamed. Please try again.");
 
     const auto entry = *current;
+
+    // 改名するのが、いまの音色の元のファイルか (ID だけで比べると、複製があるときに別のファイルと取り違える)
+    const int currentIndex = getCurrentIndex();
+    const bool isCurrentSound = currentIndex >= 0 && &entries[static_cast<size_t> (currentIndex)] == current;
+
     juce::MemoryBlock original;
     juce::var json;
 
@@ -834,7 +899,8 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
         return juce::Result::fail ("Could not read the preset");
 
     json.getDynamicObject()->setProperty ("name", trimmed);
-    json.getDynamicObject()->setProperty ("id", entry.info.id);      // ファイル名由来の ID でも、名前を変えたあとに同じ音色として扱う
+    // ファイルの ID は保つ。ID のないファイルには、一覧の ID (ファイル名由来) を入れ、名前を変えたあとも同じ音色として扱う
+    json.getDynamicObject()->setProperty ("id", idToKeepInFile (entry));
     const auto target = getUserPresetFolder().getChildFile (safeFileName (trimmed) + ".json");
 
     if (! isInsideUserFolder (target))
@@ -886,14 +952,21 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
     if (ownRevisionOf (entry.file).isNotEmpty())
         rememberLoaded (target.getFileName(), revisionOf (target.getFileName(), bytes));
 
-    auto currentInfo = meta.getPresetInfo();
-    if (currentInfo.id == entry.info.id)
+    rescan();
+
+    if (isCurrentSound)
     {
+        auto currentInfo = meta.getPresetInfo();
         currentInfo.name = trimmed;
+
+        // いまの音色の ID が元のファイルの代用の ID (古いファイル名から作ったもの) だった場合、新しい名前のファイルは
+        // もうその ID では見つからない。そのときだけ、新しい一覧の ID に替える (複製のない通常の場合は変わらない)
+        if (const auto* renamed = findUserEntry (target); renamed != nullptr && ! refersTo (*renamed, currentInfo.id))
+            currentInfo.id = renamed->info.id;
+
         meta.setPresetInfo (currentInfo);
     }
 
-    rescan();
     return juce::Result::ok();
 }
 

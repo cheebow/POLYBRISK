@@ -80,10 +80,14 @@ class PresetManager final : public juce::ChangeBroadcaster
 public:
     struct Entry
     {
+        /** info.id は「一覧の ID」: 一覧の中で一意で、行の特定・お気に入りの表示に使う。ふつうはファイルに書かれている
+            ID (idInFile) と同じ。ファイルに ID がない、または同じ ID のファイルが先にある (手で複製したファイル) ときだけ、
+            代用の ID ("user:<拡張子なしのファイル名>") になる。代用の ID は、ID のあるファイルには書き込まない。 */
         PresetInfo info;
         juce::File file;            // User のみ
         int factoryIndex = -1;      // Factory のみ (組み込みリソースの番号)
         juce::String revision;      // User のみ: 最後に見たときの版 (どのファイルの、どの中身か)
+        juce::String idInFile;      // User のみ: ファイルに書かれている ID (永続的な ID。ないファイルでは空)
     };
 
     /** userRoot を省略すると既定の場所 (Application Support) を使う。テストでは一時フォルダーを渡す。 */
@@ -211,10 +215,14 @@ private:
 
     /** loadedFrom: 適用と同じロック区間で「読み込んだ版」として覚えるファイル (nullptr なら、記録を消す)。 */
     juce::Result loadJson (const juce::String& json, bool factory, const juce::String* id, const LoadedFile* loadedFrom);
-    PresetSaveResult writePreset (const juce::File& file, PresetInfo info, bool replacing);
+
+    /** idForFile: ファイルに書く ID。空なら info.id。いまの音色の情報 (meta) には、どちらの場合も info.id が入る。 */
+    PresetSaveResult writePreset (const juce::File& file, PresetInfo info, bool replacing, const juce::String& idForFile = {});
     juce::File fileForName (const juce::String& name) const;
     bool isInsideUserFolder (const juce::File& file) const;
     bool idInUse (const juce::String& presetId) const;
+    static bool refersTo (const Entry& userEntry, const juce::String& presetId);
+    static juce::String idToKeepInFile (const Entry& userEntry);
     const Entry* findUserEntry (const juce::File& file) const;
     void rememberLoaded (const juce::String& fileName, const juce::String& revision);
     void clearLoadedRevision();     // 記録だけを消す (音色は入れ替わっていない)

@@ -811,6 +811,200 @@ public:
             }
         }
 
+        // 独立コードレビュー 2 の L-12〜L-14: ファイルに書かれている ID (永続的な ID) と、一覧が重なりを避けるために
+        // 割り当てる代用の ID ("user:<ファイル名>") を区別する。代用の ID は、ファイルにもお気に入りの判断にも持ち込まない
+        beginTest ("A hand-made copy never changes the original's id or favourite: Save, Save As, rename, delete (review 2, L-12 / L-13)");
+        {
+            TempRoot root;
+            PolyBriskAudioProcessor processor (root.folder);
+            auto& manager = processor.getPresetManager();
+            const auto folder = manager.getUserPresetFolder();
+
+            const auto indexOfFile = [&] (const juce::String& fileName)
+            {
+                for (int i = 0; i < manager.getNumPresets(); ++i)
+                    if (manager.getEntry (i).file.getFileName() == fileName)
+                        return i;
+                return -1;
+            };
+
+            const auto idInFile = [] (const juce::File& file) { return juce::JSON::parse (file) ["id"].toString(); };
+
+            const auto currentFile = [&]
+            {
+                const int index = manager.getCurrentIndex();
+                return index >= 0 ? manager.getEntry (index).file.getFileName() : juce::String ("(none)");
+            };
+
+            // --- (a) L-12: お気に入りの音色を読み込む → Finder で複製 → Save → 複製を削除 ---
+            {
+                expect (manager.load (0).wasOk());
+                setParam (processor, ids::filterCutoff, 2222.0f);
+                expect (manager.saveUser ("Hook", "Lead / Hook", {}, {}).wasOk());
+                const auto original = folder.getChildFile ("Hook.json"), duplicate = folder.getChildFile ("Hook copy.json");
+                const auto hookId = idInFile (original);
+                expect (hookId.isNotEmpty() && ! hookId.startsWith ("user:"));
+                expect (manager.setFavourite (hookId, true).wasOk());
+                expect (manager.load (indexOfFile ("Hook.json")).wasOk());
+
+                expect (original.copyFileTo (duplicate));       // 名前の順で先になり、一覧では複製が元の ID を持つ
+                setParam (processor, ids::filterCutoff, 7777.0f);
+                expect (manager.saveCurrent().wasOk());
+                expectEquals (idInFile (original), hookId, "Save must keep the id written in the file");
+                expectEquals (idInFile (duplicate), hookId);
+                expect (manager.isFavourite (hookId));
+                expectEquals (currentFile(), juce::String ("Hook.json"));
+
+                // 複製があるあいだに元のファイルを読み込むと、一覧の代用の ID で「現在の音色」になる。
+                // 前後の移動はその行から進み、Save は、代用の ID ではなくファイルの ID を書く
+                const int listed = indexOfFile ("Hook.json");
+                expect (manager.getEntry (listed).info.id != hookId);
+                expect (manager.load (listed).wasOk());
+                expectEquals (manager.getCurrentIndex(), listed);
+                expect (manager.loadAdjacent (1).wasOk());
+                expect (manager.getCurrentIndex() != listed);
+                expect (manager.loadAdjacent (-1).wasOk());
+                expectEquals (currentFile(), juce::String ("Hook.json"));
+                setParam (processor, ids::filterCutoff, 8888.0f);
+                expect (manager.saveCurrent().wasOk());
+                expectEquals (idInFile (original), hookId);
+                expectEquals (currentFile(), juce::String ("Hook.json"));
+
+                // 同じ名前への Save As (自分が保存した版なので確認なし) も、ファイルの ID を保つ
+                expect (manager.saveUser ("Hook", "Lead / Hook", {}, {}).wasOk());
+                expectEquals (idInFile (original), hookId);
+                expectEquals (currentFile(), juce::String ("Hook.json"));
+
+                // 複製をブラウザーから削除しても、元の音色はお気に入りのまま。元のファイルは、一覧で元の ID に戻る
+                expect (manager.load (indexOfFile ("Hook.json")).wasOk());     // 一覧の代用の ID で読み込んだ状態にする
+                expect (manager.deleteUser (indexOfFile ("Hook copy.json")).wasOk());
+                expect (! duplicate.exists());
+                expect (manager.isFavourite (hookId));
+                manager.refresh();
+                const int hook = indexOfFile ("Hook.json");
+                expectEquals (manager.getEntry (hook).info.id, hookId);
+                expect (manager.isFavourite (manager.getEntry (hook).info.id));
+                expectEquals (static_cast<int> (manager.filter ({}, {}, true).size()), 1);
+                expectEquals (manager.getCurrentIndex(), hook);     // 読み込んだファイルのまま
+
+                // プロジェクトに残った代用の ID (読み込んだ版の記録はない) でも、同じファイルを指す
+                manager.forgetLoadedRevision();
+                expectEquals (manager.getCurrentIndex(), hook);
+
+                PolyBriskAudioProcessor other (root.folder);
+                expect (other.getPresetManager().isFavourite (hookId));
+            }
+
+            // --- (b) L-13: 複製を削除するだけ (Save を挟まない) でも、元の音色のお気に入りは残る ---
+            {
+                expect (manager.load (1).wasOk());
+                expect (manager.saveUser ("Pad", "Pad / Strings", {}, {}).wasOk());
+                const auto original = folder.getChildFile ("Pad.json"), duplicate = folder.getChildFile ("Pad copy.json");
+                const auto padId = idInFile (original);
+                expect (manager.setFavourite (padId, true).wasOk());
+                expect (original.copyFileTo (duplicate));
+                manager.rescan();
+                expectEquals (manager.getEntry (indexOfFile ("Pad copy.json")).info.id, padId);     // 一覧では複製が元の ID を持つ
+
+                expect (manager.deleteUser (indexOfFile ("Pad copy.json")).wasOk());
+                expect (manager.isFavourite (padId), "deleting the copy must not remove the original's favourite");
+                expectEquals (manager.getEntry (indexOfFile ("Pad.json")).info.id, padId);
+
+                // 同じ ID のファイルが残らない削除では、今までどおりお気に入りから外れる
+                expect (manager.deleteUser (indexOfFile ("Pad.json")).wasOk());
+                expect (! manager.isFavourite (padId));
+                PolyBriskAudioProcessor other (root.folder);
+                expect (! other.getPresetManager().isFavourite (padId));
+            }
+
+            // --- 改名も、代用の ID をファイルに書かない。改名した音色は「現在の音色」のまま ---
+            {
+                expect (manager.load (2).wasOk());
+                expect (manager.saveUser ("Bell", "Synth Pluck", {}, {}).wasOk());
+                const auto original = folder.getChildFile ("Bell.json");
+                const auto bellId = idInFile (original);
+                expect (original.copyFileTo (folder.getChildFile ("Bell copy.json")));
+                manager.rescan();
+                expect (manager.load (indexOfFile ("Bell.json")).wasOk());
+                expect (manager.getEntry (manager.getCurrentIndex()).info.id != bellId);       // 代用の ID で読み込んだ
+
+                expect (manager.renameUser (manager.getCurrentIndex(), "Chime").wasOk());
+                const auto renamed = folder.getChildFile ("Chime.json");
+                expect (renamed.existsAsFile() && ! original.exists());
+                expectEquals (idInFile (renamed), bellId);
+                expectEquals (currentFile(), juce::String ("Chime.json"));
+                expectEquals (processor.getMetaState().getPresetInfo().name, juce::String ("Chime"));
+                setParam (processor, ids::filterCutoff, 4321.0f);
+                expect (manager.saveCurrent().wasOk());
+                expectEquals (idInFile (renamed), bellId);
+                expectEquals (idInFile (folder.getChildFile ("Bell copy.json")), bellId);
+            }
+
+            // --- ID のないファイル (手で書いたもの) は、今までどおり: Save と改名で、一覧の ID がファイルに入る ---
+            {
+                expect (manager.load (3).wasOk());
+                auto document = juce::JSON::parse (jsonOf (processor, "Bare"));
+                document.getDynamicObject()->removeProperty ("id");
+                const auto bare = folder.getChildFile ("Bare.json");
+                expect (bare.replaceWithText (juce::JSON::toString (document)));
+                manager.rescan();
+                expect (idInFile (bare).isEmpty());
+                expect (manager.load (indexOfFile ("Bare.json")).wasOk());
+                expect (manager.saveCurrent().wasOk());
+                expectEquals (idInFile (bare), juce::String ("user:Bare"));
+                expectEquals (currentFile(), juce::String ("Bare.json"));
+            }
+        }
+
+        beginTest ("A different sound that takes the loaded file's name is not the current sound (review 2, L-14)");
+        {
+            TempRoot root;
+            PolyBriskAudioProcessor processor (root.folder);
+            auto& manager = processor.getPresetManager();
+            const auto lead = manager.getUserPresetFolder().getChildFile ("Lead.json");
+            const auto idInFile = [] (const juce::File& file) { return juce::JSON::parse (file) ["id"].toString(); };
+
+            expect (manager.load (0).wasOk());
+            expect (manager.saveUser ("Lead", "Lead / Hook", {}, {}).wasOk());
+            const auto leadId = idInFile (lead);
+            expect (manager.getCurrentIndex() >= 0);
+
+            // 別の POLYBRISK が同じ音色を保存し直した (ID は同じ): 現在の音色のまま。Save は確認になる
+            {
+                PolyBriskAudioProcessor other (root.folder);
+                auto& theirs = other.getPresetManager();
+                expect (theirs.load (indexOfPreset (theirs, "Lead")).wasOk());
+                setParam (other, ids::filterCutoff, 999.0f);
+                expect (theirs.saveCurrent().wasOk());
+            }
+
+            manager.rescan();
+            expectEquals (idInFile (lead), leadId);
+            expectEquals (manager.getEntry (manager.getCurrentIndex()).file.getFileName(), juce::String ("Lead.json"));
+            expect (manager.saveCurrent().needsConfirmation());
+
+            // 読み込んだファイルが消え、同じ名前で別の音色 (別の ID) が作られた: それは現在の音色ではない
+            expect (lead.deleteFile());
+            {
+                PolyBriskAudioProcessor other (root.folder);
+                expect (other.getPresetManager().load (5).wasOk());
+                expect (other.getPresetManager().saveUser ("Lead", "Lead / Hook", {}, {}).wasOk());
+            }
+
+            manager.rescan();
+            expect (idInFile (lead).isNotEmpty() && idInFile (lead) != leadId);
+            expectEquals (manager.getCurrentIndex(), -1);
+
+            const auto theirSound = lead.loadFileAsString();
+            const auto result = manager.saveCurrent();
+            expect (result.failed() && ! result.needsConfirmation(), result.message);
+            expect (lead.loadFileAsString() == theirSound);
+
+            // 前後の移動は、その音色からではなく、一覧の端から始まる
+            expect (manager.loadAdjacent (1).wasOk());
+            expectEquals (manager.getCurrentIndex(), 0);
+        }
+
         beginTest ("Untrusted presets cannot move the user's Output Gain through a macro, and odd values are rejected (D-068)");
         {
             TempRoot root;
