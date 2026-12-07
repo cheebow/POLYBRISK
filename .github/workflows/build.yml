@@ -6,21 +6,65 @@
 #   - 構成の検査: scripts/test_cmake_guards.sh (自動コピーの誤った渡し方、配布用ビルドの前提)
 name: build
 
+# 実行するのは、枝への push と、fork からの pull request (このリポジトリーの枝からの pull request は、その push で既にビルドされる)。
+# ビルドが読まない文書だけの変更では実行しない: docs/ と、最上位の Markdown (テストが読む docs/PARAMETER_IDS.md は除く)。
+# それ以外 (ソース、CMake、スクリプト、ワークフロー、site/ など) の変更では実行する。手動の実行 (workflow_dispatch) は常にできる。
 on:
   push:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!*.md"
+      - "docs/PARAMETER_IDS.md"
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!*.md"
+      - "docs/PARAMETER_IDS.md"
   workflow_dispatch:
 
 # 最小権限: リポジトリーを読むだけ
 permissions:
   contents: read
 
+# 同じ枝への新しい push は、古いコミットの実行を取り消す
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+
+      # コンパイラーのキャッシュ。ccache は、コンパイラーそのもの (内容)、オプション、前処理の済んだソースからファイルごとに判定するので、
+      # 下のキーは、どのキャッシュから始めるかを選ぶだけ (同じシステム、同じコンパイラー、同じビルド設定)。ソースは毎回取得して検証する
+      # (JUCE と CheebowAudioKit SDK は CMake が固定したコミットで取得し、SDK は全ファイルのハッシュを確かめる)。ccache がなければ、
+      # キャッシュなしでビルドするだけ。枝は、自分のキャッシュと既定の枝のキャッシュから始められるので、main の実行は残す。
+      - name: Compiler cache (ccache)
+        id: ccache
+        run: |
+          brew install ccache || true
+          if command -v ccache > /dev/null; then
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            for lang in C CXX OBJC OBJCXX; do echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"; done
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "toolchain=$( (sw_vers; xcodebuild -version; clang --version; cmake --version) | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: steps.ccache.outputs.available == 'true'
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-release-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-release-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-release-
 
       - name: Configure (auto-copy OFF)
         run: |
@@ -28,7 +72,6 @@ jobs:
           cmake -S . -B build/ci "${args[@]}"
 
       - name: Check the configuration (auto-copy OFF, the pinned SDK)
-        # (bash の set -e は「!」で反転したコマンドでは止まらないので、if で明示的に失敗させる)
         run: |
           grep -qx 'POLYBRISK_COPY_PLUGIN:BOOL=OFF' build/ci/CMakeCache.txt
           if grep -qx 'JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=ON' build/ci/CMakeCache.txt; then echo "JUCE_COPY_PLUGIN_AFTER_BUILD is ON"; exit 1; fi
@@ -39,8 +82,51 @@ jobs:
       - name: Build
         run: cmake --build build/ci --parallel "$(sysctl -n hw.ncpu)"
 
+      - name: Compiler cache statistics
+        if: steps.ccache.outputs.available == 'true'
+        run: ccache --show-stats
+
       - name: Test
         run: ctest --test-dir build/ci --output-on-failure
 
+  # 構成の検査 (scripts/test_cmake_guards.sh)。ビルドとテストに並行して実行する (どちらも通らなければ、この実行は失敗)。
+  # 検査は、最初の構成が取得した JUCE を使い回す。
+  guards:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compiler cache (ccache)
+        id: ccache
+        run: |
+          brew install ccache || true
+          if command -v ccache > /dev/null; then
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+            echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+            echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+            for lang in C CXX OBJC OBJCXX; do echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"; done
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "toolchain=$( (sw_vers; xcodebuild -version; clang --version; cmake --version) | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: steps.ccache.outputs.available == 'true'
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-guards-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-guards-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml') }}-
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccache.outputs.toolchain }}-guards-
+
+      - name: Configure (auto-copy OFF)
+        run: |
+          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF)
+          cmake -S . -B build/ci "${args[@]}"
+
       - name: Configuration guards
         run: scripts/test_cmake_guards.sh
+
+      - name: Compiler cache statistics
+        if: steps.ccache.outputs.available == 'true'
+        run: ccache --show-stats
