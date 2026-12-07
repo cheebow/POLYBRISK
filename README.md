@@ -43,11 +43,40 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 |---|---|
 | macOS | 26.7.3（Apple Silicon）。ビルド対象は macOS 12.0 以降。開発用のビルドは arm64、配布用（`scripts/package.sh`）は Universal |
 | Xcode | 27.2（Command Line Tools を含む） |
-| CMake | 4.4.5（3.25 以上が必要。CheebowAudioKit SDK の要件） |
+| CMake | 4.4.5（3.25 以上が必要。CheebowAudioKit-Shared の要件） |
 | JUCE | 9.0.6。初回の CMake 構成時に `external/_deps/` へ自動取得（ネットワーク接続が必要） |
-| CheebowAudioKit SDK | [`cheebow/CheebowAudioKit-SDK`](https://github.com/cheebow/CheebowAudioKit-SDK)（ファイルの安全な保存、フォルダーのロック、JSON の数値の検査、エディターの共通 UI）。CMake の構成のときに、`CMakeLists.txt` で固定したコミットを自動で取得し、中身を確かめます（ネットワーク接続が必要） |
+| CheebowAudioKit-Shared | [`cheebow/CheebowAudioKit-Shared`](https://github.com/cheebow/CheebowAudioKit-Shared)（CHEEBOW のプラグインシリーズの共有ライブラリー。ファイルの安全な保存と読み取り、フォルダーのロック、JSON の数値の検査、エディターの共通 UI など）。CMake の構成のときに、`CMakeLists.txt` で固定したコミットを自動で取得し、中身を確かめます（ネットワーク接続が必要） |
 
-## ビルド
+## ソースからビルドする
+
+公開されているリポジトリーだけでビルドできます。作者の非公開のリポジトリーや、手元の環境は要りません。
+
+**必要なもの**: macOS と Xcode（Command Line Tools を含む。できるプラグインは macOS 12 以降が対象です）、CMake 3.25 以降、Git、ネットワーク接続（最初の構成で依存を取得します）。確かめた環境は、macOS 26.7.3・Xcode 27.2・CMake 4.4.5（Apple Silicon）と、GitHub Actions の `macos-latest` です。
+
+```sh
+git clone https://github.com/cheebow/POLYBRISK.git
+cd POLYBRISK
+cmake -S . -B build/out -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF
+cmake --build build/out --parallel
+ctest --test-dir build/out --output-on-failure
+```
+
+- `-DPOLYBRISK_COPY_PLUGIN=OFF` は、ビルドしたプラグインを `~/Library/Audio/Plug-Ins` へ自動でコピーしないための指定です（付けないとコピーされます）。オプションは 1 つずつ別の引数で渡してください。
+- できるもの（`build/out/PolyBrisk_artefacts/Release/` の下）: `VST3/POLYBRISK Dev.vst3`、`AU/POLYBRISK Dev.component`、`Standalone/POLYBRISK Dev.app`。DAW で使うときは、VST3 と AU を自分で `~/Library/Audio/Plug-Ins/VST3`・`~/Library/Audio/Plug-Ins/Components` へコピーします。
+- 既定では、開発用の「POLYBRISK Dev」になります。製品版（インストーラーで入れるもの）とは名前も識別子も別で、DAW には別のプラグインとして並びます。
+
+**依存**（構成のときに自動で取得します。このリポジトリーには入っていません）
+
+| 依存 | 固定している版 | ライセンス |
+|---|---|---|
+| [JUCE](https://github.com/juce-framework/JUCE) | 9.0.6（コミット `654bdbc7a9db0dae90849b44abe91f339e9f0768`。`external/_deps/` へ取得） | AGPLv3（JUCE のデュアルライセンスのうち） |
+| [CheebowAudioKit-Shared](https://github.com/cheebow/CheebowAudioKit-Shared) | `CMakeLists.txt` の `POLYBRISK_KIT_SDK_COMMIT` の完全なコミット SHA（版は `POLYBRISK_KIT_SDK_VERSION`）。取得した中身を、同梱の `SDK-MANIFEST.json` と照合します | AGPL-3.0-or-later |
+
+CheebowAudioKit-Shared は、CHEEBOW のプラグインシリーズの共有ライブラリーです（旧名 CheebowAudioKit-SDK。前の URL は新しい URL へ転送されます）。ライセンスは [`LICENSE`](LICENSE)、使っているソフトウェアの表記は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) にあります。
+
+## 開発用のビルド（スクリプト）
+
+`scripts/build.sh` は、既定ではビルドの後にプラグインを `~/Library/Audio/Plug-Ins` へコピーします。コピーしないビルドは、上の「ソースからビルドする」か、下の `POLYBRISK_COPY_PLUGIN=OFF` です。
 
 ```bash
 scripts/build.sh            # Debug と Release
