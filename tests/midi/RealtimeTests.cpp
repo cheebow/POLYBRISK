@@ -7,6 +7,8 @@
 #include <new>
 #include <thread>
 
+#include <pthread.h>
+
 // ---------------------------------------------------------------------------
 // このスレッドが `watching` のあいだにヒープへ対して行ったことを数える。
 //
@@ -25,12 +27,22 @@ extern "C" void (*malloc_logger) (uint32_t type, uintptr_t arg1, uintptr_t arg2,
 
 namespace
 {
-thread_local bool watching = false;
+// 見張るスレッドは、atomic に入れた pthread_t と pthread_self() で比べる。thread_local は使わない: フックはプロセスの全スレッドで
+// 呼ばれ、スレッドが thread_local に初めて触れると、それ自体が確保することがあり、フックの中で再帰する (SONOVEIL の同じ形の
+// テストが CI で 1 回 bus error で止まった。Kit 段階 6H-1。CheebowAudioKit の AllocationWatch と同じ方式)。
+static_assert (std::atomic<pthread_t>::is_always_lock_free, "the watched thread must be read without a lock");
+std::atomic<bool> watchActive { false };
+std::atomic<pthread_t> watchedThread {};
+
+bool watchingThisThread() noexcept
+{
+    return watchActive.load (std::memory_order_relaxed) && pthread_equal (watchedThread.load (std::memory_order_relaxed), pthread_self()) != 0;
+}
 std::atomic<int> watchedAllocations { 0 };
 
 void* allocate (std::size_t size)
 {
-    if (watching)
+    if (watchingThisThread())
         ++watchedAllocations;
 
     if (void* memory = std::malloc (size > 0 ? size : 1))
@@ -41,7 +53,7 @@ void* allocate (std::size_t size)
 
 void* allocateAligned (std::size_t size, std::align_val_t alignment)
 {
-    if (watching)
+    if (watchingThisThread())
         ++watchedAllocations;
 
     void* memory = nullptr;
@@ -55,7 +67,7 @@ void* allocateAligned (std::size_t size, std::align_val_t alignment)
 #if JUCE_MAC
 void countHeapEvent (uint32_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t)
 {
-    if (watching)
+    if (watchingThisThread())
         ++watchedAllocations;
 }
 #endif
@@ -65,7 +77,7 @@ struct AllocationWatch
 {
     AllocationWatch()
     {
-        watching = false;       // フックが走る前に、スレッドローカルに触れておく
+        watchedThread.store (pthread_self(), std::memory_order_relaxed);
         watchedAllocations = 0;
 
        #if JUCE_MAC
@@ -73,12 +85,12 @@ struct AllocationWatch
         malloc_logger = countHeapEvent;
        #endif
 
-        watching = true;
+        watchActive.store (true, std::memory_order_relaxed);
     }
 
     ~AllocationWatch()
     {
-        watching = false;
+        watchActive.store (false, std::memory_order_relaxed);
 
        #if JUCE_MAC
         malloc_logger = previous;
