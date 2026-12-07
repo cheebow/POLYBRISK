@@ -37,6 +37,7 @@ cmake -S "$ROOT" -B "$BUILD" \
       -DPOLYBRISK_DISTRIBUTION_BUILD=ON \
       -DPOLYBRISK_DEV_IDENTITY=OFF \
       -DPOLYBRISK_COPY_PLUGIN=OFF \
+      -DCHEEBOW_FORBID_PLUGIN_COPY=ON \
       -DPOLYBRISK_BUILD_TESTS=OFF > "$BUILD/configure.log" 2>&1 || { tail -30 "$BUILD/configure.log"; exit 1; }
 cmake --build "$BUILD" --target PolyBrisk_VST3 PolyBrisk_AU PolyBrisk_Standalone \
       --parallel "$(sysctl -n hw.ncpu)" > "$BUILD/build.log" 2>&1 || { grep -E "error" "$BUILD/build.log" | head -30; exit 1; }

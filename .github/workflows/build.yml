@@ -68,7 +68,7 @@ jobs:
 
       - name: Configure (auto-copy OFF)
         run: |
-          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF)
+          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF -DCHEEBOW_FORBID_PLUGIN_COPY=ON)
           cmake -S . -B build/ci "${args[@]}"
 
       - name: Check the configuration (auto-copy OFF, the pinned SDK)
@@ -121,7 +121,7 @@ jobs:
 
       - name: Configure (auto-copy OFF)
         run: |
-          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF)
+          args=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPOLYBRISK_COPY_PLUGIN=OFF -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF -DCHEEBOW_FORBID_PLUGIN_COPY=ON)
           cmake -S . -B build/ci "${args[@]}"
 
       - name: Configuration guards

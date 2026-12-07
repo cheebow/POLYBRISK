@@ -44,9 +44,9 @@ option(POLYBRISK_BUILD_TESTS "Build the unit test runner" ON)
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(POLYBRISK_KIT_SDK_VERSION "0.13.0")
-set(POLYBRISK_KIT_SDK_COMMIT "e2b208dc9d1d7857a54d88dcc471c0bee55d10cf")
-set(POLYBRISK_KIT_SOURCE_COMMIT "7da353c3c7123b994c9ae7714f6a701116761957")
+set(POLYBRISK_KIT_SDK_VERSION "0.14.0")
+set(POLYBRISK_KIT_SDK_COMMIT "b7641a0e5bcbcd839fa970344f2ecb364b0e15f0")
+set(POLYBRISK_KIT_SOURCE_COMMIT "1563f91723ba794b161d359cb92977010eaa419a")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.
@@ -84,7 +84,9 @@ endif()
 #     ON / OFF, several -D options in one string and contradicting settings stop the configuration
 #   - the fetched library is the pinned export (SDK-MANIFEST.json), or it says what it is instead
 #   - the dependencies are the pinned ones
-# 依存の取得先 (Debug / Release のビルドフォルダーで共有)。include(FetchContent) より前に設定する
+# 依存のソースの取得先 (ビルドフォルダーの間で共有: 取得は 1 回)。include(FetchContent) より前に設定する。
+# 共有するのはソースだけ: 依存のビルド (オブジェクト、ライブラリー) は、それぞれのビルドフォルダーの _deps/<名前>-build に作る
+# (構成の違うビルドの生成物が混ざらない)。配布用ビルドと検証用ビルドは、共有のソースの中身を固定のハッシュと照合する。
 set(FETCHCONTENT_BASE_DIR "${CMAKE_SOURCE_DIR}/external/_deps" CACHE PATH "")
 include(FetchContent)
 FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${POLYBRISK_KIT_SDK_REPOSITORY}" GIT_TAG "${POLYBRISK_KIT_SDK_COMMIT}" SOURCE_SUBDIR cmake)
@@ -107,7 +109,9 @@ if(NOT EXISTS "${cheebowaudiokit_SOURCE_DIR}/cmake/CheebowProductBuild.cmake")
 endif()
 include("${cheebowaudiokit_SOURCE_DIR}/cmake/CheebowProductBuild.cmake")
 cheebow_product_check_copy(PREFIX POLYBRISK COPY_VARIABLE POLYBRISK_COPY_PLUGIN DEV_VARIABLE POLYBRISK_DEV_IDENTITY DISTRIBUTION_VARIABLE POLYBRISK_DISTRIBUTION_BUILD)
-cheebow_product_verify_shared(PREFIX POLYBRISK DISTRIBUTION_VARIABLE POLYBRISK_DISTRIBUTION_BUILD)
+# SOURCE_PATHS: 下で file(GLOB) が読むフォルダー。配布用ビルドは、そこに Git が無視するファイルがあれば止まる
+# (作業ツリーに未コミット・未追跡のファイルがあっても止まる): 1 つのコミットのファイルだけから作る。
+cheebow_product_verify_shared(PREFIX POLYBRISK DISTRIBUTION_VARIABLE POLYBRISK_DISTRIBUTION_BUILD SOURCE_PATHS presets)
 
 # ---------------------------------------------------------------------------
 # JUCE 9 (コミットハッシュで固定。docs/DECISIONS.md D-001)
@@ -117,13 +121,18 @@ set(POLYBRISK_JUCE_TAG "9.0.6")
 set(POLYBRISK_JUCE_COMMIT "654bdbc7a9db0dae90849b44abe91f339e9f0768")
 # アーカイブの SHA-256 (CheebowAudioKit と SONOVEIL・FXtend の記録と同じ値)。取得したものが違えば、黙って別の JUCE でビルドせずに止まる。
 set(POLYBRISK_JUCE_ARCHIVE_SHA256 "152ac7a137bf738454ee49309ae969d0ae3abdeef7ebf1fb0c479c1f9ccc39b9")
+# そのコミットの中身のハッシュ (modules、extras/Build、CMakeLists.txt。共有ライブラリーの cmake/CheebowJuce.cmake と同じ値)。
+# 配布用ビルド、検証用ビルド (-DCHEEBOW_VERIFY_DEPENDENCY_CONTENT=ON)、Git の作業ツリーでない手元のソースで照合する。
+set(POLYBRISK_JUCE_TREE_SHA256 "2a6559e25b08315e07b6740c33613bc31edd4c864f2c5b05fa5113c5803b299b")
 # 手元の JUCE (-DFETCHCONTENT_SOURCE_DIR_JUCE) を使うときも、固定した版 (Git の作業ツリーならコミットも) でなければ止まる。
 cheebow_product_fetch_dependency(NAME JUCE REPOSITORY https://github.com/juce-framework/JUCE VERSION "${POLYBRISK_JUCE_TAG}"
-    COMMIT "${POLYBRISK_JUCE_COMMIT}" SHA256 "${POLYBRISK_JUCE_ARCHIVE_SHA256}")
+    COMMIT "${POLYBRISK_JUCE_COMMIT}" SHA256 "${POLYBRISK_JUCE_ARCHIVE_SHA256}"
+    TREE_SHA256 "${POLYBRISK_JUCE_TREE_SHA256}" TREE_PATHS modules extras/Build)
 
 # The shared library itself: Core, and the parts built with this product's JUCE (added above).
 set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "POLYBRISK uses the Kit's Core and the parts built with POLYBRISK's JUCE" FORCE)
-add_subdirectory("${cheebowaudiokit_SOURCE_DIR}" "${cheebowaudiokit_BINARY_DIR}" EXCLUDE_FROM_ALL)
+# このビルドフォルダーの中でビルドする (ほかのビルドフォルダーと共有する場所ではビルドしない)。
+add_subdirectory("${cheebowaudiokit_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/_deps/cheebowaudiokit-build" EXCLUDE_FROM_ALL)
 
 # ---------------------------------------------------------------------------
 # polybrisk_dsp: JUCE / UI / ファイルI/O / JSON に依存しない純粋な C++ DSP
