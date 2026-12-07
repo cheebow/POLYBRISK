@@ -350,6 +350,20 @@ int PresetManager::getCurrentIndex() const
     if (current.id.isEmpty())
         return -1;
 
+    // このインスタンスが読み込んだ・保存したユーザーのファイルがあれば、ID より先にそのファイルで決める。
+    // ファイルを手で複製すると同じ ID のファイルが 2 つでき、一覧は名前の順で先の方 (「Lead copy.json」は「Lead.json」より先)
+    // に元の ID を持たせる。ID だけで探すと、現在の音色と Save の対象が複製の方へ移る (独立コードレビュー 1 の M-2)。
+    juce::String loaded;
+    {
+        const juce::ScopedLock sl (stateLock);
+        loaded = loadedFileName;
+    }
+
+    if (loaded.isNotEmpty())
+        for (int i = 0; i < getNumPresets(); ++i)
+            if (! entries[static_cast<size_t> (i)].info.factory && entries[static_cast<size_t> (i)].file.getFileName() == loaded)
+                return i;
+
     for (int i = 0; i < getNumPresets(); ++i)
         if (entries[static_cast<size_t> (i)].info.id == current.id)
             return i;
@@ -511,16 +525,24 @@ juce::File PresetManager::fileForName (const juce::String& name) const
 
     // 既にあるファイルが保存先になるのは、中身が同じ名前の音色のときだけ (置き換えてよいかは、呼び出し側が版で決める)。
     // 名前が違う ("A/B" と "AB"、大文字小文字だけ違う、60 文字より先だけ違う)、または読めないファイルなら、番号を付けて避ける。
-    for (int n = 2; file.exists() && n < 1000; ++n)
+    const auto holdsThisName = [&name] (const juce::File& candidate)
     {
         PresetInfo existing;
         juce::MemoryBlock bytes;
+        return readLimited (candidate, bytes) && preset::parseInfo (textOf (bytes), existing).wasOk() && existing.name == name;
+    };
 
-        if (readLimited (file, bytes) && preset::parseInfo (textOf (bytes), existing).wasOk() && existing.name == name)
+    for (int n = 2; file.exists() && n < 1000; ++n)
+    {
+        if (holdsThisName (file))
             break;
 
         file = folder.getChildFile (stem + " (" + juce::String (n) + ").json");
     }
+
+    // 番号つきの名前がすべて別の音色で埋まっている: 別の音色のファイルを保存先として返さない (独立コードレビュー 1 の P-4)
+    if (file.exists() && ! holdsThisName (file))
+        return {};
 
     return file;
 }
@@ -600,6 +622,10 @@ PresetSaveResult PresetManager::saveUser (const juce::String& name, const juce::
 
     rescan();
     const auto file = fileForName (trimmed);
+
+    if (file == juce::File())
+        return failure ("Too many preset files are named like \"" + trimmed + "\"; nothing was saved. Please use another name.");
+
     const bool exists = file.exists();
 
     PresetInfo info;
@@ -708,8 +734,10 @@ PresetSaveResult PresetManager::saveCurrent (const PresetSaveIntent& intent)
         result.why = isOwn ? PresetSaveResult::Why::changedElsewhere : PresetSaveResult::Why::cameWithProject;
         result.name = entry.info.name;
         result.revision = entry.revision;
-        result.message = isOwn ? "\"" + entry.info.name + "\" was changed in another POLYBRISK since you loaded it. Click Save again to overwrite it."
-                               : "The preset \"" + entry.info.name + "\" on disk may differ from this sound (the sound came with the project, "
+        // どのファイルへ書くのかを見せる (同じ名前のファイルが複数あっても、対象がわかる)
+        const auto where = " (file \"" + entry.file.getFileName() + "\")";
+        result.message = isOwn ? "\"" + entry.info.name + "\"" + where + " was changed in another POLYBRISK since you loaded it. Click Save again to overwrite it."
+                               : "The preset \"" + entry.info.name + "\"" + where + " on disk may differ from this sound (the sound came with the project, "
                                  "or the preset was changed elsewhere). Click Save again to overwrite it, or use Save As.";
         return result;
     }

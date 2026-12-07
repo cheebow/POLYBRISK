@@ -1305,3 +1305,13 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **変えていないもの**: ホストへの通知の種類・順序・値・スレッド・タイミング（移行前後の通知の列が一致）、パラメーター、状態・プリセットの形式、DSP、UI、版（0.1.1）。テストの期待値は変えていない。
 - 固定する SDK を 0.10.0 から 0.11.0（`f14bdfa`、元の Kit `24d9741`。`HostNotifier.h`・`HostNotifier.cpp` と `CheebowAudioKit::juce_host` の追加だけ）へ上げた。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6G_FIRST_REPORT.md`。
+
+## D-092 独立コードレビュー 1 への対応: 手で複製したプリセットの保存先（Kit 段階 6H-R、2026-12-07、ユーザーの指示）
+
+- レビューは `../CheebowAudioKit/docs/COMMONIZATION_INDEPENDENT_REVIEW_1.md`（M-2、P-4）。Kit の決定は D-074。
+- **M-2**: 利用者が Finder でユーザープリセットを複製すると（`Hook.json` → `Hook copy.json`）、同じ ID のファイルが 2 つできる。一覧は名前の順で先のファイル（複製）に元の ID を持たせるので、`Hook.json` を読み込んで Save すると、現在の音色と保存先が複製の方へ移っていた（複製が上書きされ、元のファイルは変わらない）。**規則**: このインスタンスが読み込んだ・保存したファイル（`loadedFileName`）があれば、ID より先にそのファイルで現在の音色を決める（`getCurrentIndex`）。確認の文面に、書く先のファイル名を出す（`(file "Hook.json")`）。
+- **P-4**: 同じ名前の番号つきのファイル（`名前 2.json` 〜 `名前 999.json`）がすべて別の音色で埋まっているとき、最後の別の音色のファイルを保存先として返していた。保存先を返さず、何も書かずに知らせる（「Too many preset files are named like …」）。
+- **変えていないもの**: ファイルが 1 つのときの動作、プリセットと状態の形式、ID、版の文字列、パラメーター、DSP、UI、版（0.1.1）。文面は、確認の 2 つにファイル名が加わった。
+- **保留**: P-1（保存と読み直しの間の一覧）、P-2（UI の一覧の更新の間隔）は、データを失わないので現状のまま。P-3（JUCE の AU の `nonParameterStateChanged`）は既知の制限。
+- 固定する SDK を 0.11.0 から 0.12.0（`a079e6b`、元の Kit `91c50cf`。ファイルの追加はない。変わったのは `SafeFile`（開いてから確かめる上限つきの読み取り）、`StateValidation`（範囲の処理）、`PresetRevision.h`（`readLimited`）、`HostNotifier`（渡した後の照合）、`juce_preset_rules` が Core をリンクすること）へ上げた。POLYBRISK の `HostNotifier` は自分の方針（`deliver`）のままで、Kit の照合（`deliverSettling`）は使わない。通知の列は変わらない。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6H_HR_REPORT.md`（`tests/state/PresetTests.cpp` の M-2 の再現テストは、旧いコードで失敗する）。

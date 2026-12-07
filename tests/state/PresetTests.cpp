@@ -700,6 +700,46 @@ public:
             expect (manager.load (indexOfFile ("copy of lead.json")).wasOk());
             expectWithinAbsoluteError (getParam (processor, ids::filterCutoff), 5555.0f, 0.5f);
 
+            // --- 独立コードレビュー 1 の M-2: 読み込んだまま、Finder でファイルを複製して Save する ---
+            // 複製の名前 (「Hook copy.json」) は、元 (「Hook.json」) よりファイル名の順で先になり、一覧では複製が元の ID を持つ。
+            // 修正の前は、Save が複製の方へ書き、元のファイルは古いままだった。
+            {
+                expect (manager.load (0).wasOk());
+                setParam (processor, ids::filterCutoff, 2222.0f);
+                expect (manager.saveUser ("Hook", "Lead / Hook", {}, {}).wasOk());      // 読み込んだ状態のまま
+                const auto original = folder.getChildFile ("Hook.json"), duplicate = folder.getChildFile ("Hook copy.json");
+                expect (original.copyFileTo (duplicate));
+                const auto duplicateBefore = duplicate.loadFileAsString();
+                const auto originalBefore = original.loadFileAsString();
+
+                setParam (processor, ids::filterCutoff, 7777.0f);
+                const auto saved = manager.saveCurrent();                               // 読み直さずに Save
+                expect (saved.wasOk(), saved.message);
+                expect (duplicate.loadFileAsString() == duplicateBefore, "the copy must not be written");
+                expect (original.loadFileAsString() != originalBefore, "the loaded file must be written");
+                expect (idsAreUnique());
+                expectEquals (manager.getEntry (manager.getCurrentIndex()).file.getFileName(), juce::String ("Hook.json"));
+
+                // 続けて Save しても同じファイルへ書く (確認は要らない: 自分が保存した版のまま)
+                setParam (processor, ids::filterCutoff, 8888.0f);
+                expect (manager.saveCurrent().wasOk());
+                expect (duplicate.loadFileAsString() == duplicateBefore);
+                expect (manager.load (indexOfFile ("Hook.json")).wasOk());
+                expectWithinAbsoluteError (getParam (processor, ids::filterCutoff), 8888.0f, 0.5f);
+                expect (manager.load (indexOfFile ("Hook copy.json")).wasOk());
+                expectWithinAbsoluteError (getParam (processor, ids::filterCutoff), 2222.0f, 0.5f);
+
+                // 読み込んだファイルが消えたときは、同じ ID の別のファイルへ黙って書かない (確認になる。文面にファイル名)
+                expect (manager.load (indexOfFile ("Hook.json")).wasOk());
+                expect (original.deleteFile());
+                const auto asked = manager.saveCurrent();
+                expect (! asked.wasOk());
+                expect (duplicate.loadFileAsString() == duplicateBefore);
+                expect (! asked.needsConfirmation() || asked.message.contains ("Hook copy.json"), asked.message);
+                expect (duplicate.deleteFile());
+                manager.rescan();
+            }
+
             // Factory の音色と Init は Save では上書きできない
             expect (manager.load (0).wasOk());
             expect (manager.saveCurrent().failed());
