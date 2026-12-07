@@ -17,7 +17,7 @@ PLUGINVAL_STRICTNESS=10 scripts/validate.sh   # リリース前の厳しい検�
 scripts/package.sh          # インストーラー (.pkg) の作成
 ```
 
-検証用のビルドは、必ず `CLAUDE.md`「ビルドと検証」の手順で行う（自動コピーを OFF にし、`CMakeCache.txt` を確かめる）。`scripts/build.sh` は既定でプラグインを `~/Library/Audio/Plug-Ins` へコピーする。
+検証用のビルドは、必ず `CLAUDE.md`「ビルドと検証」の手順で行う（自動コピーを OFF にし、`CMakeCache.txt` を確かめる）。`scripts/build.sh` は、`POLYBRISK_COPY_PLUGIN=ON` を付けたときだけ、プラグインを `~/Library/Audio/Plug-Ins` へコピーする（既定は OFF。2026-12-07 から）。
 
 テストランナーは、カテゴリを指定して一部だけ実行できる（サニタイザーで回すとき）:
 

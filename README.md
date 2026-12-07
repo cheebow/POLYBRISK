@@ -61,7 +61,7 @@ cmake --build build/out --parallel
 ctest --test-dir build/out --output-on-failure
 ```
 
-- `-DPOLYBRISK_COPY_PLUGIN=OFF` は、ビルドしたプラグインを `~/Library/Audio/Plug-Ins` へ自動でコピーしないための指定です（付けないとコピーされます）。オプションは 1 つずつ別の引数で渡してください。
+- `-DPOLYBRISK_COPY_PLUGIN=OFF` は、ビルドしたプラグインを `~/Library/Audio/Plug-Ins` へ自動でコピーしないための指定です（付けなくてもコピーしません。既定は OFF です。明示しておくと、前の構成が残ったビルドフォルダーでも OFF になります）。オプションは 1 つずつ別の引数で渡してください。
 - できるもの（`build/out/PolyBrisk_artefacts/Release/` の下）: `VST3/POLYBRISK Dev.vst3`、`AU/POLYBRISK Dev.component`、`Standalone/POLYBRISK Dev.app`。DAW で使うときは、VST3 と AU を自分で `~/Library/Audio/Plug-Ins/VST3`・`~/Library/Audio/Plug-Ins/Components` へコピーします。
 - 既定では、開発用の「POLYBRISK Dev」になります。製品版（インストーラーで入れるもの）とは名前も識別子も別で、DAW には別のプラグインとして並びます。
 
@@ -76,7 +76,7 @@ CheebowAudioKit-Shared は、CHEEBOW のプラグインシリーズの共有ラ�
 
 ## 開発用のビルド（スクリプト）
 
-`scripts/build.sh` は、既定ではビルドの後にプラグインを `~/Library/Audio/Plug-Ins` へコピーします。コピーしないビルドは、上の「ソースからビルドする」か、下の `POLYBRISK_COPY_PLUGIN=OFF` です。
+`scripts/build.sh` は、既定ではビルドしたプラグインをどこへもコピーしません。`~/Library/Audio/Plug-Ins` へコピーするのは、下の `POLYBRISK_COPY_PLUGIN=ON` を付けたときだけです。
 
 ```bash
 scripts/build.sh            # Debug と Release
@@ -93,10 +93,10 @@ scripts/build.sh Release    # 片方だけ
 
 **開発用のビルドは「POLYBRISK Dev」という別のプラグインになります。** 名前も識別子も製品版（インストーラーで入れる「POLYBRISK」）と違うので、両方を入れても重複せず、DAW には別々のプラグインとして並びます。画面のロゴの横には `DEV` と出ます。ユーザープリセットと設定は、製品版と共通です（`~/Library/Application Support/POLYBRISK`）。開発用で保存した DAW のプロジェクトは、製品版では開けません。
 
-ビルド後、AU と VST3 は `~/Library/Audio/Plug-Ins/Components` と `~/Library/Audio/Plug-Ins/VST3` へ自動コピーされます（最後にビルドした構成が残ります）。コピーしたくない場合:
+DAW で試すときは、AU と VST3 を `~/Library/Audio/Plug-Ins/Components` と `~/Library/Audio/Plug-Ins/VST3` へコピーするビルドにします（最後にビルドした構成が残ります）:
 
 ```bash
-POLYBRISK_COPY_PLUGIN=OFF scripts/build.sh
+POLYBRISK_COPY_PLUGIN=ON scripts/build.sh
 ```
 
 ## テスト

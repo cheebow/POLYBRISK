@@ -1315,3 +1315,12 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **保留**: P-1（保存と読み直しの間の一覧）、P-2（UI の一覧の更新の間隔）は、データを失わないので現状のまま。P-3（JUCE の AU の `nonParameterStateChanged`）は既知の制限。
 - 固定する SDK を 0.11.0 から 0.12.0（`a079e6b`、元の Kit `91c50cf`。ファイルの追加はない。変わったのは `SafeFile`（開いてから確かめる上限つきの読み取り）、`StateValidation`（範囲の処理）、`PresetRevision.h`（`readLimited`）、`HostNotifier`（渡した後の照合）、`juce_preset_rules` が Core をリンクすること）へ上げた。POLYBRISK の `HostNotifier` は自分の方針（`deliver`）のままで、Kit の照合（`deliverSettling`）は使わない。通知の列は変わらない。
 - 検証は `../CheebowAudioKit/docs/COMMONIZATION_6H_HR_REPORT.md`（`tests/state/PresetTests.cpp` の M-2 の再現テストは、旧いコードで失敗する）。
+
+## D-093 ビルドの検査をシリーズ共通のものに、自動コピーの既定を OFF に、シンボルの公開範囲（Kit 段階 6H の H-7、Kit D-077、2026-12-07、ユーザーの指示）
+
+- (1) **自動コピーの既定を OFF にした**（`POLYBRISK_COPY_PLUGIN`。それまでは ON。LEGACY-014 の本来の解消）。コピーするのは、`POLYBRISK_DEV_IDENTITY=ON`（既定）で `-DPOLYBRISK_COPY_PLUGIN=ON` を明示した開発用ビルド（`POLYBRISK_COPY_PLUGIN=ON scripts/build.sh`。`scripts/build.sh` の既定も OFF にした）だけ。配布用ビルド、CI（環境変数 `CI`）、`-DCHEEBOW_FORBID_PLUGIN_COPY=ON` を付けた検証用ビルドでは、`ON` は構成が止まる。厳密な `ON`／`OFF`、1 つの文字列にまとめた `-D`、JUCE の設定との矛盾の検査は今までどおり。前に構成したビルドフォルダーのキャッシュに残った `ON` は残るので、`CMakeCache.txt` の確認は今までどおり毎回行う。
+- (2) **検査の本体を、シリーズ共通の CheebowAudioKit-Shared の `cmake/CheebowProductBuild.cmake` にした**（自動コピー、取得した共有ライブラリーと `SDK-MANIFEST.json` の照合、依存の検証、`<ビルド>/…-kit-source.txt`）。共有ライブラリーを取得する前に要る処理（固定値、配布用ビルドでの手元の Kit・切り離しの拒否、取得したコミットの確認）は `CMakeLists.txt` に残した。`scripts/test_cmake_guards.sh` は、共有の `cmake/cheebow_product_guards.sh` を呼ぶ薄いスクリプトにした。
+- (3) **JUCE のアーカイブを SHA-256（`152ac7a1…39b9`。Kit と SONOVEIL・FXtend の記録と同じ値）で照合する**ようにした。固定したコミット（`654bdbc`、9.0.6）は変えていない。手元の JUCE（`-DFETCHCONTENT_SOURCE_DIR_JUCE`）も、固定した版でなければ構成が止まる。
+- (4) **プラグインに静的にリンクするライブラリーのシンボルを公開しない**（独立レビュー 1 の S-1。`cheebow_hide_symbols`、Kit の Core も hidden）。公開シンボルは、JUCE の C のシンボルと各形式のエントリーポイントだけになった（VST3 `GetPluginFactory`・`bundleEntry`・`bundleExit`、AU のファクトリー）。
+- (5) 固定する SDK を 0.13.0（`e2b208d`、元の Kit `7da353c`）にした。コード（`core/`・`juce/` のソース）は 0.12.0 と同じで、足されたのは CMake の 3 ファイルと Core の可視性の指定。音、パラメーター、状態、保存形式は変わらない。
+- 検証は `../CheebowAudioKit/docs/COMMONIZATION_6H_H7_REPORT.md`。

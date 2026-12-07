@@ -14,5 +14,5 @@ fi
 
 cmake --build "$BUILD_DIR" --target polybrisk_tests --parallel "$(sysctl -n hw.ncpu)"
 # polybrisk_no_file_faults は、プラグインのターゲットもビルドしたフォルダーで実行する (ここではテストだけをビルドするので除く。
-# scripts/build.sh が作る build/Debug・build/Release は、既定では自動コピーが ON なので、ここでプラグインをビルドしない)
+# scripts/build.sh が作る build/Debug・build/Release は、POLYBRISK_COPY_PLUGIN=ON で構成してあると自動コピーが ON なので、ここでプラグインをビルドしない)
 ctest --test-dir "$BUILD_DIR" --output-on-failure -E polybrisk_no_file_faults

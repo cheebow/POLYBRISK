@@ -17,7 +17,7 @@
 
 ## ビルドと検証: インストール済みプラグインを変えない（最重要）
 
-`POLYBRISK_COPY_PLUGIN` の既定値は `ON` です。有効なままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がコピーされ、そこにある「POLYBRISK Dev」が置き換わります。FXtend では 2026-12-01 に、引数の渡し方の誤りでこの種の事故が起きました（`../FXtend/docs/MAINTENANCE_COMPLETION_REPORT.md` §8）。
+`POLYBRISK_COPY_PLUGIN` の既定値は `OFF` です（2026-12-07、Kit 段階 6H の H-7。それまでは `ON`）。コピーするのは、`POLYBRISK_DEV_IDENTITY=ON` と `-DPOLYBRISK_COPY_PLUGIN=ON` を明示した開発用ビルドだけです。配布用ビルド、CI（環境変数 `CI`）、`-DCHEEBOW_FORBID_PLUGIN_COPY=ON` を付けた検証用ビルドでは、`ON` は構成が止まります。**既定値を変えても、前に構成したビルドフォルダーのキャッシュに残った `ON` は `ON` のままです**（下の 3 の確認は、今までどおり毎回行う）。`ON` のままビルドすると、ビルドの最後に `~/Library/Audio/Plug-Ins` へ AU と VST3 がコピーされ、そこにある「POLYBRISK Dev」が置き換わります。FXtend では 2026-12-01 に、引数の渡し方の誤りでこの種の事故が起きました（`../FXtend/docs/MAINTENANCE_COMPLETION_REPORT.md` §8）。
 
 検証用のビルドでは、必ず次の順に行います。
 
@@ -36,7 +36,7 @@
    - どれかの変数の値に、ほかの `-D名前=…` が紛れ込んでいる（1 つの文字列にまとめた引数。`POLYBRISK_COPY_PLUGIN` が先頭でなくても止まる。`-D 名前=…` のように、`-D` のあとに空白がある形も止まる。例: `CMAKE_BUILD_TYPE` が `Release -DPOLYBRISK_COPY_PLUGIN=OFF`）。止まったあとのビルドフォルダーは、消してから構成し直す。
    - 製品版の識別子（`POLYBRISK_DEV_IDENTITY=OFF`）と自動コピー `ON` の組み合わせ。
 
-   この検査は `scripts/test_cmake_guards.sh` で確かめられます（構成だけを行い、ビルドはしない）。
+   この検査は `scripts/test_cmake_guards.sh` で確かめられます（構成だけを行い、ビルドはしない）。 検査の本体は、シリーズ共通の CheebowAudioKit-Shared の `cmake/CheebowProductBuild.cmake` と、その検査のテスト `cmake/cheebow_product_guards.sh` です（Kit 段階 6H の H-7）。検証用のビルドには `-DCHEEBOW_FORBID_PLUGIN_COPY=ON` も付けます（コピーの指定がキャッシュに残っていれば、構成が止まる）。検証のコマンドは `HOME`・`CFFIXED_USER_HOME`・`TMPDIR` を空のフォルダーにして実行します（`HOME` だけでは、JUCE は本来のホームを使う）。
 
 2. **ビルドの前に `CMakeCache.txt` を確かめる。** 次の行が、厳密にこのとおりであること。
 
@@ -67,7 +67,7 @@
 
 5. **明示的な許可なしに、プラグインをインストールしない。** コピー、上書き、削除、インストーラーの実行のどれも、その都度の許可が要る。以前の許可は、次の作業には及ばない。製品版だけでなく、既存の「POLYBRISK Dev」にも触れない。ビルド成果物を、インストール済みプラグインの場所へコピーしない。
 
-6. **`scripts/build.sh` は、既定で自動コピーを `ON` にして `build/Debug`・`build/Release` を構成する**（移動の前の場所で構成した古い 2 つのフォルダーは、2026-12-07 に削除した。Kit 段階 6H-R）。検証には、別のビルドフォルダー（`build/qa…`。`build/` は Git 管理外）を、自動コピー `OFF` で新しく構成する。`scripts/build.sh` は検証には使わない（使う場合は `POLYBRISK_COPY_PLUGIN=OFF` を付け、上の 2〜3 を行う）。
+6. **`scripts/build.sh` は、既定では自動コピーを `OFF` にして `build/Debug`・`build/Release` を構成する（2026-12-07 から。`POLYBRISK_COPY_PLUGIN=ON scripts/build.sh` のときだけコピーする）**（移動の前の場所で構成した古い 2 つのフォルダーは、2026-12-07 に削除した。Kit 段階 6H-R）。検証には、別のビルドフォルダー（`build/qa…`。`build/` は Git 管理外）を、自動コピー `OFF` で新しく構成する。`scripts/build.sh` は検証には使わない（使う場合は、上の 2〜3 を行う）。
 
 テストだけが必要な場合は、`--target polybrisk_tests` でテストだけをビルドする（プラグインのコピーは走らない）。
 

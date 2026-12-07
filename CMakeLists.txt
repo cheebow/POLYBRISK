@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(POLYBRISK_COPY_PLUGIN "Copy built AU/VST3 into ~/Library/Audio/Plug-Ins" ON)
+option(POLYBRISK_COPY_PLUGIN "Development builds only: copy the built AU/VST3 into ~/Library/Audio/Plug-Ins (the default is OFF)" OFF)
 
 # 開発用のビルドは、製品版とは別のプラグイン「POLYBRISK Dev」にする (D-078)。
 # インストーラーで入れた製品版 (/Library) と、開発用のコピー (~/Library) が、同じ名前・同じ識別子で重複しないようにするため。
@@ -20,32 +20,6 @@ option(POLYBRISK_COPY_PLUGIN "Copy built AU/VST3 into ~/Library/Audio/Plug-Ins" 
 option(POLYBRISK_DEV_IDENTITY "Build as the separate plugin 'POLYBRISK Dev' (own name and IDs) instead of the release identity" ON)
 option(POLYBRISK_BUILD_TESTS "Build the unit test runner" ON)
 
-# 自動コピーの設定は、厳密に ON か OFF でなければ構成を止める (LEGACY-014 / CLAUDE.md「ビルドと検証」)。
-# シェルで複数の -D を 1 つの文字列にまとめて渡すと、"OFF -DFOO=..." のような値になる。CMake はそれを「有効」と解釈し、
-# 意図せずプラグインを ~/Library/Audio/Plug-Ins へコピーする。
-if(NOT "${POLYBRISK_COPY_PLUGIN}" MATCHES "^(ON|OFF)$")
-    message(FATAL_ERROR "POLYBRISK_COPY_PLUGIN must be exactly ON or OFF, but is \"${POLYBRISK_COPY_PLUGIN}\". "
-                        "Pass each -D option as a separate argument (see CLAUDE.md).")
-endif()
-
-# 複数の -D を 1 つの文字列にまとめて渡すと、先頭のオプションの値に、残り全部が入る
-# (例: CMAKE_BUILD_TYPE が "Release -DPOLYBRISK_COPY_PLUGIN=OFF ...")。POLYBRISK_COPY_PLUGIN が先頭でなければ、
-# 上の検査は通ってしまい、自動コピーは既定の ON のままになる。そこで、キャッシュの変数の値 (と、値の一部が紛れ込んだ名前) に
-# 「空白 + -D名前=」の形があれば、構成を止める。-D と名前のあいだに空白を置く形 (-D 名前=値) も同じ。依存ライブラリの取得より前に調べる。
-get_cmake_property(POLYBRISK_CACHE_VARIABLES CACHE_VARIABLES)
-foreach(POLYBRISK_CACHE_VARIABLE IN LISTS POLYBRISK_CACHE_VARIABLES)
-    if("${POLYBRISK_CACHE_VARIABLE} ${${POLYBRISK_CACHE_VARIABLE}}" MATCHES "[ \t]-D[ \t]*[A-Za-z_][A-Za-z0-9_]*(:[A-Za-z]+)?=")
-        message(FATAL_ERROR "Several -D options were passed as one string: \"${POLYBRISK_CACHE_VARIABLE}\" is "
-                            "\"${${POLYBRISK_CACHE_VARIABLE}}\". Pass each -D option as a separate argument (see CLAUDE.md). "
-                            "Nothing was configured; delete this build folder before trying again.")
-    endif()
-endforeach()
-
-# 製品版の名前と識別子のビルドは、自動コピーしない (インストーラーで入れた製品版と重複させない。D-078)。
-if(POLYBRISK_COPY_PLUGIN AND NOT POLYBRISK_DEV_IDENTITY)
-    message(FATAL_ERROR "POLYBRISK_COPY_PLUGIN=ON cannot be combined with POLYBRISK_DEV_IDENTITY=OFF: "
-                        "the release identity is installed only by the installer.")
-endif()
 
 # ---------------------------------------------------------------------------
 # CheebowAudioKit SDK (Core と共通 UI。docs/DECISIONS.md D-085、D-087)
@@ -70,9 +44,9 @@ endif()
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(POLYBRISK_KIT_SDK_VERSION "0.12.0")
-set(POLYBRISK_KIT_SDK_COMMIT "a079e6b310297a272a0cf00aefabd6bd023bca98")
-set(POLYBRISK_KIT_SOURCE_COMMIT "91c50cf1108eb14ae0668a98922f4a748d27cab7")
+set(POLYBRISK_KIT_SDK_VERSION "0.13.0")
+set(POLYBRISK_KIT_SDK_COMMIT "e2b208dc9d1d7857a54d88dcc471c0bee55d10cf")
+set(POLYBRISK_KIT_SOURCE_COMMIT "7da353c3c7123b994c9ae7714f6a701116761957")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.
@@ -80,17 +54,13 @@ set(POLYBRISK_KIT_SDK_REPOSITORY "https://github.com/cheebow/CheebowAudioKit-Sha
     "Git URL of the CheebowAudioKit SDK (the pinned commit decides the content)")
 option(POLYBRISK_DISTRIBUTION_BUILD "Distribution build (scripts/package.sh): release identity, no auto-copy, the pinned SDK only" OFF)
 
+# Before the shared library is fetched (so these cannot come from it): a distribution build does not use a local
+# CheebowAudioKit (also not one left in the cache) and does not skip the fetch of the pinned commit.
 set(_polybrisk_kit_override "")
 if(DEFINED FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT AND NOT "${FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT}" STREQUAL "")
     set(_polybrisk_kit_override "${FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT}")
 endif()
 if(POLYBRISK_DISTRIBUTION_BUILD)
-    if(POLYBRISK_DEV_IDENTITY)
-        message(FATAL_ERROR "POLYBRISK_DISTRIBUTION_BUILD=ON needs POLYBRISK_DEV_IDENTITY=OFF (the release identity)")
-    endif()
-    if(NOT POLYBRISK_COPY_PLUGIN STREQUAL "OFF")
-        message(FATAL_ERROR "POLYBRISK_DISTRIBUTION_BUILD=ON needs POLYBRISK_COPY_PLUGIN=OFF")
-    endif()
     if(NOT _polybrisk_kit_override STREQUAL "")
         message(FATAL_ERROR "A distribution build does not accept the local CheebowAudioKit FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT="
                             "\"${_polybrisk_kit_override}\" (possibly left in the CMake cache): it builds from the pinned SDK only. "
@@ -104,107 +74,56 @@ if(POLYBRISK_DISTRIBUTION_BUILD)
 endif()
 
 # ---------------------------------------------------------------------------
+# CheebowAudioKit-Shared: fetch, the build checks it brings (cmake/CheebowProductBuild.cmake), and the dependencies
+# ---------------------------------------------------------------------------
+# The shared library is fetched here and added further down, after JUCE (SOURCE_SUBDIR names a folder without a
+# CMakeLists.txt, so FetchContent_MakeAvailable fetches and does not add it): its checks run before anything else
+# is fetched or configured. The checks are the same for every product of the series:
+#   - the auto-copy of built plug-ins is OFF unless an explicit development build asks for it (never a
+#     distribution build, CI, or a build with -DCHEEBOW_FORBID_PLUGIN_COPY=ON); values that are not exactly
+#     ON / OFF, several -D options in one string and contradicting settings stop the configuration
+#   - the fetched library is the pinned export (SDK-MANIFEST.json), or it says what it is instead
+#   - the dependencies are the pinned ones
+# 依存の取得先 (Debug / Release のビルドフォルダーで共有)。include(FetchContent) より前に設定する
+set(FETCHCONTENT_BASE_DIR "${CMAKE_SOURCE_DIR}/external/_deps" CACHE PATH "")
+include(FetchContent)
+FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${POLYBRISK_KIT_SDK_REPOSITORY}" GIT_TAG "${POLYBRISK_KIT_SDK_COMMIT}" SOURCE_SUBDIR cmake)
+FetchContent_MakeAvailable(CheebowAudioKit)
+if(POLYBRISK_DISTRIBUTION_BUILD)
+    # Before any code of the fetched tree runs: it is the pinned commit, with nothing changed or added.
+    find_package(Git REQUIRED)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${cheebowaudiokit_SOURCE_DIR}" rev-parse HEAD
+                    OUTPUT_VARIABLE _polybrisk_kit_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${cheebowaudiokit_SOURCE_DIR}" status --porcelain --untracked-files=all
+                    OUTPUT_VARIABLE _polybrisk_kit_status OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT _polybrisk_kit_head STREQUAL POLYBRISK_KIT_SDK_COMMIT OR NOT _polybrisk_kit_status STREQUAL "")
+        message(FATAL_ERROR "The CheebowAudioKit SDK in ${cheebowaudiokit_SOURCE_DIR} is not the pinned commit ${POLYBRISK_KIT_SDK_COMMIT}: "
+                            "it is at \"${_polybrisk_kit_head}\", changed or added files: \"${_polybrisk_kit_status}\"")
+    endif()
+endif()
+if(NOT EXISTS "${cheebowaudiokit_SOURCE_DIR}/cmake/CheebowProductBuild.cmake")
+    message(FATAL_ERROR "POLYBRISK needs CheebowAudioKit-Shared 0.13.0 or later (cmake/CheebowProductBuild.cmake), "
+                        "which ${cheebowaudiokit_SOURCE_DIR} does not have")
+endif()
+include("${cheebowaudiokit_SOURCE_DIR}/cmake/CheebowProductBuild.cmake")
+cheebow_product_check_copy(PREFIX POLYBRISK COPY_VARIABLE POLYBRISK_COPY_PLUGIN DEV_VARIABLE POLYBRISK_DEV_IDENTITY DISTRIBUTION_VARIABLE POLYBRISK_DISTRIBUTION_BUILD)
+cheebow_product_verify_shared(PREFIX POLYBRISK DISTRIBUTION_VARIABLE POLYBRISK_DISTRIBUTION_BUILD)
+
+# ---------------------------------------------------------------------------
 # JUCE 9 (コミットハッシュで固定。docs/DECISIONS.md D-001)
 # ---------------------------------------------------------------------------
 # include(FetchContent) より前に設定する (Debug / Release のビルドディレクトリで共有)
-set(FETCHCONTENT_BASE_DIR "${CMAKE_SOURCE_DIR}/external/_deps" CACHE PATH "")
-include(FetchContent)
 set(POLYBRISK_JUCE_TAG "9.0.6")
 set(POLYBRISK_JUCE_COMMIT "654bdbc7a9db0dae90849b44abe91f339e9f0768")
-FetchContent_Declare(JUCE
-    URL "https://github.com/juce-framework/JUCE/archive/${POLYBRISK_JUCE_COMMIT}.tar.gz"
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_MakeAvailable(JUCE)
+# アーカイブの SHA-256 (CheebowAudioKit と SONOVEIL・FXtend の記録と同じ値)。取得したものが違えば、黙って別の JUCE でビルドせずに止まる。
+set(POLYBRISK_JUCE_ARCHIVE_SHA256 "152ac7a137bf738454ee49309ae969d0ae3abdeef7ebf1fb0c479c1f9ccc39b9")
+# 手元の JUCE (-DFETCHCONTENT_SOURCE_DIR_JUCE) を使うときも、固定した版 (Git の作業ツリーならコミットも) でなければ止まる。
+cheebow_product_fetch_dependency(NAME JUCE REPOSITORY https://github.com/juce-framework/JUCE VERSION "${POLYBRISK_JUCE_TAG}"
+    COMMIT "${POLYBRISK_JUCE_COMMIT}" SHA256 "${POLYBRISK_JUCE_ARCHIVE_SHA256}")
 
-# ---------------------------------------------------------------------------
-# CheebowAudioKit SDK の取得と検証 (固定と配布用ビルドの前提の検査は、JUCE の取得より前。上)
-# ---------------------------------------------------------------------------
-set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "POLYBRISK uses the Kit's Core and its common UI (built with POLYBRISK's JUCE)" FORCE)
-FetchContent_Declare(CheebowAudioKit GIT_REPOSITORY "${POLYBRISK_KIT_SDK_REPOSITORY}" GIT_TAG "${POLYBRISK_KIT_SDK_COMMIT}" EXCLUDE_FROM_ALL)
-FetchContent_MakeAvailable(CheebowAudioKit)
-find_package(Git REQUIRED)
-
-# <dir> は、SDK-MANIFEST.json が記述するとおりの、POLYBRISK_KIT_SOURCE_COMMIT から書き出した SDK か
-function(polybrisk_check_sdk dir out_problem)
-    set(_problem "")
-    file(READ "${dir}/SDK-MANIFEST.json" _manifest)
-    string(JSON _name GET "${_manifest}" name)
-    string(JSON _version GET "${_manifest}" version)
-    string(JSON _source GET "${_manifest}" source commit)
-    if(NOT _name STREQUAL "CheebowAudioKit-SDK" OR NOT _version STREQUAL POLYBRISK_KIT_SDK_VERSION OR NOT _source STREQUAL POLYBRISK_KIT_SOURCE_COMMIT)
-        set(_problem "it is ${_name} ${_version} from ${_source}, not CheebowAudioKit-SDK ${POLYBRISK_KIT_SDK_VERSION} from ${POLYBRISK_KIT_SOURCE_COMMIT}")
-    endif()
-    set(_listed "SDK-MANIFEST.json")
-    string(JSON _count LENGTH "${_manifest}" files)
-    math(EXPR _last "${_count} - 1")
-    foreach(_i RANGE ${_last})
-        string(JSON _path GET "${_manifest}" files ${_i} path)
-        string(JSON _sha GET "${_manifest}" files ${_i} sha256)
-        list(APPEND _listed "${_path}")
-        if(NOT EXISTS "${dir}/${_path}")
-            string(APPEND _problem " ${_path} is missing;")
-        else()
-            file(SHA256 "${dir}/${_path}" _actual)
-            if(NOT _actual STREQUAL _sha)
-                string(APPEND _problem " ${_path} differs from SDK-MANIFEST.json;")
-            endif()
-        endif()
-    endforeach()
-    file(GLOB_RECURSE _present LIST_DIRECTORIES false RELATIVE "${dir}" "${dir}/*")
-    list(FILTER _present EXCLUDE REGEX "^\\.git/")
-    list(REMOVE_ITEM _present ".git")
-    list(REMOVE_ITEM _present ${_listed})
-    if(_present)
-        string(APPEND _problem " files that are not part of the SDK: ${_present};")
-    endif()
-    set(${out_problem} "${_problem}" PARENT_SCOPE)
-endfunction()
-
-set(_polybrisk_kit_dir "${cheebowaudiokit_SOURCE_DIR}")
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_polybrisk_kit_dir}" rev-parse HEAD
-                OUTPUT_VARIABLE _polybrisk_kit_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_polybrisk_kit_dir}" status --porcelain --untracked-files=all
-                OUTPUT_VARIABLE _polybrisk_kit_status OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if(EXISTS "${_polybrisk_kit_dir}/SDK-MANIFEST.json")
-    polybrisk_check_sdk("${_polybrisk_kit_dir}" _polybrisk_sdk_problem)
-    if(NOT _polybrisk_kit_head STREQUAL POLYBRISK_KIT_SDK_COMMIT)
-        string(APPEND _polybrisk_sdk_problem " the commit is ${_polybrisk_kit_head}, not the pinned ${POLYBRISK_KIT_SDK_COMMIT};")
-    endif()
-    if(NOT _polybrisk_kit_status STREQUAL "")
-        string(APPEND _polybrisk_sdk_problem " it has uncommitted changes;")
-    endif()
-    if(_polybrisk_sdk_problem STREQUAL "")
-        set(POLYBRISK_KIT_SOURCE_KIND "sdk")
-        message(STATUS "CheebowAudioKit: the pinned SDK ${POLYBRISK_KIT_SDK_VERSION} (${POLYBRISK_KIT_SDK_COMMIT}, from CheebowAudioKit ${POLYBRISK_KIT_SOURCE_COMMIT}), verified")
-    elseif(POLYBRISK_DISTRIBUTION_BUILD)
-        message(FATAL_ERROR "The CheebowAudioKit SDK in ${_polybrisk_kit_dir} is not the pinned one:${_polybrisk_sdk_problem}")
-    else()
-        set(POLYBRISK_KIT_SOURCE_KIND "other-sdk")
-        message(WARNING "CheebowAudioKit: ${_polybrisk_kit_dir} is not the pinned SDK:${_polybrisk_sdk_problem} (development only)")
-    endif()
-elseif(POLYBRISK_DISTRIBUTION_BUILD)
-    message(FATAL_ERROR "A distribution build needs the CheebowAudioKit SDK, but ${_polybrisk_kit_dir} is not an SDK (no SDK-MANIFEST.json)")
-else()
-    # 開発用のリポジトリー (手元の override): 固定した SDK の元と同じソースか
-    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_polybrisk_kit_dir}" diff --quiet "${POLYBRISK_KIT_SOURCE_COMMIT}" --
-                            core testing/core cmake CMakeLists.txt sdk/template sdk/sdk.json
-                    RESULT_VARIABLE _polybrisk_kit_differs ERROR_QUIET)
-    if(_polybrisk_kit_differs EQUAL 0)
-        set(POLYBRISK_KIT_SOURCE_KIND "local-kit-matching")
-        message(STATUS "CheebowAudioKit: local development checkout ${_polybrisk_kit_dir}; its core/, testing/core/, cmake/, sdk/template/, "
-                       "sdk/sdk.json and CMakeLists.txt are those of ${POLYBRISK_KIT_SOURCE_COMMIT}, the source of the pinned SDK ${POLYBRISK_KIT_SDK_VERSION}")
-    else()
-        set(POLYBRISK_KIT_SOURCE_KIND "local-kit-different")
-        message(WARNING "CheebowAudioKit: the local development checkout ${_polybrisk_kit_dir} differs from ${POLYBRISK_KIT_SOURCE_COMMIT}, the "
-                        "source of the pinned SDK ${POLYBRISK_KIT_SDK_VERSION} (or does not have that commit). Fine while the Kit and POLYBRISK "
-                        "are changed together; distribution builds use the pinned SDK only.")
-    endif()
-endif()
-# このビルドフォルダーが使う CheebowAudioKit (人とスクリプトが読む。バイナリーには入らない)
-file(WRITE "${CMAKE_BINARY_DIR}/polybrisk-kit-source.txt"
-     "kind=${POLYBRISK_KIT_SOURCE_KIND}\npath=${_polybrisk_kit_dir}\nhead=${_polybrisk_kit_head}\n"
-     "pinnedSdkVersion=${POLYBRISK_KIT_SDK_VERSION}\npinnedSdkCommit=${POLYBRISK_KIT_SDK_COMMIT}\nsourceCommit=${POLYBRISK_KIT_SOURCE_COMMIT}\n"
-     "distribution=${POLYBRISK_DISTRIBUTION_BUILD}\n")
+# The shared library itself: Core, and the parts built with this product's JUCE (added above).
+set(CHEEBOW_KIT_WITH_JUCE ON CACHE BOOL "POLYBRISK uses the Kit's Core and the parts built with POLYBRISK's JUCE" FORCE)
+add_subdirectory("${cheebowaudiokit_SOURCE_DIR}" "${cheebowaudiokit_BINARY_DIR}" EXCLUDE_FROM_ALL)
 
 # ---------------------------------------------------------------------------
 # polybrisk_dsp: JUCE / UI / ファイルI/O / JSON に依存しない純粋な C++ DSP
@@ -285,11 +204,16 @@ juce_add_plugin(PolyBrisk
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     ICON_BIG "${CMAKE_SOURCE_DIR}/assets/branding/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${POLYBRISK_COPY_PLUGIN})
+# What JUCE will do agrees with POLYBRISK_COPY_PLUGIN (also for each format target)
+cheebow_product_verify_copy_targets(PolyBrisk COPY_VARIABLE POLYBRISK_COPY_PLUGIN)
 
 target_sources(PolyBrisk PRIVATE ${POLYBRISK_SHARED_SOURCES})
 target_include_directories(PolyBrisk PRIVATE src)
 target_compile_definitions(PolyBrisk PUBLIC ${POLYBRISK_JUCE_DEFINITIONS}
     POLYBRISK_DEV_IDENTITY=$<BOOL:${POLYBRISK_DEV_IDENTITY}>)   # 開発用のビルドは、画面のロゴの横に DEV と出す
+# Linked into the plug-in as static libraries: their symbols are not exported from it (the plug-in exports only the
+# entry points of its formats), so that two plug-ins in one host cannot share, or clash over, a copy (review S-1).
+cheebow_hide_symbols(polybrisk_dsp PolyBriskPresets)
 target_link_libraries(PolyBrisk
     PRIVATE
         polybrisk_dsp
