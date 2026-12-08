@@ -1,0 +1,5761 @@
+
+== start: nothing on disk
+current: id=[] name=[Init] category=[] author=[] tags=[] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=0
+  factory: 128 favourites=[]
+unfavourite something that is not a favourite -> ok
+performance lock off (already off) -> ok
+
+== after no-op settings changes
+current: id=[] name=[Init] category=[] author=[] tags=[] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=0
+  factory: 128 favourites=[]
+  file .lock
+favourite a factory preset -> ok
+
+== after the first favourite
+current: id=[] name=[Init] category=[] author=[] tags=[] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file settings.json
+<<<
+{<CR>
+  "favourites": [<CR>
+    "<uuid-1>"<CR>
+  ],<CR>
+  "performanceLock": false<CR>
+}
+>>>
+performance lock on -> ok
+favourite the same again -> ok
+
+== after performance lock on
+current: id=[] name=[Init] category=[] author=[] tags=[] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=1
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file settings.json
+<<<
+{<CR>
+  "favourites": [<CR>
+    "<uuid-1>"<CR>
+  ],<CR>
+  "performanceLock": true<CR>
+}
+>>>
+performance lock off -> ok
+save as Lead -> saved why=0 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=[]
+
+== after save as Lead
+current: id=[<uuid-2>] name=[Lead] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=128 loadedFile=[Lead.json] performanceLock=0
+  user 0: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/Lead.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-2>",<CR>
+  "name": "Lead",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 11.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file settings.json
+<<<
+{<CR>
+  "favourites": [<CR>
+    "<uuid-1>"<CR>
+  ],<CR>
+  "performanceLock": false<CR>
+}
+>>>
+save as Lead again (own preset: no question) -> saved why=0 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=[]
+save as A/B -> saved why=0 name=[A/B] notAUserPreset=0 revisionFile=[AB.json] message=[]
+save as AB (another sound with the same file name) -> saved why=0 name=[AB] notAUserPreset=0 revisionFile=[AB (2).json] message=[]
+save as ab -> saved why=0 name=[ab] notAUserPreset=0 revisionFile=[ab (3).json] message=[]
+save as ~.hidden name -> saved why=0 name=[~.hidden name] notAUserPreset=0 revisionFile=[hidden name.json] message=[]
+save as ... -> saved why=0 name=[...] notAUserPreset=0 revisionFile=[Untitled.json] message=[]
+save as (empty) -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Enter a name]
+save as a long name -> saved why=0 name=[Long name Long name Long name Long name Long name Long name Long] notAUserPreset=0 revisionFile=[Long name Long name Long name Long name Long name Long name.json] message=[]
+save as a factory name -> saved why=0 name=[Anthem Saw] notAUserPreset=0 revisionFile=[Anthem Saw.json] message=[]
+
+== after several Save As
+current: id=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=133 loadedFile=[Anthem Saw.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-7>",<CR>
+  "name": "AB",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/AB.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-6>",<CR>
+  "name": "A/B",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Anthem Saw.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-3>",<CR>
+  "name": "Anthem Saw",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Lead.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-2>",<CR>
+  "name": "Lead",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-9>",<CR>
+  "name": "Long name Long name Long name Long name Long name Long name Long",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Untitled.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-4>",<CR>
+  "name": "...",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/ab (3).json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-8>",<CR>
+  "name": "ab",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/hidden name.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-5>",<CR>
+  "name": "~.hidden name",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file settings.json
+    (as before)
+b: save as Lead (not b's own) -> needsConfirmation why=1 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=[A preset named "Lead" already exists. Click Replace to overwrite it.]
+
+== b asked, nothing written
+current: id=[] name=[Init] category=[] author=[] tags=[] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Lead.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file settings.json
+    (as before)
+b: save as Lead, confirmed -> saved why=0 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=[]
+b: save as Lead, the same confirmation again (stale) -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=["Lead" was changed in another POLYBRISK a moment ago; nothing was saved. Save again to decide.]
+
+== b replaced Lead
+current: id=[<uuid-2>] name=[Lead] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=134 loadedFile=[Lead.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Lead.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-2>",<CR>
+  "name": "Lead",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 21.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file settings.json
+    (as before)
+a: load Lead -> ok
+a: save current -> saved why=0 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=[]
+b: save current (a changed the file since) -> needsConfirmation why=3 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=["Lead" (file "Lead.json") was changed in another POLYBRISK since you loaded it. Click Save again to overwrite it.]
+b: save current, confirmed -> saved why=0 name=[Lead] notAUserPreset=0 revisionFile=[Lead.json] message=[]
+
+== after Save from both
+current: id=[<uuid-2>] name=[Lead] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=134 loadedFile=[Lead.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Lead.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-2>",<CR>
+  "name": "Lead",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 22.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file settings.json
+    (as before)
+a: load factory 5 -> ok
+a: save current on a factory preset -> failed why=0 name=[] notAUserPreset=1 revisionFile=[] message=[Not a User preset that can be overwritten]
+a: load init -> ok
+a: save current on init -> failed why=0 name=[] notAUserPreset=1 revisionFile=[] message=[Not a User preset that can be overwritten]
+a: load adjacent -1 -> ok
+
+== a after factory, init and previous
+current: id=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=135 loadedFile=[Long name Long name Long name Long name Long name Long name.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Lead.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file settings.json
+    (as before)
+a: load AB -> ok
+a: load factory 7 -> ok
+
+== a restored the project that held AB
+current: id=[<uuid-6>] name=[A/B] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=130 loadedFile=[] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Lead.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file settings.json
+    (as before)
+a: save current (came with the project) -> needsConfirmation why=2 name=[A/B] notAUserPreset=0 revisionFile=[AB.json] message=[The preset "A/B" (file "AB.json") on disk may differ from this sound (the sound came with the project, or the preset was changed elsewhere). Click Save again to overwrite it, or use Save As.]
+a: save current, confirmed -> saved why=0 name=[A/B] notAUserPreset=0 revisionFile=[AB.json] message=[]
+
+== a saved the project's sound
+current: id=[<uuid-6>] name=[A/B] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=130 loadedFile=[AB.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[Lead] category=[Lead / Hook] file=[Lead.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Lead.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file settings.json
+    (as before)
+rename Lead -> Lead Two -> ok
+rename Lead Two -> lead two (spelling only) -> ok
+
+== after renames
+current: id=[<uuid-6>] name=[A/B] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=130 loadedFile=[AB.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-6>] idInFile=[<uuid-6>] name=[A/B] category=[Lead / Hook] file=[AB.json] favourite=0
+  user 3: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 4: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 5: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/AB.json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-2>",<CR>
+  "name": "lead two",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 22.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file settings.json
+    (as before)
+rename ab -> A/B (the file name is taken by another preset) -> failed [A preset with that name already exists]
+rename to (empty) -> failed [Enter a name]
+rename a factory preset -> failed [Factory presets cannot be renamed]
+a: load AB -> ok
+rename the current preset AB -> Current -> ok
+
+== after renaming the current preset
+current: id=[<uuid-6>] name=[Current] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=133 loadedFile=[Current.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-6>] idInFile=[<uuid-6>] name=[Current] category=[Lead / Hook] file=[Current.json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Current.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-6>",<CR>
+  "name": "Current",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 12.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file settings.json
+    (as before)
+b: load Current -> ok
+b: save current -> saved why=0 name=[Current] notAUserPreset=0 revisionFile=[Current.json] message=[]
+a: rename Current with a stale list -> failed ["Current" was changed in another POLYBRISK; it was not renamed. Please try again.]
+a: delete Current with a stale version -> failed ["Current" was changed in another POLYBRISK; it was not deleted. Please try again.]
+
+== a file without an id, and a copy made in the Finder
+current: id=[<uuid-6>] name=[Current] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=134 loadedFile=[Current.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-6>] idInFile=[<uuid-6>] name=[Current] category=[Lead / Hook] file=[Current copy.json] favourite=0
+  user 6: id=[user:Current] idInFile=[<uuid-6>] name=[Current] category=[Lead / Hook] file=[Current.json] favourite=0
+  user 7: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 8: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 9: id=[user:Hand Made] idInFile=[] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Current copy.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-6>",<CR>
+  "name": "Current",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 24.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Current.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-6>",<CR>
+  "name": "Current",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 24.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Hand Made.json
+<<<
+{ "schemaVersion": 1, "name": "Hand Made", "parameters": { "amp.attack": 31.0 } }
+>>>
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file settings.json
+    (as before)
+favourite the copy's list id -> ok
+favourite the original's list id -> ok
+a: load Hand Made -> ok
+a: save current (the file had no id) -> saved why=0 name=[Hand Made] notAUserPreset=0 revisionFile=[Hand Made.json] message=[]
+
+== after saving the file without an id
+current: id=[user:Hand Made] name=[Hand Made] category=[] author=[] tags=[] factory=0 dirty=0 index=137 loadedFile=[Hand Made.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-6>] idInFile=[<uuid-6>] name=[Current] category=[Lead / Hook] file=[Current copy.json] favourite=1
+  user 6: id=[user:Current] idInFile=[<uuid-6>] name=[Current] category=[Lead / Hook] file=[Current.json] favourite=1
+  user 7: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 8: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 9: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Current copy.json
+    (as before)
+  file Presets/User/Current.json
+    (as before)
+  file Presets/User/Hand Made.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "user:Hand Made",<CR>
+  "name": "Hand Made",<CR>
+  "category": "",<CR>
+  "tags": [],<CR>
+  "author": "",<CR>
+  "description": "",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 32.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file settings.json
+<<<
+{<CR>
+  "favourites": [<CR>
+    "<uuid-1>",<CR>
+    "<uuid-6>",<CR>
+    "user:Current"<CR>
+  ],<CR>
+  "performanceLock": false<CR>
+}
+>>>
+a: load the original Current -> ok
+a: save current (a copy shares its id) -> saved why=0 name=[Current] notAUserPreset=0 revisionFile=[Current.json] message=[]
+rename the original Current -> Original -> ok
+
+== after saving and renaming the original
+current: id=[user:Original] name=[Original] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=136 loadedFile=[Original.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-6>] idInFile=[<uuid-6>] name=[Current] category=[Lead / Hook] file=[Current copy.json] favourite=1
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 7: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 8: id=[user:Original] idInFile=[<uuid-6>] name=[Original] category=[Lead / Hook] file=[Original.json] favourite=0
+  user 9: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Current copy.json
+    (as before)
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Original.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-6>",<CR>
+  "name": "Original",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 33.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file settings.json
+    (as before)
+delete the copy -> ok
+
+== after deleting the copy (the favourite of the id stays)
+current: id=[user:Original] name=[Original] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=135 loadedFile=[Original.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 6: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 7: id=[<uuid-6>] idInFile=[<uuid-6>] name=[Original] category=[Lead / Hook] file=[Original.json] favourite=1
+  user 8: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Original.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file settings.json
+    (as before)
+delete Original -> ok
+delete a factory preset -> failed [Factory presets cannot be deleted]
+
+== after deleting the original (the favourite goes)
+current: id=[user:Original] name=[Original] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 6: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 7: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file settings.json
+<<<
+{<CR>
+  "favourites": [<CR>
+    "<uuid-1>",<CR>
+    "user:Current"<CR>
+  ],<CR>
+  "performanceLock": false<CR>
+}
+>>>
+import a file whose id and name are taken -> ok
+import it again -> ok
+import a file without an id -> ok
+import a broken file -> failed [Not valid JSON: 1:40: error: Expected ',' or '}']
+import an unsupported version -> failed [Unsupported schemaVersion: 99]
+import a missing file -> failed [The file cannot be read]
+
+== after imports
+current: id=[user:Original] name=[Original] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=-1 loadedFile=[] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 6: id=[<uuid-10>] idInFile=[<uuid-10>] name=[lead two] category=[Lead / Hook] file=[lead two2.json] favourite=0
+  user 7: id=[<uuid-11>] idInFile=[<uuid-11>] name=[lead two] category=[Lead / Hook] file=[lead two3.json] favourite=0
+  user 8: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 9: id=[<uuid-12>] idInFile=[<uuid-12>] name=[No Id / here] category=[Bass] file=[No Id  here.json] favourite=0
+  user 10: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/No Id  here.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "name": "No Id / here",<CR>
+  "category": "Bass",<CR>
+  "parameters": {<CR>
+    "amp.attack": 41.0<CR>
+  },<CR>
+  "id": "<uuid-12>"<CR>
+}
+>>>
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file Presets/User/lead two2.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-10>",<CR>
+  "name": "lead two",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 22.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/lead two3.json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-11>",<CR>
+  "name": "lead two",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 22.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file settings.json
+    (as before)
+a: load factory 9 -> ok
+export a factory sound to a new file -> ok
+exported <<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-13>",<CR>
+  "name": "High Saw Sparkle",<CR>
+  "category": "SuperSAW",<CR>
+  "tags": [<CR>
+    "Bright",<CR>
+    "Airy",<CR>
+    "Wide",<CR>
+    "Layered"<CR>
+  ],<CR>
+  "author": "POLYBRISK",<CR>
+  "description": "High-passed supersaw one and two octaves up. A top layer only: it has no body on purpose.",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "SuperSAW",<CR>
+    "osc.a.octave": 1,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 7,<CR>
+    "osc.a.detune": 32.0,<CR>
+    "osc.a.spread": 100.0,<CR>
+    "osc.a.phaseMode": "Free",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": true,<CR>
+    "osc.b.wave": "SuperSAW",<CR>
+    "osc.b.octave": 2,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 40.0,<CR>
+    "osc.b.unisonVoices": 5,<CR>
+    "osc.b.detune": 28.0,<CR>
+    "osc.b.spread": 100.0,<CR>
+    "osc.b.phaseMode": "Free",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 70.0,<CR>
+    "amp.attack": 10.0,<CR>
+    "amp.decay": 900.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 450.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Clean",<CR>
+    "filter.mode": "HP12",<CR>
+    "filter.cutoff": 400.0,<CR>
+    "filter.resonance": 4.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 30.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": true,<CR>
+    "fx.chorus.type": "Wide",<CR>
+    "fx.chorus.rate": 0.6,<CR>
+    "fx.chorus.depth": 40.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 28.0,<CR>
+    "fx.eq.enabled": true,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 3.0,<CR>
+    "fx.imager.enabled": true,<CR>
+    "fx.imager.width": 140.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": true,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 2.4,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 28.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": -0.5<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Thin",<CR>
+      "cc": null,<CR>
+      "mappings": [<CR>
+        {<CR>
+          "target": "filter.cutoff",<CR>
+          "deltaMin": -0.2,<CR>
+          "deltaMax": 0.3,<CR>
+          "curve": "linear"<CR>
+        }<CR>
+      ]<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Detune",<CR>
+      "cc": null,<CR>
+      "mappings": [<CR>
+        {<CR>
+          "target": "osc.a.detune",<CR>
+          "deltaMin": -0.2,<CR>
+          "deltaMax": 0.3,<CR>
+          "curve": "linear"<CR>
+        },<CR>
+        {<CR>
+          "target": "osc.a.unisonMix",<CR>
+          "deltaMin": -0.2,<CR>
+          "deltaMax": 0.25,<CR>
+          "curve": "linear"<CR>
+        }<CR>
+      ]<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Shimmer",<CR>
+      "cc": null,<CR>
+      "mappings": [<CR>
+        {<CR>
+          "target": "fx.chorus.mix",<CR>
+          "deltaMin": -0.25,<CR>
+          "deltaMax": 0.35,<CR>
+          "curve": "linear"<CR>
+        },<CR>
+        {<CR>
+          "target": "fx.eq.highGain",<CR>
+          "deltaMin": -0.1,<CR>
+          "deltaMax": 0.15,<CR>
+          "curve": "linear"<CR>
+        }<CR>
+      ]<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Space",<CR>
+      "cc": null,<CR>
+      "mappings": [<CR>
+        {<CR>
+          "target": "fx.reverb.mix",<CR>
+          "deltaMin": -0.25,<CR>
+          "deltaMax": 0.3,<CR>
+          "curve": "linear"<CR>
+        }<CR>
+      ]<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+export onto it without a confirmation -> failed [Exported.json already exists. Choose that file in the dialog to replace it, or use another name.]
+export onto it, the dialog asked -> ok
+export to the chosen file (extension added) -> ok
+export to the chosen file again (the dialog asked about Chosen, not Chosen.json) -> failed [Chosen.json already exists. Choose that file in the dialog to replace it, or use another name.]
+export to the chosen existing file -> ok
+a: load lead two -> ok
+export a user sound -> ok
+exported <<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-2>",<CR>
+  "name": "lead two",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 22.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+export into a folder that does not exist -> failed [Could not export: <elsewhere>/nowhere/x.json]
+
+== files that are not presets are not listed
+current: id=[<uuid-2>] name=[lead two] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=133 loadedFile=[lead two.json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 6: id=[<uuid-10>] idInFile=[<uuid-10>] name=[lead two] category=[Lead / Hook] file=[lead two2.json] favourite=0
+  user 7: id=[<uuid-11>] idInFile=[<uuid-11>] name=[lead two] category=[Lead / Hook] file=[lead two3.json] favourite=0
+  user 8: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 9: id=[<uuid-12>] idInFile=[<uuid-12>] name=[No Id / here] category=[Bass] file=[No Id  here.json] favourite=0
+  user 10: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Garbage.json
+<<<
+not json at all
+>>>
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/No Id  here.json
+    (as before)
+  file Presets/User/Too new.json
+<<<
+{ "schemaVersion": 99, "name": "Too new", "parameters": {} }
+>>>
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file Presets/User/lead two2.json
+    (as before)
+  file Presets/User/lead two3.json
+    (as before)
+  file settings.json
+    (as before)
+save as Garbage (a file that is not a preset has the name) -> saved why=0 name=[Garbage] notAUserPreset=0 revisionFile=[Garbage (2).json] message=[]
+favourite with unreadable settings -> failed [settings.json could not be read, so it was not changed.]
+performance lock with unreadable settings -> failed [settings.json could not be read, so it was not changed.]
+
+== unreadable settings are left alone
+current: id=[<uuid-14>] name=[Garbage] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=133 loadedFile=[Garbage (2).json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-14>] idInFile=[<uuid-14>] name=[Garbage] category=[Lead / Hook] file=[Garbage (2).json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 7: id=[<uuid-10>] idInFile=[<uuid-10>] name=[lead two] category=[Lead / Hook] file=[lead two2.json] favourite=0
+  user 8: id=[<uuid-11>] idInFile=[<uuid-11>] name=[lead two] category=[Lead / Hook] file=[lead two3.json] favourite=0
+  user 9: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 10: id=[<uuid-12>] idInFile=[<uuid-12>] name=[No Id / here] category=[Bass] file=[No Id  here.json] favourite=0
+  user 11: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Garbage (2).json
+<<<
+{<CR>
+  "schemaVersion": 1,<CR>
+  "id": "<uuid-14>",<CR>
+  "name": "Garbage",<CR>
+  "category": "Lead / Hook",<CR>
+  "tags": [<CR>
+    "bright",<CR>
+    "wide",<CR>
+    "ab"<CR>
+  ],<CR>
+  "author": "User",<CR>
+  "description": "a description",<CR>
+  "parameters": {<CR>
+    "osc.a.enabled": true,<CR>
+    "osc.a.wave": "Saw",<CR>
+    "osc.a.octave": 0,<CR>
+    "osc.a.semitone": 0,<CR>
+    "osc.a.fine": 0.0,<CR>
+    "osc.a.level": 100.0,<CR>
+    "osc.a.unisonVoices": 1,<CR>
+    "osc.a.detune": 35.0,<CR>
+    "osc.a.spread": 50.0,<CR>
+    "osc.a.phaseMode": "Retrigger",<CR>
+    "osc.a.pulseWidth": 50.0,<CR>
+    "osc.a.unisonMix": 50.0,<CR>
+    "osc.b.enabled": false,<CR>
+    "osc.b.wave": "Saw",<CR>
+    "osc.b.octave": 0,<CR>
+    "osc.b.semitone": 0,<CR>
+    "osc.b.fine": 0.0,<CR>
+    "osc.b.level": 70.0,<CR>
+    "osc.b.unisonVoices": 1,<CR>
+    "osc.b.detune": 35.0,<CR>
+    "osc.b.spread": 50.0,<CR>
+    "osc.b.phaseMode": "Retrigger",<CR>
+    "osc.b.pulseWidth": 50.0,<CR>
+    "osc.b.unisonMix": 50.0,<CR>
+    "amp.attack": 22.0,<CR>
+    "amp.decay": 300.0,<CR>
+    "amp.sustain": 80.0,<CR>
+    "amp.release": 200.0,<CR>
+    "amp.velocity": 100.0,<CR>
+    "transient.enabled": false,<CR>
+    "transient.mode": "Noise Burst",<CR>
+    "transient.amount": 50.0,<CR>
+    "transient.duration": 20.0,<CR>
+    "transient.noiseColor": 50.0,<CR>
+    "transient.pitchSnap": 12.0,<CR>
+    "filter.character": "Analog",<CR>
+    "filter.mode": "LP24",<CR>
+    "filter.cutoff": 20000.0,<CR>
+    "filter.resonance": 0.0,<CR>
+    "filter.drive": 0.0,<CR>
+    "filter.envAmount": 0.0,<CR>
+    "filter.keyTrack": 0.0,<CR>
+    "filter.velocity": 0.0,<CR>
+    "filterEnv.attack": 2.0,<CR>
+    "filterEnv.decay": 300.0,<CR>
+    "filterEnv.sustain": 30.0,<CR>
+    "filterEnv.release": 200.0,<CR>
+    "performance.bendUp": 2,<CR>
+    "performance.bendDown": 2,<CR>
+    "performance.bendMode": "Symmetric",<CR>
+    "performance.vibratoDepth": 35.0,<CR>
+    "performance.vibratoRate": 5.5,<CR>
+    "performance.vibratoDelay": 0.0,<CR>
+    "performance.aftertouchVibrato": 0.0,<CR>
+    "performance.aftertouchCutoff": 0.0,<CR>
+    "voice.mode": "Poly",<CR>
+    "voice.glide": 0.0,<CR>
+    "sub.level": 0.0,<CR>
+    "sub.octave": "-1 Oct",<CR>
+    "sub.wave": "Sine",<CR>
+    "noise.level": 0.0,<CR>
+    "noise.color": 50.0,<CR>
+    "lfo.wave": "Sine",<CR>
+    "lfo.sync": false,<CR>
+    "lfo.rate": 2.0,<CR>
+    "lfo.division": "1 Bar",<CR>
+    "lfo.fade": 0.0,<CR>
+    "lfo.retrigger": false,<CR>
+    "lfo.cutoff": 0.0,<CR>
+    "lfo.pulseWidth": 0.0,<CR>
+    "lfo.pitch": 0.0,<CR>
+    "lfo.amp": 0.0,<CR>
+    "macro.1": 50.0,<CR>
+    "macro.2": 50.0,<CR>
+    "macro.3": 50.0,<CR>
+    "macro.4": 50.0,<CR>
+    "fx.bypass": false,<CR>
+    "fx.drive.enabled": false,<CR>
+    "fx.drive.type": "Warm Saturation",<CR>
+    "fx.drive.drive": 30.0,<CR>
+    "fx.drive.tone": 100.0,<CR>
+    "fx.drive.mix": 100.0,<CR>
+    "fx.drive.output": 7.15256e-7,<CR>
+    "fx.drive.autoGain": true,<CR>
+    "fx.chorus.enabled": false,<CR>
+    "fx.chorus.type": "Classic",<CR>
+    "fx.chorus.rate": 0.8,<CR>
+    "fx.chorus.depth": 50.0,<CR>
+    "fx.chorus.width": 100.0,<CR>
+    "fx.chorus.mix": 50.0,<CR>
+    "fx.eq.enabled": false,<CR>
+    "fx.eq.lowGain": 0.0,<CR>
+    "fx.eq.midFreq": 1000.0,<CR>
+    "fx.eq.midGain": 0.0,<CR>
+    "fx.eq.highGain": 0.0,<CR>
+    "fx.imager.enabled": false,<CR>
+    "fx.imager.width": 100.0,<CR>
+    "fx.imager.monoBass": false,<CR>
+    "fx.delay.enabled": false,<CR>
+    "fx.delay.mode": "Stereo",<CR>
+    "fx.delay.sync": true,<CR>
+    "fx.delay.division": "1/8 D",<CR>
+    "fx.delay.time": 350.0,<CR>
+    "fx.delay.feedback": 35.0,<CR>
+    "fx.delay.tone": 60.0,<CR>
+    "fx.delay.mix": 25.0,<CR>
+    "fx.delay.ducking": 0.0,<CR>
+    "fx.reverb.enabled": false,<CR>
+    "fx.reverb.type": "Plate",<CR>
+    "fx.reverb.size": 50.0,<CR>
+    "fx.reverb.decay": 1.8,<CR>
+    "fx.reverb.preDelay": 10.0,<CR>
+    "fx.reverb.tone": 60.0,<CR>
+    "fx.reverb.mix": 20.0,<CR>
+    "fx.phaser.enabled": false,<CR>
+    "fx.phaser.type": "Phaser",<CR>
+    "fx.phaser.rate": 0.4,<CR>
+    "fx.phaser.depth": 60.0,<CR>
+    "fx.phaser.feedback": 40.0,<CR>
+    "fx.phaser.mix": 50.0,<CR>
+    "gate.enabled": false,<CR>
+    "gate.steps": "16",<CR>
+    "gate.rate": "1/32",<CR>
+    "gate.depth": 100.0,<CR>
+    "gate.smooth": 3.0,<CR>
+    "gate.swing": 0.0,<CR>
+    "gate.restart": "Transport",<CR>
+    "gate.stereo": false,<CR>
+    "gate.width": 100.0,<CR>
+    "arp.enabled": false,<CR>
+    "arp.mode": "Up",<CR>
+    "arp.rate": "1/16",<CR>
+    "arp.octaves": 1,<CR>
+    "arp.gate": 65.0,<CR>
+    "arp.swing": 0.0,<CR>
+    "arp.velocity": 100.0,<CR>
+    "arp.latch": false,<CR>
+    "arp.restart": "Note On",<CR>
+    "preset.level": 0.0<CR>
+  },<CR>
+  "macros": [<CR>
+    {<CR>
+      "index": 1,<CR>
+      "name": "Macro 1",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 2,<CR>
+      "name": "Macro 2",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 3,<CR>
+      "name": "Macro 3",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    },<CR>
+    {<CR>
+      "index": 4,<CR>
+      "name": "Macro 4",<CR>
+      "cc": null,<CR>
+      "mappings": []<CR>
+    }<CR>
+  ],<CR>
+  "rhythm": {<CR>
+    "gatePatternName": "Shifted Long",<CR>
+    "gatePatternEdited": false,<CR>
+    "gatePattern": [<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      1.0,<CR>
+      0.0,<CR>
+      1.0,<CR>
+      0.0<CR>
+    ]<CR>
+  }<CR>
+}
+>>>
+  file Presets/User/Garbage.json
+    (as before)
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/No Id  here.json
+    (as before)
+  file Presets/User/Too new.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file Presets/User/lead two2.json
+    (as before)
+  file Presets/User/lead two3.json
+    (as before)
+  file settings.json
+<<<
+[ 1, 2 
+>>>
+lock errno 45: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: save as lead two -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: rename -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: delete -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: import -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: favourite -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 45: performance lock -> failed [The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed.]
+lock errno 77: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: save as lead two -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: rename -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: delete -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: import -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: favourite -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 77: performance lock -> failed [The system has no file lock to spare at the moment; nothing was changed. Please try again.]
+lock errno 35: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: save as lead two -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: rename -> failed [The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: delete -> failed [The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: import -> failed [The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: favourite -> failed [The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 35: performance lock -> failed [The preset folder is in use by another POLYBRISK; nothing was changed. Please try again.]
+lock errno 5: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: save as lead two -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: rename -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: delete -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: import -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: favourite -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 5: performance lock -> failed [The preset folder could not be locked (error 5); nothing was changed.]
+lock errno 13: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: save as lead two -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: rename -> failed [The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: delete -> failed [The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: import -> failed [The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: favourite -> failed [The preset folder could not be locked (error 13); nothing was changed.]
+lock errno 13: performance lock -> failed [The preset folder could not be locked (error 13); nothing was changed.]
+write fault 0: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save New.json (is the disk full?). Nothing was changed.]
+write fault 0: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save Garbage (2).json (is the disk full?). Nothing was changed.]
+write fault 0: rename -> failed [Could not save]
+write fault 0: import -> failed [Could not copy the file]
+write fault 0: export -> failed [Could not export: <elsewhere>/fault.json]
+write fault 0: favourite -> failed [The settings could not be saved.]
+write fault 1: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save New.json (is the disk full?). Nothing was changed.]
+write fault 1: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save Garbage (2).json (is the disk full?). Nothing was changed.]
+write fault 1: rename -> failed [Could not save]
+write fault 1: import -> failed [Could not copy the file]
+write fault 1: export -> failed [Could not export: <elsewhere>/fault.json]
+write fault 1: favourite -> failed [The settings could not be saved.]
+write fault 2: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save New.json (is the disk full?). Nothing was changed.]
+write fault 2: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save Garbage (2).json (is the disk full?). Nothing was changed.]
+write fault 2: rename -> failed [Could not save]
+write fault 2: import -> failed [Could not copy the file]
+write fault 2: export -> failed [Could not export: <elsewhere>/fault.json]
+write fault 2: favourite -> failed [The settings could not be saved.]
+write fault 3: save as New -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save New.json (is the disk full?). Nothing was changed.]
+write fault 3: save current -> failed why=0 name=[] notAUserPreset=0 revisionFile=[] message=[Could not save Garbage (2).json (is the disk full?). Nothing was changed.]
+write fault 3: rename -> failed [Could not save]
+write fault 3: import -> failed [Could not copy the file]
+write fault 3: export -> failed [Could not export: <elsewhere>/fault.json]
+write fault 3: favourite -> failed [The settings could not be saved.]
+
+== the end
+current: id=[<uuid-14>] name=[Garbage] category=[Lead / Hook] author=[User] tags=[bright|wide|ab] factory=0 dirty=0 index=133 loadedFile=[Garbage (2).json] performanceLock=0
+  user 0: id=[<uuid-4>] idInFile=[<uuid-4>] name=[...] category=[Lead / Hook] file=[Untitled.json] favourite=0
+  user 1: id=[<uuid-5>] idInFile=[<uuid-5>] name=[~.hidden name] category=[Lead / Hook] file=[hidden name.json] favourite=0
+  user 2: id=[<uuid-7>] idInFile=[<uuid-7>] name=[AB] category=[Lead / Hook] file=[AB (2).json] favourite=0
+  user 3: id=[<uuid-8>] idInFile=[<uuid-8>] name=[ab] category=[Lead / Hook] file=[ab (3).json] favourite=0
+  user 4: id=[<uuid-3>] idInFile=[<uuid-3>] name=[Anthem Saw] category=[Lead / Hook] file=[Anthem Saw.json] favourite=0
+  user 5: id=[<uuid-14>] idInFile=[<uuid-14>] name=[Garbage] category=[Lead / Hook] file=[Garbage (2).json] favourite=0
+  user 6: id=[<uuid-2>] idInFile=[<uuid-2>] name=[lead two] category=[Lead / Hook] file=[lead two.json] favourite=0
+  user 7: id=[<uuid-10>] idInFile=[<uuid-10>] name=[lead two] category=[Lead / Hook] file=[lead two2.json] favourite=0
+  user 8: id=[<uuid-11>] idInFile=[<uuid-11>] name=[lead two] category=[Lead / Hook] file=[lead two3.json] favourite=0
+  user 9: id=[<uuid-9>] idInFile=[<uuid-9>] name=[Long name Long name Long name Long name Long name Long name Long] category=[Lead / Hook] file=[Long name Long name Long name Long name Long name Long name.json] favourite=0
+  user 10: id=[<uuid-12>] idInFile=[<uuid-12>] name=[No Id / here] category=[Bass] file=[No Id  here.json] favourite=0
+  user 11: id=[user:Hand Made] idInFile=[user:Hand Made] name=[Hand Made] category=[] file=[Hand Made.json] favourite=0
+  factory: 128 favourites=[<uuid-1>]
+  file .lock
+  file Presets/
+  file Presets/User/
+  file Presets/User/AB (2).json
+    (as before)
+  file Presets/User/Anthem Saw.json
+    (as before)
+  file Presets/User/Garbage (2).json
+    (as before)
+  file Presets/User/Garbage.json
+    (as before)
+  file Presets/User/Hand Made.json
+    (as before)
+  file Presets/User/Long name Long name Long name Long name Long name Long name.json
+    (as before)
+  file Presets/User/No Id  here.json
+    (as before)
+  file Presets/User/Too new.json
+    (as before)
+  file Presets/User/Untitled.json
+    (as before)
+  file Presets/User/ab (3).json
+    (as before)
+  file Presets/User/hidden name.json
+    (as before)
+  file Presets/User/lead two.json
+    (as before)
+  file Presets/User/lead two2.json
+    (as before)
+  file Presets/User/lead two3.json
+    (as before)
+  file settings.json
+<<<
+{<CR>
+  "favourites": [<CR>
+    "<uuid-1>",<CR>
+    "user:Current"<CR>
+  ],<CR>
+  "performanceLock": false<CR>
+}
+>>>

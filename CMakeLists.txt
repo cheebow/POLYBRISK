@@ -270,6 +270,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/state/MacroTests.cpp
         tests/state/NumberTextTests.cpp
         tests/state/PresetGuardTests.cpp
+        tests/state/PresetScenarioTests.cpp
         tests/state/PresetTests.cpp
         tests/state/SafeFileTests.cpp
         tests/state/StateSafetyTests.cpp

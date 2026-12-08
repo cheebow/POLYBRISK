@@ -23,3 +23,13 @@ polybrisk_qa resave tests/fixtures/state-0.1.0-default.xml > tests/fixtures/stat
 `resave` は、Factory の 7 番目の音色を読んだ状態から復元します（復元されなかった値が、既定値と見分けられるように）。テストも同じ出発点を使います。
 
 公開した 0.1.0 のバイナリーそのものが書いた状態ではありません（ソースは同じです。`docs/MAINTENANCE_REPORT.md` §9）。
+
+## preset-scenario-0.1.2.txt
+
+プリセットの管理の「同じ操作 → 同じ結果」の記録（`tests/state/PresetScenarioTests.cpp`）。0.1.2 の実装が書き出したもので、操作ごとの結果と文面、一覧、いまの音色、User フォルダーと `settings.json` のファイル名と中身が入っている。プリセットの管理に手を入れたときに、出力がこれと 1 行も違わないことを確かめる（違いは、挙動の変化）。**新しい出力に合わせて書き換えない。**
+
+実行のたびに変わる値（新しく作る ID、一時フォルダーの場所）は、比べる前に置き換えてある。作り方:
+
+```sh
+POLYBRISK_WRITE_PRESET_SCENARIO=<出力先> polybrisk_tests --category presetscenario
+```
