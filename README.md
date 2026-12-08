@@ -4,7 +4,7 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 
 音色を選んで、4 つのノブで曲に合わせれば、すぐに使えます。128 のプリセットが入っています。
 
-音を聞きたい方、画面を見たい方は [紹介ページ](https://cheebow.info/AudioPlugins/polybrisk/) をどうぞ。使い方は [ユーザーガイド](docs/USER_GUIDE.md) にあります。
+音を聞きたい方、画面を見たい方は [紹介ページ](https://cheebow.info/AudioPlugins/polybrisk/) をどうぞ。使い方は [ユーザーガイド](docs/USER_GUIDE.md)（[Web 版](https://cheebow.info/AudioPlugins/polybrisk/guide.html)）にあります。
 
 ## インストール
 
