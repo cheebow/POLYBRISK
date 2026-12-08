@@ -4,7 +4,7 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 
 音色を選んで、4 つのノブで曲に合わせれば、すぐに使えます。128 のプリセットが入っています。
 
-音を聞きたい方、画面を見たい方は [紹介ページ](https://cheebow.github.io/POLYBRISK/) をどうぞ。使い方は [ユーザーガイド](docs/USER_GUIDE.md) にあります。
+音を聞きたい方、画面を見たい方は [紹介ページ](https://cheebow.info/AudioPlugins/polybrisk/) をどうぞ。使い方は [ユーザーガイド](docs/USER_GUIDE.md) にあります。
 
 ## インストール
 
@@ -125,7 +125,7 @@ scripts/package.sh          # インストーラー（Universal の .pkg）を b
 
 - `assets/branding/` — `icon.svg`、`logo-mark.svg`、`logo-wordmark-dark.svg` / `-light.svg`（SVG が正本）。
   `scripts/make_icons.sh` で `icon-1024.png` と `POLYBRISK.icns` を再生成します。
-- `site/index.html` — 製品紹介ページ（依存なしの静的 HTML）。`open site/index.html` で確認できます。`main` に push すると、GitHub Actions（`.github/workflows/pages.yml`）が <https://cheebow.github.io/POLYBRISK/> に公開します。
+- 製品紹介ページは <https://cheebow.info/AudioPlugins/polybrisk/> にあります（2026-12 に GitHub Pages から移しました）。`site/` には、旧 URL（<https://cheebow.github.io/POLYBRISK/>）からの転送のページと、画像の元（`site/assets/`）を置いています。
 
 ## ライセンス
 
