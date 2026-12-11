@@ -825,8 +825,8 @@ ModulationTab::ModulationTab (Page& sources, ModMatrixEditor& matrix, FixedRoute
     for (int i = 0; i < 3; ++i)
     {
         auto& b = *buttons[i];
-        b.setRadioGroupId (2);
-        b.setClickingTogglesState (true);
+        // ラジオグループとクリックでのトグルは使わない: 他のボタンを OFF にする通知から onClick が入れ子で走り、
+        // 2 つが選ばれたままになる。どれが選ばれているかは show() だけが決める
         b.setConnectedEdges (i == 0 ? juce::Button::ConnectedOnRight
                                     : (i == 2 ? juce::Button::ConnectedOnLeft : juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight));
         kit::setRoundedCorners (b, true);
@@ -857,13 +857,15 @@ juce::Component& ModulationTab::content (Sub sub) noexcept
 void ModulationTab::show (Sub sub)
 {
     current = sub;
-    button (sub).setToggleState (true, juce::dontSendNotification);
 
     for (const auto s : { Sub::sources, Sub::matrix, Sub::fixed })
+    {
+        button (s).setToggleState (s == sub, juce::dontSendNotification);
         content (s).setVisible (s == sub);
+    }
 
-    hint.setText (sub == Sub::sources ? "LFO 1 is the LFO of the Filter & Mod tab. Drag a source from the bar below onto a knob to route it."
-                  : (sub == Sub::matrix ? "Drag a source below onto a knob, right-click a knob, or press + Add route."
+    hint.setText (sub == Sub::sources ? "LFO 1 is the LFO of the Filter & Mod tab. Route these sources in Matrix, or drag their chips onto knobs."
+                  : (sub == Sub::matrix ? "Drag a source chip onto a knob (OSC, Filter & Mod, FX, Macros), right-click a knob, or press + Add route."
                                         : "Read only. Change these on the tabs shown in WHERE TO SET IT."),
                   juce::dontSendNotification);
     repaint();
@@ -1193,20 +1195,27 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         arp.choice (apvts, ids::arpRestart, "Restart", 110);
     }
 
-    Page* pages[] = { &oscPage, &filterPage, &performancePage, &fxPage, &rhythmPage };
-    const char* names[] = { "OSC", "Filter & Mod", "Performance", "FX", "Rhythm" };
+    // タブの並び (D-096 (21)): チップをドロップできるノブのあるタブ → ないタブ。番号は Views.h の oscTab〜rhythmTab
+    Page* pages[] = { &oscPage, &filterPage, &fxPage, &performancePage, &rhythmPage };
+    const char* names[] = { "OSC", "Filter & Mod", "FX", "Performance", "Rhythm" };
 
     for (int i = 0; i < numPages; ++i)
     {
         viewports[i].setViewedComponent (pages[i], false);
         viewports[i].setScrollBarsShown (true, false);
-        tabs.addTab (names[i], juce::Colours::transparentBlack, &viewports[i], false);
-
-        if (i == modulationTab - 1)     // Filter & Mod の隣。Viewport に入れない (スクロールしない)
-            tabs.addTab ("Modulation", juce::Colours::transparentBlack, &modulationTabView, false);
     }
 
+    const auto addPage = [this] (int i, const char* name) { tabs.addTab (name, juce::Colours::transparentBlack, &viewports[i], false); };
+    addPage (0, names[0]);
+    addPage (1, names[1]);
+    addPage (2, names[2]);
     tabs.addTab ("Macros", juce::Colours::transparentBlack, &macroEditor, false);
+    tabs.addTab ("Modulation", juce::Colours::transparentBlack, &modulationTabView, false);    // Viewport に入れない (スクロールしない)
+    addPage (3, names[3]);
+    addPage (4, names[4]);
+    jassert (tabs.getNumTabs() == numTabs && tabs.getTabContentComponent (macrosTab) == &macroEditor
+             && tabs.getTabContentComponent (modulationTab) == &modulationTabView
+             && tabs.getTabContentComponent (fxTab) == &viewports[2] && tabs.getTabContentComponent (rhythmTab) == &viewports[4]);
     tabs.setTabBarDepth (36);
     tabs.setOutline (0);
     addAndMakeVisible (tabs);
@@ -1218,7 +1227,7 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
 void AdvancedView::refresh()
 {
     // ページの大きさを表示領域に合わせる (高さが足りなければスクロール。今の標準の大きさでは、どのページも収まる)
-    Page* pages[] = { &oscPage, &filterPage, &performancePage, &fxPage, &rhythmPage };
+    Page* pages[] = { &oscPage, &filterPage, &fxPage, &performancePage, &rhythmPage };     // viewports[] と同じ順
     for (int i = 0; i < numPages; ++i)
     {
         const int width = viewports[i].getMaximumVisibleWidth();

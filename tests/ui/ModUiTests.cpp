@@ -28,6 +28,23 @@ void collect (juce::Component& c, std::vector<T*>& out)
 }
 
 /** いま表示しているタブの中の、その行き先のノブ。 */
+/** マウスの左ボタンで押して離す (ボタンの本物のクリックと同じ経路。triggerClick は非同期なので使わない)。 */
+void clickButton (juce::Button& b)
+{
+    const auto at = b.getLocalBounds().toFloat().getCentre();
+    const auto event = [&b, at] (juce::ModifierKeys mods)
+    {
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure,
+                                 juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
+                                 juce::MouseInputSource::defaultTiltY, &b, &b, now, at, now, 1, false);
+    };
+    auto& c = static_cast<juce::Component&> (b);    // Button のマウスの関数は protected。Component として呼ぶ
+    c.mouseEnter (event ({}));
+    c.mouseDown (event (juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+    c.mouseUp (event ({}));
+}
+
 ui::ParamKnob* knobFor (juce::Component& root, Dest dest)
 {
     std::vector<ui::ParamKnob*> knobs;
@@ -221,7 +238,7 @@ public:
             expect (! cutoff->isInterestedInDragSource ({ "something else", &chips, {} }));
             expect (! cutoff->isInterestedInDragSource ({ ui::modSourceDragPrefix + "unknown", &chips, {} }));
 
-            editor.showAdvancedTab (6);     // Macros
+            editor.showAdvancedTab (ui::AdvancedView::macrosTab);
             auto* macro = knobFor (editor, Dest::macro2);
             expect (macro != nullptr && ! macro->isInterestedInDragSource (dragOf (Source::macro1, chips))
                     && macro->isInterestedInDragSource (dragOf (Source::lfo1, chips)));
@@ -323,7 +340,7 @@ public:
                 }
             }
 
-            editor.showAdvancedTab (6);
+            editor.showAdvancedTab (ui::AdvancedView::macrosTab);
             if (auto* macro = knobFor (editor, Dest::macro1))
             {
                 const auto macroEntries = flatten (macro->buildContextMenu());
@@ -539,7 +556,7 @@ public:
 
             for (const auto sub : { Sub::sources, Sub::matrix, Sub::fixed })
             {
-                tab.button (sub).onClick();     // クリックと同じ処理 (triggerClick は非同期)
+                clickButton (tab.button (sub));   // 本物のクリックと同じ経路 (マウスの押し・離し)
                 expect (tab.shown() == sub);
 
                 for (const auto other : { Sub::sources, Sub::matrix, Sub::fixed })
@@ -548,7 +565,18 @@ public:
                 // 画面の中身は、タブの中に収まる (Viewport に入っていない: スクロールの仕組みがない)
                 expect (tab.getLocalBounds().contains (tab.content (sub).getBounds()));
                 expect (tab.findParentComponentOfClass<juce::Viewport>() == nullptr);
+
+                // 選ばれているボタンは 1 つだけ (2 つが選ばれたままになる不具合の再発の防止)
+                for (const auto other : { Sub::sources, Sub::matrix, Sub::fixed })
+                    expect (tab.button (other).getToggleState() == (other == sub), "only the shown sub-tab is selected");
             }
+
+            // 同じボタンをもう一度押しても、選択は外れない
+            clickButton (tab.button (Sub::fixed));
+            expect (tab.shown() == Sub::fixed && tab.button (Sub::fixed).getToggleState());
+            clickButton (tab.button (Sub::sources));
+            clickButton (tab.button (Sub::matrix));
+            expect (tab.button (Sub::matrix).getToggleState() && ! tab.button (Sub::sources).getToggleState() && ! tab.button (Sub::fixed).getToggleState());
 
             // Sources: 4 つのセクション (LFO 1・LFO 2・Mod Envelope 1・2) が、画面の高さに収まる
             auto& sources = dynamic_cast<ui::Page&> (tab.content (Sub::sources));
@@ -563,16 +591,23 @@ public:
             setParam (processor, ids::oscA.wave, 2.0f);
             setParam (processor, ids::oscB.wave, 2.0f);
 
+            // タブを開いた状態 (チップの列の有無で高さが変わる) で、そのタブを確かめる
+            int viewportTabs = 0;
+
             for (int tabIndex = 0; tabIndex < PolyBriskAudioProcessorEditor::numAdvancedTabs; ++tabIndex)
+            {
                 editor.showAdvancedTab (tabIndex);
 
-            for (int page = 0; page < ui::AdvancedView::numScrollPages; ++page)
-            {
-                auto& viewport = advanced.pageViewport (page);
-                auto* content = viewport.getViewedComponent();
-                expect (content != nullptr && content->getHeight() <= viewport.getMaximumVisibleHeight(),
-                        "page " + juce::String (page) + ": " + juce::String (content != nullptr ? content->getHeight() : -1) + " > " + juce::String (viewport.getMaximumVisibleHeight()));
+                if (auto* viewport = dynamic_cast<juce::Viewport*> (advanced.tabContent (tabIndex)))
+                {
+                    ++viewportTabs;
+                    auto* content = viewport->getViewedComponent();
+                    expect (content != nullptr && content->getHeight() <= viewport->getMaximumVisibleHeight(),
+                            "tab " + juce::String (tabIndex) + ": " + juce::String (content != nullptr ? content->getHeight() : -1) + " > " + juce::String (viewport->getMaximumVisibleHeight()));
+                }
             }
+
+            expectEquals (viewportTabs, 5);
 
             // サブタブの選択は保存しない: 新しく開いたエディターは Matrix から
             tab.show (Sub::fixed);
@@ -670,8 +705,48 @@ public:
 
             processor.getMetaState().dispatchPendingMessages();
             expectEquals (advanced.matrixEditor().numShownRows(), 2);
-            expect (advanced.modSourceBar().isVisible() && advanced.modSourceBar().getParentComponent() == &advanced
-                    && advanced.modSourceBar().getBottom() == advanced.getHeight(), "the source bar stays at the bottom on every tab");
+        }
+
+        beginTest ("Tabs: those with knobs a chip can be dropped on come first and show the chips; the others come after and do not");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            auto& advanced = editor.getAdvancedView();
+            auto& bar = advanced.modSourceBar();
+            bool seenTabWithoutChips = false;
+
+            for (int tab = 0; tab < PolyBriskAudioProcessorEditor::numAdvancedTabs; ++tab)
+            {
+                editor.showAdvancedTab (tab);
+                auto* content = advanced.tabContent (tab);
+                expect (content != nullptr);
+
+                // このタブに、チップを受けられるノブがあるか (どれか 1 つのソースを受ければよい)
+                std::vector<ui::ParamKnob*> knobs;
+                collect (*content, knobs);
+                const bool droppable = std::any_of (knobs.begin(), knobs.end(), [&bar] (ui::ParamKnob* k)
+                {
+                    for (int s = 1; s < mod::numSources; ++s)   // 0 は none
+                        if (k->isInterestedInDragSource (dragOf (static_cast<Source> (s), bar)))
+                            return true;
+                    return false;
+                });
+
+                expect (droppable == ui::AdvancedView::showsSourceBar (tab), "tab " + juce::String (tab) + (droppable ? " has drop targets" : " has none"));
+                expect (bar.isVisible() == droppable, "chips on tab " + juce::String (tab));
+
+                if (bar.isVisible())
+                {
+                    expect (! seenTabWithoutChips, "tabs with chips come first");
+                    expectEquals (bar.getBottom(), advanced.getHeight());
+                    expect (content->getBottom() <= bar.getY() + 1);
+                }
+                else
+                {
+                    seenTabWithoutChips = true;
+                }
+            }
         }
 
         beginTest ("Opening, drawing and closing the editor does not change the sound of a patch with routes");

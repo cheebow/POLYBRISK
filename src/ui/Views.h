@@ -136,8 +136,6 @@ private:
     bool rebuilding = false;
 };
 
-/** Advanced 表示: OSC / Filter & Mod / Modulation / Performance / FX / Rhythm / Macros (SPEC §9.2 / §13)。
-    下端に、Mod Matrix のソースのチップの列を置く (どのタブのノブへもドラッグできる)。 */
 /** Modulation タブ (D-096 (20)): 上端のサブタブ (Sources / Matrix / Fixed) と、選んだ 1 画面。
     どの画面もタブの中に収まり、スクロールしない。サブタブの選択は表示だけの状態 (保存しない。開くたびに Matrix)。 */
 class ModulationTab final : public juce::Component
@@ -176,26 +174,34 @@ private:
     int shownCount = -1;
 };
 
+/** Advanced 表示 (SPEC §9.2 / §13)。タブは、ソースのチップをドロップできるノブのあるタブを先に、ないタブを後に並べる
+    (D-096 (21))。チップの列は、前のタブ (OSC / Filter & Mod / FX / Macros) の下端にだけ出す。 */
 class AdvancedView final : public juce::Component
 {
 public:
+    // タブの並び。選んだタブは保存しないので、並びを変えても状態の互換性に関わらない
+    static constexpr int oscTab = 0, filterTab = 1, fxTab = 2, macrosTab = 3,    // ドロップできるノブがある: チップを出す
+                         modulationTab = 4, performanceTab = 5, rhythmTab = 6;   // ない: チップを出さない
     static constexpr int numTabs = 7;
-    static constexpr int modulationTab = 2;     // "Modulation" の位置 (Filter & Mod の隣)
+    static constexpr bool showsSourceBar (int tab) noexcept { return tab >= 0 && tab < modulationTab; }
 
     explicit AdvancedView (PolyBriskAudioProcessor&);
 
     void resized() override
     {
         auto area = getLocalBounds();
-        sourceBar.setBounds (area.removeFromBottom (ModSourceBar::height));
+        sourceBar.setVisible (showsSourceBar (tabs.getCurrentTabIndex()));
+
+        if (sourceBar.isVisible())
+            sourceBar.setBounds (area.removeFromBottom (ModSourceBar::height));
+
         tabs.setBounds (area);
     }
 
     ModMatrixEditor& matrixEditor() noexcept { return modMatrix; }
     ModulationTab& modulationView() noexcept { return modulationTabView; }
-    /** タブの中身の表示領域 (テスト用): Modulation 以外のタブは Viewport。中身の高さがこれを超えると縦にスクロールする。 */
-    juce::Viewport& pageViewport (int pageIndex) noexcept { return viewports[pageIndex]; }
-    static constexpr int numScrollPages = 5;    // OSC、Filter & Mod、Performance、FX、Rhythm
+    /** タブの中身 (テスト用)。Modulation と Macros 以外は Viewport で、中身の高さがその表示領域を超えると縦にスクロールする。 */
+    juce::Component* tabContent (int tab) const { return tabs.getTabContentComponent (tab); }
     ModSourceBar& modSourceBar() noexcept { return sourceBar; }
     FixedRoutesView& fixedRoutesView() noexcept { return fixedRoutes; }
     void refresh();
@@ -217,14 +223,25 @@ private:
 
     PolyBriskAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& apvts;
-    juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
-    static constexpr int numPages = numScrollPages;
+    /** タブを替えたら、チップの列を出す・隠す (AdvancedView::resized)。 */
+    struct Tabs final : public juce::TabbedComponent
+    {
+        Tabs() : juce::TabbedComponent (juce::TabbedButtonBar::TabsAtTop) {}
+        void currentTabChanged (int, const juce::String&) override
+        {
+            if (auto* parent = getParentComponent())
+                parent->resized();
+        }
+    };
+
+    Tabs tabs;
+    static constexpr int numPages = 5;  // Viewport に入れるページ: OSC、Filter & Mod、FX、Performance、Rhythm
     Page oscPage, filterPage, sourcesPage, performancePage, fxPage, rhythmPage;
     juce::Viewport viewports[numPages];
     MacroEditor macroEditor;
     GateGrid gateGrid;
     static constexpr int envelopeDisplayHeight = 104;
-    static constexpr int sourceGraphHeight = 96;    // Sources の画面の波形とエンベロープの図 (2 段が、スクロールなしで収まる高さ)
+    static constexpr int sourceGraphHeight = 112;   // Sources の画面の波形とエンベロープの図 (2 段が、スクロールなしで収まる高さ)
 
     juce::ComboBox gatePattern;
     LabeledControl gatePatternBox { "Pattern", gatePattern };

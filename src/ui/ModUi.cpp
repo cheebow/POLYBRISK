@@ -563,7 +563,7 @@ void ModMatrixEditor::paint (juce::Graphics& g)
     {
         g.setColour (colours::textDim);
         g.setFont (font (12.0f));
-        g.drawText ("No routes yet. Drag a source chip from the bar below onto a knob, right-click a knob, or press \"+ Add route\".",
+        g.drawText ("No routes yet. Drag a source chip onto a knob on the OSC, Filter & Mod, FX or Macros tab, right-click a knob, or press \"+ Add route\".",
                     0, headerHeight, getWidth(), rowHeight + 6, juce::Justification::centredLeft);
     }
 }

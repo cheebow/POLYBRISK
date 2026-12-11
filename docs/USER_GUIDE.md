@@ -99,7 +99,7 @@ Cubase は Audio Unit に対応していないため、Cubase では VST3 を使
 
 ## 6. Advanced 表示
 
-7 つのタブで、すべての設定を編集できます。Advanced の画面の下端には、モジュレーションのソース（動かす側）が並びます（下の Modulation）。
+7 つのタブで、すべての設定を編集できます。タブは、OSC、Filter & Mod、FX、Macros、Modulation、Performance、Rhythm の順です。前の 4 つのタブでは、画面の下端にモジュレーションのソース（動かす側）が並びます。これらは、ソースをドラッグして落とせるノブのあるタブです（下の Modulation）。
 
 ### OSC
 
@@ -197,7 +197,7 @@ Modulation タブは、上の 3 つのボタンで画面を切り替えます（
 | **Matrix** | ルートの一覧（16 個まで 1 画面に並びます）。タブを開くと、まずこの画面です。ボタンにはルートの数が出ます（`Matrix (3)`） |
 | **Fixed** | はじめから決まっている変調の表（下） |
 
-画面の下端のソースの列は、どの画面・どのタブでも同じ場所にあります。
+ソースの列は、ドラッグして落とせるノブのある OSC、Filter & Mod、FX、Macros のタブの下端に出ます。Modulation、Performance、Rhythm のタブには出ません。ルートは、Matrix の画面の **+ Add route** でも作れます。
 
 Filter & Mod タブなどにある、はじめから決まっている変調（Filter Envelope → Cutoff、LFO の 4 つの行き先、ベロシティ、Key Track、ホイールのビブラートなど）は、今までどおりそのまま働きます。ルートは、それに**足されます**。ルートが 1 つもない音色は、これまでと同じ音です。
 
@@ -215,13 +215,13 @@ Filter & Mod タブなどにある、はじめから決まっている変調（F
 
 **行き先**
 
-全体の音程（**Pitch**。ノブがないので、MATRIX の一覧か、下端のソースをクリックして出るメニューから選びます）、OSC A・B の音程（Semitone・Fine のノブ）・Detune・Pulse Width・Level、Sub と Noise の Level、Filter の Cutoff・Resonance・Drive、Amp（音量）、Pan、FX の連続したノブ（Drive、Phaser、Chorus、EQ、Imager の Width、Delay の Feedback・Tone・Mix・Ducking、Reverb の Tone・Mix）、Macro 1〜4。
+全体の音程（**Pitch**。ノブがないので、Matrix の一覧か、下端のソースをクリックして出るメニューから選びます）、OSC A・B の音程（Semitone・Fine のノブ）・Detune・Pulse Width・Level、Sub と Noise の Level、Filter の Cutoff・Resonance・Drive、Amp（音量）、Pan、FX の連続したノブ（Drive、Phaser、Chorus、EQ、Imager の Width、Delay の Feedback・Tone・Mix・Ducking、Reverb の Tone・Mix）、Macro 1〜4。
 
 上部の OUT と Performance タブの Preset Level、Delay の Time、Reverb の Size・Pre-Delay・Decay、スイッチと選択は、行き先になりません。
 
 **ルートの作り方**（どれでも同じ結果です）
 
-1. **ドラッグ**: 画面の下端のソース（`LFO 2` など）を、動かしたいノブの上までドラッグして離します。行き先になれるノブは、ドラッグ中に水色に光ります。
+1. **ドラッグ**: OSC、Filter & Mod、FX、Macros のタブで、画面の下端のソース（`LFO 2` など）を、動かしたいノブの上までドラッグして離します。行き先になれるノブは、ドラッグ中に水色に光ります。
 2. **ノブを右クリック** → **Add Modulation** → ソースを選びます。
 3. **下端のソースをクリック** → 行き先を選びます。
 4. Modulation タブの Matrix の画面の **+ Add route** で空の行を足し、Source と Destination を選びます。

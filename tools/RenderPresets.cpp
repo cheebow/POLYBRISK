@@ -339,7 +339,7 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
 
         {
             PolyBriskAudioProcessorEditor editor (processor);
-            editor.showAdvancedTab (5);
+            editor.showAdvancedTab (polybrisk::ui::AdvancedView::rhythmTab);
             ok = ok && save (editor, "polybrisk_rhythm_stereo.png");
         }
 
