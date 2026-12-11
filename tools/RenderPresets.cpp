@@ -237,7 +237,9 @@ juce::StringArray screenshotNames()
         names.add ("polybrisk_advanced_" + juce::String (tab + 1) + ".png");
 
     names.addArray ({ "polybrisk_osc_pulse.png", "polybrisk_rhythm_stereo.png", "polybrisk_browser.png",
-                      "polybrisk_modulation_routes.png", "polybrisk_modulation_fixed.png", "polybrisk_modulation_rings.png", "polybrisk_modulation_simple.png" });
+                      "polybrisk_modulation_sources.png", "polybrisk_modulation_matrix.png", "polybrisk_modulation_fixed.png",
+                      "polybrisk_modulation_matrix16.png", "polybrisk_modulation_matrix16_70.png", "polybrisk_modulation_matrix16_200.png",
+                      "polybrisk_modulation_rings.png", "polybrisk_modulation_simple.png" });
     return names;
 }
 
@@ -250,9 +252,10 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
     PolyBriskAudioProcessor processor (scratch);
     processor.getPresetManager().load (0);
 
-    const auto save = [&] (juce::Component& component, const juce::String& name)
+    // scale: 画像の倍率 (既定は Retina と同じ 2 倍)。ウインドウの大きさを変えた画面は 1 倍 (そのままの画素) で撮る
+    const auto save = [&] (juce::Component& component, const juce::String& name, float scale = 2.0f)
     {
-        const auto image = component.createComponentSnapshot (component.getLocalBounds(), true, 2.0f);
+        const auto image = component.createComponentSnapshot (component.getLocalBounds(), true, scale);
         juce::MemoryOutputStream stream;
         juce::PNGImageFormat png;
 
@@ -386,12 +389,45 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
             midi.clear();
         }
 
+        using Sub = polybrisk::ui::ModulationTab::Sub;
+        const auto showSub = [] (PolyBriskAudioProcessorEditor& editor, Sub sub)
+        {
+            editor.showAdvancedTab (polybrisk::ui::AdvancedView::modulationTab);
+            editor.getAdvancedView().modulationView().show (sub);
+            editor.getAdvancedView().refresh();
+        };
+
         {
             PolyBriskAudioProcessorEditor editor (processor);
-            editor.showAdvancedTab (polybrisk::ui::AdvancedView::modulationTab);
-            ok = ok && save (editor, "polybrisk_modulation_routes.png");
-            editor.getAdvancedView().scrollModulationToEnd();
+            showSub (editor, Sub::matrix);
+            ok = ok && save (editor, "polybrisk_modulation_matrix.png");
+            showSub (editor, Sub::sources);
+            ok = ok && save (editor, "polybrisk_modulation_sources.png");
+            showSub (editor, Sub::fixed);
             ok = ok && save (editor, "polybrisk_modulation_fixed.png");
+        }
+
+        // 16 ルート (上限): 今の 8 本に 8 本を足す。100 %、70 %、200 % の大きさで撮る
+        {
+            meta.addModRoute ({ mod::Source::lfo1, mod::Dest::oscAPulseWidth, 0.35f, true, true });   // OSC A が Pulse でない: 理由が出る
+            meta.addModRoute ({ mod::Source::modEnv2, mod::Dest::driveAmount, 0.5f, false, true });
+            meta.addModRoute ({ mod::Source::ampEnv, mod::Dest::chorusMix, -0.3f, false, true });
+            meta.addModRoute ({ mod::Source::filterEnv, mod::Dest::oscADetune, 0.2f, false, true });
+            meta.addModRoute ({ mod::Source::macro4, mod::Dest::delayMix, 0.6f, false, true });
+            meta.addModRoute ({ mod::Source::lfo2, mod::Dest::imagerWidth, 0.25f, true, true });
+            meta.addModRoute ({ mod::Source::velocity, mod::Dest::amp, 0.15f, false, true });
+            meta.addModRoute ({ mod::Source::modWheel, mod::Dest::pitch, 0.04f, false, true });
+            meta.dispatchPendingMessages();
+
+            PolyBriskAudioProcessorEditor editor (processor);
+            showSub (editor, Sub::matrix);
+            ok = ok && save (editor, "polybrisk_modulation_matrix16.png");
+
+            const int width = editor.getWidth(), height = editor.getHeight();
+            editor.setSize (width * 7 / 10, height * 7 / 10);
+            ok = ok && save (editor, "polybrisk_modulation_matrix16_70.png", 1.0f);
+            editor.setSize (width * 2, height * 2);
+            ok = ok && save (editor, "polybrisk_modulation_matrix16_200.png", 1.0f);
         }
 
         {

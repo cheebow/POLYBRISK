@@ -470,14 +470,208 @@ public:
 
             expect (meta.getModRoutes().size() == 1 && meta.getModRoutes()[0] == mod::Route { Source::macro1, Dest::pan, ui::defaultRouteAmount, false, true });
 
-            auto& fixed = editor.getAdvancedView().fixedRoutesView();
+        }
+
+        beginTest ("Fixed: every built-in route with where to set it, its value and whether it works (and why not)");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor ed (processor);
+            ed.showAdvancedTab (ui::AdvancedView::modulationTab);
+            ed.getAdvancedView().modulationView().show (ui::ModulationTab::Sub::fixed);
+            auto& fixed = ed.getAdvancedView().fixedRoutesView();
+            const auto lineOf = [&fixed] (const juce::String& route) -> ui::FixedRoutesView::Line
+            {
+                for (const auto& l : fixed.lines())
+                    if (l.route == route)
+                        return l;
+
+                return {};
+            };
+
             setParam (processor, ids::filterKeyTrack, 30.0f);
             setParam (processor, ids::lfoPitch, 0.0f);
+            setParam (processor, ids::lfoPulseWidth, 40.0f);
+            setParam (processor, ids::oscA.wave, 0.0f);
+            setParam (processor, ids::oscB.wave, 0.0f);
+            setParam (processor, ids::transientEnabled, 0.0f);
+            setParam (processor, ids::transientPitchSnap, 12.0f);
             fixed.refresh();
-            const auto joined = fixed.lines().joinIntoString ("\n");
-            expect (joined.contains ("Key > Cutoff\tFilter: Key Track  30.0 %"), joined);
-            expect (joined.contains ("0LFO 1 > Pitch\tLFO: > Pitch  0 (off)"));
-            expect (joined.contains ("Mod Wheel > Vibrato") && joined.contains ("Velocity > Amp") && joined.contains ("Macro 1 > its targets"));
+            expectEquals (static_cast<int> (fixed.lines().size()), ui::FixedRoutesView::numLines);
+
+            auto key = lineOf ("Key > Cutoff");
+            expect (key.active && key.value == "30.0 %" && key.status == "Active" && key.where == "Filter & Mod  >  Filter  >  Key Track", key.where + " " + key.value);
+            auto pitch = lineOf ("LFO 1 > Pitch");
+            expect (! pitch.active && pitch.status == "Off (0)" && pitch.where.startsWith ("Filter & Mod  >  LFO"));
+            expectEquals (lineOf ("LFO 1 > Pulse Width").status, juce::String ("No OSC plays a Pulse wave"));
+            expectEquals (lineOf ("Transient > Pitch").status, juce::String ("Transient is off"));
+            expect (lineOf ("Mod Wheel > Vibrato").where.startsWith ("Performance  >  Vibrato"));
+            expect (lineOf ("Transient > Pitch").where.startsWith ("OSC  >  Transient"));
+            expect (lineOf ("Macro 1 > its targets").where.startsWith ("Macros  >  "));
+
+            // 条件がそろえば、効いている
+            setParam (processor, ids::oscA.wave, 2.0f);     // OSC A は既定で ON (OSC B は OFF なので、Pulse にしても効かない)
+            setParam (processor, ids::transientEnabled, 1.0f);
+            setParam (processor, ids::transientMode, 1.0f);
+            setParam (processor, ids::transientAmount, 50.0f);
+            fixed.refresh();
+            expect (lineOf ("LFO 1 > Pulse Width").active && lineOf ("Transient > Pitch").active);
+            setParam (processor, ids::transientMode, 0.0f);
+            fixed.refresh();
+            expectEquals (lineOf ("Transient > Pitch").status, juce::String ("Mode is Noise Burst"));
+
+            // 全部の行が、画面の高さに収まる (スクロールしない)
+            expect (ui::FixedRoutesView::fullHeight <= fixed.getHeight(), juce::String (fixed.getHeight()));
+        }
+
+        beginTest ("Modulation tab: Sources / Matrix / Fixed sub-tabs, Matrix first, one screen at a time, and nothing scrolls");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            using Sub = ui::ModulationTab::Sub;
+            auto& advanced = editor.getAdvancedView();
+            auto& tab = advanced.modulationView();
+            editor.showAdvancedTab (ui::AdvancedView::modulationTab);
+            expect (tab.isVisible() && tab.getParentComponent() != nullptr && tab.getWidth() > 0);
+            expect (tab.shown() == Sub::matrix, "Matrix is shown first");
+            expect (tab.button (Sub::matrix).getToggleState() && ! tab.button (Sub::sources).getToggleState());
+
+            for (const auto sub : { Sub::sources, Sub::matrix, Sub::fixed })
+            {
+                tab.button (sub).onClick();     // クリックと同じ処理 (triggerClick は非同期)
+                expect (tab.shown() == sub);
+
+                for (const auto other : { Sub::sources, Sub::matrix, Sub::fixed })
+                    expect (tab.content (other).isVisible() == (other == sub));
+
+                // 画面の中身は、タブの中に収まる (Viewport に入っていない: スクロールの仕組みがない)
+                expect (tab.getLocalBounds().contains (tab.content (sub).getBounds()));
+                expect (tab.findParentComponentOfClass<juce::Viewport>() == nullptr);
+            }
+
+            // Sources: 4 つのセクション (LFO 1・LFO 2・Mod Envelope 1・2) が、画面の高さに収まる
+            auto& sources = dynamic_cast<ui::Page&> (tab.content (Sub::sources));
+            expect (sources.layout (sources.getWidth(), false) <= sources.getHeight(),
+                    "Sources needs " + juce::String (sources.layout (sources.getWidth(), false)) + " px, has " + juce::String (sources.getHeight()));
+
+            // Matrix: 16 行と Add route の行が、画面の高さに収まる
+            expect (ui::ModMatrixEditor::fullHeight <= advanced.matrixEditor().getHeight(),
+                    "Matrix needs " + juce::String (ui::ModMatrixEditor::fullHeight) + " px, has " + juce::String (advanced.matrixEditor().getHeight()));
+
+            // ほかのタブも、標準の大きさでは縦にスクロールしない (OSC は、いちばん長い Pulse の行で)
+            setParam (processor, ids::oscA.wave, 2.0f);
+            setParam (processor, ids::oscB.wave, 2.0f);
+
+            for (int tabIndex = 0; tabIndex < PolyBriskAudioProcessorEditor::numAdvancedTabs; ++tabIndex)
+                editor.showAdvancedTab (tabIndex);
+
+            for (int page = 0; page < ui::AdvancedView::numScrollPages; ++page)
+            {
+                auto& viewport = advanced.pageViewport (page);
+                auto* content = viewport.getViewedComponent();
+                expect (content != nullptr && content->getHeight() <= viewport.getMaximumVisibleHeight(),
+                        "page " + juce::String (page) + ": " + juce::String (content != nullptr ? content->getHeight() : -1) + " > " + juce::String (viewport.getMaximumVisibleHeight()));
+            }
+
+            // サブタブの選択は保存しない: 新しく開いたエディターは Matrix から
+            tab.show (Sub::fixed);
+            PolyBriskAudioProcessorEditor again (processor);
+            expect (again.getAdvancedView().modulationView().shown() == Sub::matrix);
+        }
+
+        beginTest ("Matrix with 0, 1, 8, 9 and 16 routes: every row and the footer are inside the screen; the count is on the sub-tab");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            auto& meta = processor.getMetaState();
+            auto& advanced = editor.getAdvancedView();
+            auto& matrix = advanced.matrixEditor();
+            auto& tab = advanced.modulationView();
+            editor.showAdvancedTab (ui::AdvancedView::modulationTab);
+            const auto visibleArea = matrix.getLocalBounds();
+
+            for (const int wanted : { 0, 1, 8, 9, 16 })
+            {
+                meta.clearModRoutes();
+
+                for (int i = 0; i < wanted; ++i)
+                    meta.addModRoute ({ Source::lfo2, static_cast<Dest> (1 + i), 0.1f, true, true });
+
+                meta.dispatchPendingMessages();
+                advanced.refresh();
+                expectEquals (matrix.numShownRows(), wanted);
+                expectEquals (tab.button (ui::ModulationTab::Sub::matrix).getButtonText(),
+                              wanted > 0 ? "Matrix (" + juce::String (wanted) + ")" : juce::String ("Matrix"));
+
+                for (int i = 0; i < mod::maxRoutes; ++i)
+                {
+                    auto& r = matrix.row (i);
+
+                    for (auto* c : std::initializer_list<juce::Component*> { &r.on, &r.source, &r.dest, &r.amount, &r.polarity, &r.remove, &r.note })
+                    {
+                        expect (c->isVisible() == (i < wanted));
+
+                        if (i < wanted)
+                            expect (visibleArea.contains (c->getBounds()), "row " + juce::String (i) + " is cut off");
+                    }
+                }
+
+                expect (visibleArea.contains (matrix.addButton().getBounds()), "Add route is cut off at " + juce::String (wanted));
+                expect (matrix.addButton().isEnabled() == (wanted < mod::maxRoutes));
+            }
+
+            // 足したばかりの行は短い間だけ明るい。まとめて変わったとき (音色の読み込み) は明るくしない
+            meta.clearModRoutes();
+            meta.dispatchPendingMessages();
+            meta.addModRoute ({ Source::lfo1, Dest::cutoff, 0.2f, true, true });
+            meta.dispatchPendingMessages();
+            expectEquals (matrix.highlightedRow(), 0);
+            processor.getPresetManager().load (0);
+            meta.dispatchPendingMessages();
+            expectEquals (matrix.highlightedRow(), -1);
+
+            // 描いても落ちない (16 行、強調あり)
+            for (int i = 0; i < mod::maxRoutes; ++i)
+                meta.addModRoute ({ Source::modWheel, Dest::amp, 0.1f, false, true });
+            meta.dispatchPendingMessages();
+            expect (editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f).isValid());
+        }
+
+        beginTest ("Routes made outside the Matrix screen (drop on a knob, chip menu) appear in the Matrix and keep their rings");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            auto& advanced = editor.getAdvancedView();
+            editor.showAdvancedTab (ui::AdvancedView::modulationTab);
+            advanced.modulationView().show (ui::ModulationTab::Sub::sources);
+
+            // Sources の画面を出したまま、チップのメニューから足す
+            const auto entries = flatten (advanced.modSourceBar().buildDestinationMenu (Source::lfo2));
+            if (const auto* toCutoff = find (entries, "Filter / Filter Cutoff"))
+                toCutoff->action();
+
+            processor.getMetaState().dispatchPendingMessages();
+            expectEquals (advanced.matrixEditor().numShownRows(), 1);
+            expect (advanced.modulationView().shown() == ui::ModulationTab::Sub::sources, "the sub-tab does not jump");
+            advanced.refresh();
+            expectEquals (advanced.modulationView().button (ui::ModulationTab::Sub::matrix).getButtonText(), juce::String ("Matrix (1)"));
+
+            // ほかのタブのノブへのドロップ
+            editor.showAdvancedTab (1);
+            if (auto* resonance = knobFor (editor, Dest::resonance))
+            {
+                resonance->itemDropped (dragOf (Source::velocity, advanced.modSourceBar()));
+                editor.refreshModKnobs();
+                expect (resonance->ring().shown);
+            }
+
+            processor.getMetaState().dispatchPendingMessages();
+            expectEquals (advanced.matrixEditor().numShownRows(), 2);
+            expect (advanced.modSourceBar().isVisible() && advanced.modSourceBar().getParentComponent() == &advanced
+                    && advanced.modSourceBar().getBottom() == advanced.getHeight(), "the source bar stays at the bottom on every tab");
         }
 
         beginTest ("Opening, drawing and closing the editor does not change the sound of a patch with routes");

@@ -50,20 +50,6 @@ void ModHost::presentModMenu (juce::PopupMenu menu, juce::Component& target)
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
 }
 
-bool Section::setCustomHeight (juce::Component& component, int height)
-{
-    for (auto& item : items)
-    {
-        if (item.component == &component && item.height != height)
-        {
-            item.height = height;
-            return true;
-        }
-    }
-
-    return false;
-}
-
 mod::Dest modDestForParameter (juce::StringRef parameterId) noexcept
 {
     for (const auto& d : mod::dests)
@@ -758,7 +744,7 @@ int Section::flow (int width, Layout&& place) const
     constexpr int gap = 8;
     const int left = padding;
     const int right = width - padding;
-    int x = left, y = titleHeight + 4, rowHeight = 0;
+    int x = left, y = contentTop, rowHeight = 0;
 
     for (const auto& item : items)
     {

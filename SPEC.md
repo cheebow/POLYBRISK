@@ -373,7 +373,7 @@ MIDI (Note / Bend / CC1 / CC64)
 - OSC Wave選択に応じ、Pulse Widthなどの無関係パラメーターを隠す。
 - 数値はドラッグ/入力でも編集可能、ダブルクリックで初期値へ。
 - Macrosのルーティング編集とノブ名変更を含む。
-- **Modulation タブ**（D-096）: LFO 1・LFO 2（波形の表示）、Mod Env 1・2（ADSR の表示）、Matrix（16 ルートの Source・Destination・Amount・Polarity・On・削除、効かないルートの理由）、固定の変調の一覧（読むだけ）。Advanced の下端にソースのチップを並べ、チップをノブへドラッグするとルートができる。ノブの右クリックのメニューから、そのノブへのルートの追加・編集・削除ができる。ルートのあるノブには、範囲と今の実効値を示すリングを出す。Simple ではリングだけを出し、Matrix の編集は持ち込まない。「Filter & Mod」タブは、固定の変調（LFO 1 の深さ、Aftertouch など）の場所のまま。LFO 1 の設定は両方のタブから同じパラメーターを編集する（内部の状態は 1 つ）。タブは 7 つ（OSC、Filter & Mod、Modulation、Performance、FX、Rhythm、Macros）。ノブの右クリックは、メニュー（Reset to Default、Enter Value...、マクロの割当とルートの一覧、Add Modulation）を出す（0.1.2 までの「右ボタンでもドラッグ」から変更。D-096 (16)）。新しいルートの Amount は 25 %、Polarity は LFO と Key Track が Bi、ほかは Uni。
+- **Modulation タブ**（D-096）: 3 つのサブタブに分け、どれも縦にスクロールしない（D-096 (20)）。**Sources**（LFO 1・LFO 2 と波形の表示、Mod Env 1・2 と ADSR の表示）、**Matrix**（16 ルートの Source・Destination・Amount・Polarity・On・削除、効かないルートの理由、Add route・Clear all・ルートの数。16 行が 1 画面に収まる。開いたときはこれ。ルートの数をサブタブに出す）、**Fixed**（固定の変調の表: どのタブのどのノブで決めるか、今の値、効いているか・効かない理由。読むだけ）。サブタブの選択は保存しない。Advanced の下端にソースのチップを並べ、チップをノブへドラッグするとルートができる。ノブの右クリックのメニューから、そのノブへのルートの追加・編集・削除ができる。ルートのあるノブには、範囲と今の実効値を示すリングを出す。Simple ではリングだけを出し、Matrix の編集は持ち込まない。「Filter & Mod」タブは、固定の変調（LFO 1 の深さ、Aftertouch など）の場所のまま。LFO 1 の設定は両方のタブから同じパラメーターを編集する（内部の状態は 1 つ）。タブは 7 つ（OSC、Filter & Mod、Modulation、Performance、FX、Rhythm、Macros）。ノブの右クリックは、メニュー（Reset to Default、Enter Value...、マクロの割当とルートの一覧、Add Modulation）を出す（0.1.2 までの「右ボタンでもドラッグ」から変更。D-096 (16)）。新しいルートの Amount は 25 %、Polarity は LFO と Key Track が Bi、ほかは Uni。
 - Simpleへ戻っても詳細設定を保持。
 - 最初はJUCEネイティブなカスタムComponentで実装。WebViewベースのUIは必須ではない。
 

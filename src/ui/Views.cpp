@@ -80,6 +80,7 @@ float rawValue (juce::AudioProcessorValueTreeState& apvts, const char* parameter
 Section& Page::add (const juce::String& title, float weight, bool newRow)
 {
     cells.push_back ({ std::make_unique<Section> (title), weight, newRow });
+    cells.back().section->setCompactTitle (compact);
     addAndMakeVisible (*cells.back().section);
     return *cells.back().section;
 }
@@ -125,7 +126,8 @@ int Page::layout (int width, bool apply)
         i = end;
     }
 
-    return y;
+    // 最後の行の下の間隔は数えない (下端はソースのチップの列。間隔があるとスクロールの理由になるだけ)
+    return cells.empty() ? y : y - gap;
 }
 
 void Page::resized()
@@ -809,6 +811,104 @@ void AdvancedView::buildOsc (Page& page, const polybrisk::params::OscIds& o, con
     };
 }
 
+// ===========================================================================
+// ModulationTab (D-096 (20))
+// ===========================================================================
+ModulationTab::ModulationTab (Page& sources, ModMatrixEditor& matrix, FixedRoutesView& fixed)
+    : sourcesPage (sources), matrixEditor (matrix), fixedView (fixed)
+{
+    // サブタブ: SIMPLE / ADVANCED と同じ、つながったトグルの列
+    juce::TextButton* buttons[] = { &sourcesButton, &matrixButton, &fixedButton };
+    const Sub subs[] = { Sub::sources, Sub::matrix, Sub::fixed };
+    const char* tips[] = { "LFO 1, LFO 2 and the two Mod Envelopes", "Every modulation route (up to 16)", "Built-in modulation set on the other tabs" };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& b = *buttons[i];
+        b.setRadioGroupId (2);
+        b.setClickingTogglesState (true);
+        b.setConnectedEdges (i == 0 ? juce::Button::ConnectedOnRight
+                                    : (i == 2 ? juce::Button::ConnectedOnLeft : juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight));
+        kit::setRoundedCorners (b, true);
+        b.setTooltip (tips[i]);
+        b.onClick = [this, sub = subs[i]] { show (sub); };
+        addAndMakeVisible (b);
+    }
+
+    hint.setFont (font (11.5f));
+    hint.setColour (juce::Label::textColourId, colours::textDim);
+    hint.setJustificationType (juce::Justification::centredRight);
+    hint.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (hint);
+
+    addChildComponent (sourcesPage);
+    addChildComponent (matrixEditor);
+    addChildComponent (fixedView);
+    show (Sub::matrix);     // 最初は Matrix (ルートの一覧)
+}
+
+juce::Component& ModulationTab::content (Sub sub) noexcept
+{
+    if (sub == Sub::sources) return sourcesPage;
+    if (sub == Sub::matrix)  return matrixEditor;
+    return fixedView;
+}
+
+void ModulationTab::show (Sub sub)
+{
+    current = sub;
+    button (sub).setToggleState (true, juce::dontSendNotification);
+
+    for (const auto s : { Sub::sources, Sub::matrix, Sub::fixed })
+        content (s).setVisible (s == sub);
+
+    hint.setText (sub == Sub::sources ? "LFO 1 is the LFO of the Filter & Mod tab. Drag a source from the bar below onto a knob to route it."
+                  : (sub == Sub::matrix ? "Drag a source below onto a knob, right-click a knob, or press + Add route."
+                                        : "Read only. Change these on the tabs shown in WHERE TO SET IT."),
+                  juce::dontSendNotification);
+    repaint();
+}
+
+void ModulationTab::refresh (int routeCount)
+{
+    if (routeCount == shownCount)
+        return;
+
+    shownCount = routeCount;
+    matrixButton.setButtonText (routeCount > 0 ? "Matrix (" + juce::String (routeCount) + ")" : juce::String ("Matrix"));
+}
+
+void ModulationTab::resized()
+{
+    auto bar = getLocalBounds().removeFromTop (barHeight).reduced (8, 5);
+
+    for (auto* b : { &sourcesButton, &matrixButton, &fixedButton })
+        b->setBounds (bar.removeFromLeft (b == &matrixButton ? 112 : 96));
+
+    bar.removeFromLeft (16);
+    hint.setBounds (bar);
+
+    // Sources は Page (セクションの枠を自分で描く)。Matrix と Fixed は、1 つの枠の中に置く
+    const auto area = body();
+    sourcesPage.setBounds (area);
+    const auto inner = area.reduced (8).reduced (panelPadding);
+    matrixEditor.setBounds (inner);
+    fixedView.setBounds (inner);
+}
+
+void ModulationTab::paint (juce::Graphics& g)
+{
+    if (current == Sub::sources)
+        return;
+
+    // Section と同じ枠 (タイトルなし。サブタブの帯がタイトルの代わり)
+    const auto panel = body().reduced (8).toFloat().reduced (0.5f);
+    g.setColour (colours::panel);
+    g.fillRoundedRectangle (panel, 8.0f);
+    g.setColour (colours::outline.withAlpha (0.6f));
+    g.drawRoundedRectangle (panel, 8.0f, 1.0f);
+}
+
 AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
     : processor (p), apvts (p.getValueTreeState()), macroEditor (p), gateGrid (p),
       filterEnvDisplay (apvts, ids::filterEnvAttack, ids::filterEnvDecay, ids::filterEnvSustain, ids::filterEnvRelease),
@@ -879,10 +979,11 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         lfo.knob (apvts, ids::lfoAmp, "> Amp");
     }
 
-    // --- Modulation (D-096): Mod Matrix のソースの設定、ルートの一覧、固定の変調の一覧 ---
+    // --- Modulation (D-096): サブタブ Sources (ソースの設定) / Matrix (ルートの一覧) / Fixed (固定の変調の一覧) ---
+    // ここで組むのは Sources の画面。Matrix と Fixed は ModulationTab が枠の中に置く。どれもスクロールしない (D-096 (20))
     {
         // LFO 1 は Filter & Mod タブの LFO と同じパラメーター (状態は 1 つ)。固定の 4 つの深さは、あちらに残す
-        auto& lfo1 = modPage.add ("LFO 1", 0.5f, true);
+        auto& lfo1 = sourcesPage.add ("LFO 1", 0.5f, true);
         modLfo1Section = &lfo1;
         lfo1.choice (apvts, ids::lfoWave, "Wave", 84);
         lfo1.toggle (apvts, ids::lfoSync, "Sync", 50);
@@ -890,9 +991,9 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         modLfo1Division = &lfo1.choice (apvts, ids::lfoDivision, "Rate", 86);
         lfo1.knob (apvts, ids::lfoFade, "Fade In");
         lfo1.toggle (apvts, ids::lfoRetrigger, "Key Sync", 60);
-        lfo1.addCustom (lfo1Display, 78, 64);
+        lfo1.addCustom (lfo1Display, 0, sourceGraphHeight);
 
-        auto& lfo2 = modPage.add ("LFO 2", 0.5f, false);
+        auto& lfo2 = sourcesPage.add ("LFO 2", 0.5f, false);
         lfo2Section = &lfo2;
         lfo2.choice (apvts, ids::lfo2Wave, "Wave", 84);
         lfo2.toggle (apvts, ids::lfo2Sync, "Sync", 50);
@@ -900,27 +1001,20 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         lfo2Division = &lfo2.choice (apvts, ids::lfo2Division, "Rate", 86);
         lfo2.choice (apvts, ids::lfo2Scope, "Scope", 70);
         lfo2.choice (apvts, ids::lfo2Trigger, "Trigger", 88);
-        lfo2.addCustom (lfo2Display, 56, 64);
+        lfo2.addCustom (lfo2Display, 0, sourceGraphHeight);
 
         const auto envelope = [this] (const juce::String& title, const polybrisk::params::id::EnvIds& env, EnvelopeDisplay& display, bool newRow)
         {
-            auto& s = modPage.add (title, 0.5f, newRow);
+            auto& s = sourcesPage.add (title, 0.5f, newRow);
             s.knob (apvts, env.attack, "Attack");
             s.knob (apvts, env.decay, "Decay");
             s.knob (apvts, env.sustain, "Sustain");
             s.knob (apvts, env.release, "Release");
-            s.addCustom (display, 140, 78);
+            s.addCustom (display, 0, sourceGraphHeight);
         };
 
         envelope ("Mod Envelope 1", ids::modEnvs[0], modEnv1Display, true);
         envelope ("Mod Envelope 2", ids::modEnvs[1], modEnv2Display, false);
-
-        auto& matrix = modPage.add ("Matrix", 1.0f, true);
-        matrixSection = &matrix;
-        matrix.addCustom (modMatrix, 0, modMatrix.heightNeeded());
-
-        auto& fixed = modPage.add ("Fixed modulation (always there; the Matrix adds to it)", 1.0f, true);
-        fixed.addCustom (fixedRoutes, 0, FixedRoutesView::preferredHeight);
     }
 
     // --- Performance ---
@@ -957,6 +1051,8 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
 
         // 全体のバイパスは、いちばん先に目に入る左上に置く (途中の段にあると見落とす。D-074)。
         // 各セクションの幅の比は、中身が 1 行に収まることを画像で確かめた値。詰めると折り返してページがスクロールする
+        // FX は 4 段。ソースのチップの列 (D-096) のぶん低くなった画面に、スクロールなしで収めるため、タイトルを詰める
+        fxPage.setCompact (true);
         auto& all = fxPage.add ("All FX", 0.16f, true);
         all.toggle (apvts, ids::fxBypass, "FX Bypass", 90).button.setColour (juce::TextButton::buttonOnColourId, colours::accentHot);
 
@@ -1097,14 +1193,17 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         arp.choice (apvts, ids::arpRestart, "Restart", 110);
     }
 
-    Page* pages[] = { &oscPage, &filterPage, &modPage, &performancePage, &fxPage, &rhythmPage };
-    const char* names[] = { "OSC", "Filter & Mod", "Modulation", "Performance", "FX", "Rhythm" };
+    Page* pages[] = { &oscPage, &filterPage, &performancePage, &fxPage, &rhythmPage };
+    const char* names[] = { "OSC", "Filter & Mod", "Performance", "FX", "Rhythm" };
 
     for (int i = 0; i < numPages; ++i)
     {
         viewports[i].setViewedComponent (pages[i], false);
         viewports[i].setScrollBarsShown (true, false);
         tabs.addTab (names[i], juce::Colours::transparentBlack, &viewports[i], false);
+
+        if (i == modulationTab - 1)     // Filter & Mod の隣。Viewport に入れない (スクロールしない)
+            tabs.addTab ("Modulation", juce::Colours::transparentBlack, &modulationTabView, false);
     }
 
     tabs.addTab ("Macros", juce::Colours::transparentBlack, &macroEditor, false);
@@ -1118,11 +1217,8 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
 
 void AdvancedView::refresh()
 {
-    // Matrix は、ルートの数で高さが変わる
-    const bool matrixResized = matrixSection->setCustomHeight (modMatrix, modMatrix.heightNeeded());
-
-    // ページの大きさを表示領域に合わせる (高さが足りなければスクロール)
-    Page* pages[] = { &oscPage, &filterPage, &modPage, &performancePage, &fxPage, &rhythmPage };
+    // ページの大きさを表示領域に合わせる (高さが足りなければスクロール。今の標準の大きさでは、どのページも収まる)
+    Page* pages[] = { &oscPage, &filterPage, &performancePage, &fxPage, &rhythmPage };
     for (int i = 0; i < numPages; ++i)
     {
         const int width = viewports[i].getMaximumVisibleWidth();
@@ -1131,8 +1227,6 @@ void AdvancedView::refresh()
             const int height = pages[i]->layout (width, false);
             if (pages[i]->getWidth() != width || pages[i]->getHeight() != height)
                 pages[i]->setSize (width, height);
-            else if (matrixResized && pages[i] == &modPage)
-                modPage.resized();
         }
     }
 
@@ -1219,12 +1313,24 @@ void AdvancedView::refresh()
 
     if (tabs.getCurrentTabIndex() == modulationTab)
     {
-        lfo1Display.refresh (processor.getModSource (polybrisk::mod::Source::lfo1));
-        lfo2Display.refresh (processor.getModSource (polybrisk::mod::Source::lfo2));
-        modEnv1Display.refresh();
-        modEnv2Display.refresh();
-        modMatrix.refresh();
-        fixedRoutes.refresh();
+        using Sub = ModulationTab::Sub;
+        modulationTabView.refresh (static_cast<int> (processor.getMetaState().getModRoutes().size()));
+
+        if (modulationTabView.shown() == Sub::sources)
+        {
+            lfo1Display.refresh (processor.getModSource (polybrisk::mod::Source::lfo1));
+            lfo2Display.refresh (processor.getModSource (polybrisk::mod::Source::lfo2));
+            modEnv1Display.refresh();
+            modEnv2Display.refresh();
+        }
+        else if (modulationTabView.shown() == Sub::matrix)
+        {
+            modMatrix.refresh();
+        }
+        else
+        {
+            fixedRoutes.refresh();
+        }
     }
 }
 

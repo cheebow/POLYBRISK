@@ -456,8 +456,21 @@ void ModMatrixEditor::commit (int index)
 void ModMatrixEditor::sync()
 {
     const juce::ScopedValueSetter<bool> guard (syncing, true);
+    const int previousCount = shownCount;
     shown = processor.getMetaState().getModRoutes();
     shownCount = static_cast<int> (shown.size());
+
+    // 1 本だけ増えた (ドラッグ、ノブやチップのメニュー、+ Add route): その行を短い間だけ明るくする。音色の読み込みなどで
+    // まとめて変わったときは、明るくしない
+    if (shownCount == previousCount + 1 && previousCount >= 0)
+    {
+        highlightRow = shownCount - 1;
+        highlightStart = juce::Time::getMillisecondCounter();
+    }
+    else if (highlightRow >= shownCount || shownCount != previousCount)
+    {
+        highlightRow = -1;
+    }
 
     for (int i = 0; i < mod::maxRoutes; ++i)
     {
@@ -489,6 +502,14 @@ void ModMatrixEditor::sync()
 
 void ModMatrixEditor::refresh()
 {
+    if (highlightRow >= 0)
+    {
+        if (juce::Time::getMillisecondCounter() - highlightStart > highlightMs)
+            highlightRow = -1;
+
+        repaint (0, headerHeight, getWidth(), mod::maxRoutes * rowHeight);
+    }
+
     for (int i = 0; i < shownCount; ++i)
     {
         auto& r = *rows[static_cast<size_t> (i)];
@@ -525,6 +546,13 @@ void ModMatrixEditor::paint (juce::Graphics& g)
     heading ("POL", 44);
     heading ("", 24);
     heading ("EFFECT", 200);
+
+    if (highlightRow >= 0 && highlightRow < shownCount)
+    {
+        const float age = static_cast<float> (juce::Time::getMillisecondCounter() - highlightStart) / static_cast<float> (highlightMs);
+        g.setColour (colours::cyan.withAlpha (0.22f * (1.0f - juce::jlimit (0.0f, 1.0f, age))));
+        g.fillRect (0, headerHeight + highlightRow * rowHeight, getWidth(), rowHeight);
+    }
 
     g.setColour (colours::outline.withAlpha (0.5f));
 
@@ -576,42 +604,82 @@ FixedRoutesView::FixedRoutesView (PolyBriskAudioProcessor& p) : processor (p)
     shownLines = build();
 }
 
-juce::StringArray FixedRoutesView::build() const
+std::vector<FixedRoutesView::Line> FixedRoutesView::build() const
 {
     auto& apvts = processor.getValueTreeState();
-    juce::StringArray lines;
-    const auto line = [&] (const char* route, const char* knob, const char* parameterId)
+    std::vector<Line> lines;
+    const auto isZero = [&apvts] (const char* parameterId)
     {
-        // 量が 0 のものは "off" と書く (先頭の印で、描くときに薄くする)
         const float value = raw (apvts, parameterId);
-        const bool off = ! (value < 0.0f) && ! (value > 0.0f);
-        lines.add (juce::String (off ? "0" : "1") + route + "\t" + knob + "  " + (off ? juce::String ("0 (off)") : valueText (apvts, parameterId)));
+        return ! (value < 0.0f) && ! (value > 0.0f);
     };
 
-    line ("Filter Env > Cutoff", "Filter: Env Amount", ids::filterEnvAmount);
-    line ("Key > Cutoff", "Filter: Key Track", ids::filterKeyTrack);
-    line ("Velocity > Cutoff", "Filter: Velocity", ids::filterVelocity);
-    line ("Velocity > Amp", "Amp Envelope: Velocity", ids::ampVelocity);
-    line ("LFO 1 > Cutoff", "LFO: > Cutoff", ids::lfoCutoff);
-    line ("LFO 1 > Pulse Width", "LFO: > Pulse W", ids::lfoPulseWidth);
-    line ("LFO 1 > Pitch", "LFO: > Pitch", ids::lfoPitch);
-    line ("LFO 1 > Amp", "LFO: > Amp", ids::lfoAmp);
-    line ("Mod Wheel > Vibrato", "Vibrato: Depth", ids::vibratoDepth);
-    line ("Aftertouch > Vibrato", "Aftertouch: > Vibrato", ids::aftertouchVibrato);
-    line ("Aftertouch > Cutoff", "Aftertouch: > Cutoff", ids::aftertouchCutoff);
-    line ("Pitch Bend > Pitch (up)", "Pitch Bend: Up", ids::bendUp);
-    line ("Pitch Bend > Pitch (down)", "Pitch Bend: Down", ids::bendDown);
-    line ("Transient > Pitch", "Transient: Pitch Snap", ids::transientPitchSnap);
+    // where: その量を決めるノブのある場所 (タブ › セクション › ノブ)。inactive: 量が 0 でなくても効かない理由 (効くなら空)
+    const auto line = [&] (const char* route, const char* where, const char* parameterId, juce::String inactive = {})
+    {
+        Line l;
+        l.route = route;
+        l.where = where;
+        l.value = valueText (apvts, parameterId);
+
+        if (isZero (parameterId))
+            l.status = "Off (0)";
+        else if (inactive.isNotEmpty())
+            l.status = inactive;
+        else
+        {
+            l.status = "Active";
+            l.active = true;
+        }
+
+        lines.push_back (std::move (l));
+    };
+
+    const auto isPulse = [&apvts] (const params::OscIds& osc)
+    {
+        return raw (apvts, osc.enabled) >= 0.5f && juce::roundToInt (raw (apvts, osc.wave)) == static_cast<int> (Waveform::pulse);
+    };
+
+    juce::String transientReason;
+
+    if (raw (apvts, ids::transientEnabled) < 0.5f)
+        transientReason = "Transient is off";
+    else if (juce::roundToInt (raw (apvts, ids::transientMode)) == 0)
+        transientReason = "Mode is Noise Burst";
+    else if (isZero (ids::transientAmount))
+        transientReason = "Transient Amount is 0";
+
+    line ("Filter Env > Cutoff",       "Filter & Mod  >  Filter  >  Env Amount",      ids::filterEnvAmount);
+    line ("Key > Cutoff",              "Filter & Mod  >  Filter  >  Key Track",       ids::filterKeyTrack);
+    line ("Velocity > Cutoff",         "Filter & Mod  >  Filter  >  Velocity",        ids::filterVelocity);
+    line ("Velocity > Amp",            "Filter & Mod  >  Amp Envelope  >  Velocity",  ids::ampVelocity);
+    line ("LFO 1 > Cutoff",            "Filter & Mod  >  LFO  >  > Cutoff",           ids::lfoCutoff);
+    line ("LFO 1 > Pulse Width",       "Filter & Mod  >  LFO  >  > Pulse W",          ids::lfoPulseWidth,
+          isPulse (ids::oscA) || isPulse (ids::oscB) ? juce::String() : juce::String ("No OSC plays a Pulse wave"));
+    line ("LFO 1 > Pitch",             "Filter & Mod  >  LFO  >  > Pitch",            ids::lfoPitch);
+    line ("LFO 1 > Amp",               "Filter & Mod  >  LFO  >  > Amp",              ids::lfoAmp);
+    line ("Mod Wheel > Vibrato",       "Performance  >  Vibrato  >  Depth",           ids::vibratoDepth);
+    line ("Aftertouch > Vibrato",      "Performance  >  Aftertouch  >  > Vibrato",    ids::aftertouchVibrato);
+    line ("Aftertouch > Cutoff",       "Performance  >  Aftertouch  >  > Cutoff",     ids::aftertouchCutoff);
+    line ("Pitch Bend > Pitch (up)",   "Performance  >  Pitch Bend  >  Up",           ids::bendUp);
+    line ("Pitch Bend > Pitch (down)", "Performance  >  Pitch Bend  >  Down",         ids::bendDown);
+    line ("Transient > Pitch",         "OSC  >  Transient  >  Pitch Snap",            ids::transientPitchSnap, transientReason);
 
     // マクロの割当 (別のデータ。Macros タブで編集する)
     for (int m = 0; m < macro::numMacros; ++m)
     {
         const auto config = processor.getMetaState().getMacro (m);
         const int targets = static_cast<int> (config.mappings.size());
-        lines.add (juce::String (targets > 0 ? "1" : "0") + "Macro " + juce::String (m + 1) + " > its targets\t" + config.name + "  "
-                   + (targets > 0 ? juce::String (targets) + (targets == 1 ? " target" : " targets") + " (Macros tab)" : juce::String ("no targets")));
+        Line l;
+        l.route = "Macro " + juce::String (m + 1) + " > its targets";
+        l.where = "Macros  >  " + (config.name.isNotEmpty() ? config.name : juce::String ("Macro ") + juce::String (m + 1));
+        l.value = targets > 0 ? juce::String (targets) + (targets == 1 ? " target" : " targets") : juce::String ("no targets");
+        l.active = targets > 0;
+        l.status = l.active ? "Active" : "No targets";
+        lines.push_back (std::move (l));
     }
 
+    jassert (static_cast<int> (lines.size()) == numLines);
     return lines;
 }
 
@@ -628,23 +696,57 @@ void FixedRoutesView::refresh()
 
 void FixedRoutesView::paint (juce::Graphics& g)
 {
-    constexpr int columns = 3, lineHeight = 18;
-    const int perColumn = (shownLines.size() + columns - 1) / columns;
-    const int columnWidth = getWidth() / columns;
-    g.setFont (font (11.0f));
+    // 列: 経路 | 設定の場所 | 値 | 状態
+    constexpr int routeWidth = 190, whereWidth = 330, valueWidth = 130, gap = 12;
+    const int width = getWidth();
 
-    for (int i = 0; i < shownLines.size(); ++i)
+    g.setColour (colours::textDim);
+    g.setFont (font (12.0f));
+    g.drawText ("Built-in modulation, set on the other tabs. It always works; Matrix routes to the same destination add to it.",
+                0, 0, width, noteHeight - 6, juce::Justification::centredLeft);
+
+    g.setFont (font (10.5f, true));
+    int x = 0;
+    const int headerY = noteHeight;
+
+    for (const auto& [text, w] : { std::pair<const char*, int> { "ROUTE", routeWidth }, { "WHERE TO SET IT", whereWidth }, { "VALUE", valueWidth }, { "STATUS", 0 } })
     {
-        const auto& text = shownLines[i];
-        const bool active = text.startsWithChar ('1');
-        const auto route = text.substring (1).upToFirstOccurrenceOf ("\t", false, false);
-        const auto detail = text.fromFirstOccurrenceOf ("\t", false, false);
-        const int x = (i / perColumn) * columnWidth, y = (i % perColumn) * lineHeight;
+        g.drawText (text, x, headerY, w > 0 ? w : width - x, headerHeight, juce::Justification::centredLeft);
+        x += w + gap;
+    }
 
-        g.setColour (active ? colours::text : colours::textDim.withAlpha (0.55f));
-        g.drawText (route, x, y, 150, lineHeight, juce::Justification::centredLeft);
-        g.setColour (active ? colours::textDim : colours::textDim.withAlpha (0.45f));
-        g.drawFittedText (detail, x + 154, y, columnWidth - 162, lineHeight, juce::Justification::centredLeft, 1, 0.75f);
+    for (int i = 0; i < static_cast<int> (shownLines.size()); ++i)
+    {
+        const auto& l = shownLines[static_cast<size_t> (i)];
+        const int y = noteHeight + headerHeight + i * lineHeight;
+
+        g.setColour (colours::outline.withAlpha (0.45f));
+        g.drawHorizontalLine (y, 0.0f, static_cast<float> (width));
+
+        const auto bright = l.active ? colours::text : colours::textDim.withAlpha (0.6f);
+        const auto dim = l.active ? colours::textDim : colours::textDim.withAlpha (0.5f);
+        x = 0;
+        g.setFont (font (12.0f, l.active));
+        g.setColour (bright);
+        g.drawFittedText (l.route, x, y, routeWidth, lineHeight, juce::Justification::centredLeft, 1, 0.8f);
+        x += routeWidth + gap;
+        g.setFont (font (12.0f));
+        g.setColour (dim);
+        g.drawFittedText (l.where, x, y, whereWidth, lineHeight, juce::Justification::centredLeft, 1, 0.8f);
+        x += whereWidth + gap;
+        g.setColour (bright);
+        g.drawFittedText (l.value, x, y, valueWidth, lineHeight, juce::Justification::centredLeft, 1, 0.8f);
+        x += valueWidth + gap;
+
+        // 状態: 効いていれば印つきで、効かなければ理由を薄く
+        if (l.active)
+        {
+            g.setColour (colours::cyan);
+            g.fillEllipse (static_cast<float> (x), static_cast<float> (y + lineHeight / 2 - 3), 6.0f, 6.0f);
+        }
+
+        g.setColour (l.active ? colours::text : dim);
+        g.drawFittedText (l.status, x + 12, y, width - x - 12, lineHeight, juce::Justification::centredLeft, 1, 0.8f);
     }
 }
 

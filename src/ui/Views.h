@@ -12,6 +12,8 @@ class Page : public juce::Component
 {
 public:
     Section& add (const juce::String& title, float weight, bool newRow);
+    /** このページのセクションのタイトルを詰める (Section::setCompactTitle)。add より前に呼ぶ。 */
+    void setCompact (bool c) { compact = c; }
     void resized() override;
     int layout (int width, bool apply);
 
@@ -24,6 +26,7 @@ protected:
     };
 
     std::vector<Cell> cells;
+    bool compact = false;
 };
 
 /** Trance Gate のステップ編集グリッド。クリックで ON/OFF、縦ドラッグで高さ (音量) を変える。 */
@@ -135,6 +138,44 @@ private:
 
 /** Advanced 表示: OSC / Filter & Mod / Modulation / Performance / FX / Rhythm / Macros (SPEC §9.2 / §13)。
     下端に、Mod Matrix のソースのチップの列を置く (どのタブのノブへもドラッグできる)。 */
+/** Modulation タブ (D-096 (20)): 上端のサブタブ (Sources / Matrix / Fixed) と、選んだ 1 画面。
+    どの画面もタブの中に収まり、スクロールしない。サブタブの選択は表示だけの状態 (保存しない。開くたびに Matrix)。 */
+class ModulationTab final : public juce::Component
+{
+public:
+    enum class Sub { sources, matrix, fixed };
+
+    ModulationTab (Page& sources, ModMatrixEditor& matrix, FixedRoutesView& fixed);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    void show (Sub);
+    Sub shown() const noexcept { return current; }
+
+    /** タイマーから呼ぶ: Matrix のボタンのルートの数。 */
+    void refresh (int routeCount);
+
+    static constexpr int barHeight = 34;        // サブタブの帯
+    static constexpr int panelPadding = 10;     // Matrix と Fixed の枠の内側の余白
+
+    juce::TextButton& button (Sub sub) noexcept { return sub == Sub::sources ? sourcesButton : (sub == Sub::matrix ? matrixButton : fixedButton); }
+    /** 選んだ画面の部品 (Sources は Page、Matrix と Fixed は枠の中の部品)。 */
+    juce::Component& content (Sub sub) noexcept;
+    juce::Label& hintLabel() noexcept { return hint; }
+
+private:
+    juce::Rectangle<int> body() const { return getLocalBounds().withTrimmedTop (barHeight); }
+
+    Page& sourcesPage;
+    ModMatrixEditor& matrixEditor;
+    FixedRoutesView& fixedView;
+    juce::TextButton sourcesButton { "Sources" }, matrixButton { "Matrix" }, fixedButton { "Fixed" };
+    juce::Label hint;
+    Sub current = Sub::matrix;
+    int shownCount = -1;
+};
+
 class AdvancedView final : public juce::Component
 {
 public:
@@ -150,10 +191,11 @@ public:
         tabs.setBounds (area);
     }
 
-    /** Modulation タブを、下端 (固定の変調の一覧) が見える位置までスクロールする (スクリーンショット用)。 */
-    void scrollModulationToEnd() { viewports[modulationTab].setViewPosition (0, juce::jmax (0, modPage.getHeight() - viewports[modulationTab].getHeight())); }
-
     ModMatrixEditor& matrixEditor() noexcept { return modMatrix; }
+    ModulationTab& modulationView() noexcept { return modulationTabView; }
+    /** タブの中身の表示領域 (テスト用): Modulation 以外のタブは Viewport。中身の高さがこれを超えると縦にスクロールする。 */
+    juce::Viewport& pageViewport (int pageIndex) noexcept { return viewports[pageIndex]; }
+    static constexpr int numScrollPages = 5;    // OSC、Filter & Mod、Performance、FX、Rhythm
     ModSourceBar& modSourceBar() noexcept { return sourceBar; }
     FixedRoutesView& fixedRoutesView() noexcept { return fixedRoutes; }
     void refresh();
@@ -176,12 +218,13 @@ private:
     PolyBriskAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& apvts;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
-    static constexpr int numPages = 6;
-    Page oscPage, filterPage, modPage, performancePage, fxPage, rhythmPage;
+    static constexpr int numPages = numScrollPages;
+    Page oscPage, filterPage, sourcesPage, performancePage, fxPage, rhythmPage;
     juce::Viewport viewports[numPages];
     MacroEditor macroEditor;
     GateGrid gateGrid;
     static constexpr int envelopeDisplayHeight = 104;
+    static constexpr int sourceGraphHeight = 96;    // Sources の画面の波形とエンベロープの図 (2 段が、スクロールなしで収まる高さ)
 
     juce::ComboBox gatePattern;
     LabeledControl gatePatternBox { "Pattern", gatePattern };
@@ -200,7 +243,7 @@ private:
     ParamChoice* lfo2Division = nullptr;
     Section* modLfo1Section = nullptr;
     Section* lfo2Section = nullptr;
-    Section* matrixSection = nullptr;
+    ModulationTab modulationTabView { sourcesPage, modMatrix, fixedRoutes };
     int shownLfo2Sync = -1, shownModLfo1Sync = -1;
     OscControls oscA, oscB;
     /** 2 つのボタンを縦に重ねて 1 つの枠に置く (Undo / Random)。 */

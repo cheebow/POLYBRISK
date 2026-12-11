@@ -185,9 +185,19 @@ Mod Wheel のビブラートとは別に動きます。Sync を ON にして > C
 
 ### Modulation
 
-![Modulation タブ（LFO 2 でフィルターを揺らし、Mod Envelope 1 で OSC B の音程を動かす例）](images/guide/polybrisk-modulation.png)
+![Modulation タブの Matrix（LFO 2 でフィルターを揺らし、Mod Envelope 1 で OSC B の音程を動かす例）](images/guide/polybrisk-modulation.png)
 
 Modulation タブでは、**どのソース（動かす側）で、どの設定（行き先）を、どれだけ動かすか**を自由に組めます。この組み合わせを**ルート**と呼び、1 つの音色に 16 個まで作れます。ルートは音色の一部で、プリセットと DAW のプロジェクトに保存されます。
+
+Modulation タブは、上の 3 つのボタンで画面を切り替えます（どの画面もスクロールしません）。
+
+| 画面 | 内容 |
+|---|---|
+| **Sources** | LFO 1・LFO 2 と Mod Envelope 1・2 の設定と、その形の表示 |
+| **Matrix** | ルートの一覧（16 個まで 1 画面に並びます）。タブを開くと、まずこの画面です。ボタンにはルートの数が出ます（`Matrix (3)`） |
+| **Fixed** | はじめから決まっている変調の表（下） |
+
+画面の下端のソースの列は、どの画面・どのタブでも同じ場所にあります。
 
 Filter & Mod タブなどにある、はじめから決まっている変調（Filter Envelope → Cutoff、LFO の 4 つの行き先、ベロシティ、Key Track、ホイールのビブラートなど）は、今までどおりそのまま働きます。ルートは、それに**足されます**。ルートが 1 つもない音色は、これまでと同じ音です。
 
@@ -214,9 +224,9 @@ Filter & Mod タブなどにある、はじめから決まっている変調（F
 1. **ドラッグ**: 画面の下端のソース（`LFO 2` など）を、動かしたいノブの上までドラッグして離します。行き先になれるノブは、ドラッグ中に水色に光ります。
 2. **ノブを右クリック** → **Add Modulation** → ソースを選びます。
 3. **下端のソースをクリック** → 行き先を選びます。
-4. Modulation タブの **+ Add route** で空の行を足し、Source と Destination を選びます。
+4. Modulation タブの Matrix の画面の **+ Add route** で空の行を足し、Source と Destination を選びます。
 
-できたルートは、Amount 25 % です。Modulation タブの **MATRIX** の一覧か、ノブの右クリックのメニューで調整します。
+できたルートは、Amount 25 % です。Matrix の画面で、足したばかりの行は少しの間だけ明るくなります。Matrix の一覧か、ノブの右クリックのメニューで調整します。
 
 | 列 | 内容 |
 |---|---|
@@ -227,7 +237,7 @@ Filter & Mod タブなどにある、はじめから決まっている変調（F
 | x | ルートを削除 |
 | Effect | 実際に動く幅（`±2.2 oct` など）。**ルートが効いていないときは、理由がピンクで出ます**（`Reverb is off`、`OSC A is not a Pulse wave` など） |
 
-一覧の下の **FIXED MODULATION** は、はじめから決まっている変調と、その今の量です（見るだけ。量を変えるのは、それぞれのタブのノブです）。
+**Fixed** の画面は、はじめから決まっている変調の表です（見るだけ）。行ごとに、**どのタブのどのノブで決めるか**（`Filter & Mod > Filter > Key Track` など）、今の値、効いているか（`Active`）を示します。効いていなければ、`Off (0)` か、その理由（`Transient is off`、`No OSC plays a Pulse wave` など）が出ます。Matrix のルートは、同じ行き先のこの変調に足されます。
 
 **使い方の例**
 

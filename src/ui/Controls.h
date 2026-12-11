@@ -304,14 +304,14 @@ public:
     /** 任意のコンポーネントを並びに加える (所有はしない)。width が 0 以下なら行の幅いっぱいに広げる。 */
     void addCustom (juce::Component& component, int width, int height);
 
-    /** addCustom で加えた部品の高さを変える (中身の行数で高さが変わる部品)。変わったら true (呼び出し側が並べ直す)。 */
-    bool setCustomHeight (juce::Component& component, int height);
-
     /** 幅 width で並べたときに必要な高さ。 */
     int heightFor (int width) const;
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    /** タイトルと中身の間を 6 px 詰める (行の多いページを、スクロールなしで収めるため。FX タブ。D-096 (20))。 */
+    void setCompactTitle (bool compact) { contentTop = compact ? titleHeight - 2 : titleHeight + 4; }
 
     static constexpr int titleHeight = 26;
     static constexpr int padding = 10;
@@ -330,6 +330,7 @@ private:
     juce::String title;
     std::vector<Item> items;
     std::vector<std::unique_ptr<juce::Component>> owned;
+    int contentTop = titleHeight + 4;
 };
 
 // --- ホスト (DAW) のキー操作を横取りしないための仕組み (D-076) ---------------------------------------------

@@ -76,9 +76,12 @@ public:
     /** タイマーから呼ぶ: 効かない理由 (パラメーターで変わる) を更新する。 */
     void refresh();
 
-    static constexpr int rowHeight = 27, headerHeight = 22;
-    /** いまの行数で必要な高さ (行がなければ、案内の 1 行ぶん)。 */
-    int heightNeeded() const noexcept { return headerHeight + juce::jmax (1, shownCount) * rowHeight + 40; }
+    static constexpr int rowHeight = 27, headerHeight = 22, footerHeight = 40;
+    /** 16 行と、その下の Add route の行が入る高さ。Modulation タブの Matrix の画面は、これより低くしない (スクロールしない)。 */
+    static constexpr int fullHeight = headerHeight + mod::maxRoutes * rowHeight + footerHeight;
+
+    /** 足したばかりの行 (短い間だけ明るくする。なければ -1)。 */
+    int highlightedRow() const noexcept { return highlightRow; }
 
     /** 行の部品 (テスト用)。 */
     struct Row
@@ -91,7 +94,7 @@ public:
 
     Row& row (int index) { return *rows[static_cast<size_t> (index)]; }
     juce::TextButton& addButton() noexcept { return add; }
-    int numShownRows() const noexcept { return shownCount; }
+    int numShownRows() const noexcept { return juce::jmax (0, shownCount); }
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { sync(); }
@@ -103,11 +106,15 @@ private:
     juce::TextButton add { "+ Add route" }, clear { "Clear all" };
     juce::Label count;
     std::vector<mod::Route> shown;
-    int shownCount = 0;
+    int shownCount = -1;     // -1: まだ一度も同期していない (最初の同期では、行を明るくしない)
     bool syncing = false;
+    int highlightRow = -1;
+    juce::uint32 highlightStart = 0;
+    static constexpr juce::uint32 highlightMs = 1500;
 };
 
-/** 固定の変調 (Matrix を通らない作り付けの配線) の一覧。読むだけ。量は、いまのパラメーターの値。 */
+/** 固定の変調 (Matrix を通らない作り付けの配線) の一覧。読むだけ。
+    1 行に、経路、その設定のある場所 (タブ › セクション › ノブ)、いまの値、効いているか (効かなければ理由)。 */
 class FixedRoutesView final : public juce::Component
 {
 public:
@@ -116,16 +123,30 @@ public:
     void paint (juce::Graphics&) override;
     void refresh();
 
-    static constexpr int preferredHeight = 132;
+    struct Line
+    {
+        juce::String route, where, value, status;
+        bool active = false;
+
+        bool operator== (const Line& o) const noexcept
+        {
+            return route == o.route && where == o.where && value == o.value && status == o.status && active == o.active;
+        }
+        bool operator!= (const Line& o) const noexcept { return ! (*this == o); }
+    };
+
+    static constexpr int noteHeight = 26, headerHeight = 22, lineHeight = 24;
+    static constexpr int numLines = 18;
+    static constexpr int fullHeight = noteHeight + headerHeight + numLines * lineHeight;
 
     /** いま表示している行 (テスト用)。 */
-    const juce::StringArray& lines() const noexcept { return shownLines; }
+    const std::vector<Line>& lines() const noexcept { return shownLines; }
 
 private:
-    juce::StringArray build() const;
+    std::vector<Line> build() const;
 
     PolyBriskAudioProcessor& processor;
-    juce::StringArray shownLines;
+    std::vector<Line> shownLines;
 };
 
 } // namespace polybrisk::ui
