@@ -4,6 +4,7 @@
 
 #include "rhythm/GatePattern.h"
 #include "state/MacroEngine.h"
+#include "synth/ModMatrix.h"
 
 #include <array>
 #include <functional>
@@ -61,6 +62,29 @@ public:
 
     macro::Snapshot buildSnapshot() const;
 
+    // --- Mod Matrix のルート (ホストパラメーターにはしない。D-096、SPEC §7.8) ---
+    std::vector<mod::Route> getModRoutes() const;
+
+    /** ルートを末尾に足す。一杯 (mod::maxRoutes) なら -1、そうでなければ足した位置。Amount は -1..+1 に収める。
+        ソースや行き先が none のルート (編集の途中) も置ける (音には効かない)。 */
+    int addModRoute (const mod::Route& route);
+
+    /** その位置のルートを書き換える。位置が範囲の外なら何もしない。同じ内容なら通知しない。 */
+    void setModRoute (int index, const mod::Route& route);
+    void removeModRoute (int index);
+    void clearModRoutes();
+
+    /** オーディオスレッドへ渡す表。編集の途中のルートも位置を保って入れる (エンジンが、効くものだけを評価する)。 */
+    mod::RouteTable buildRouteTable() const;
+
+    /** ルートがなければ、無効なツリー (保存する側は、そのとき何も書かない)。 */
+    juce::ValueTree modMatrixToTree() const;
+
+    /** 項目がなければ、ルートなしにする。知らないソース・行き先のルートは読み飛ばす。 */
+    void modMatrixFromTree (const juce::ValueTree& tree);
+
+    static const juce::Identifier modMatrixType;
+
     // --- Trance Gate のパターン (ホストパラメーターにはしない。追加仕様 §3.1 / §7) ---
     GatePattern getGatePattern() const;
     juce::String getGatePatternName() const;
@@ -112,6 +136,7 @@ private:
 
     mutable juce::CriticalSection lock;
     std::array<MacroConfig, macro::numMacros> macros;
+    std::vector<mod::Route> modRoutes;
     GatePattern gatePattern;
     juce::String gatePatternName;
     bool gatePatternEdited = false;

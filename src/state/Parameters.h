@@ -16,6 +16,9 @@ namespace polybrisk::params
     パラメーターを追加するリリースでは、新規分にのみ大きい値を与える。 */
 inline constexpr int versionHint = 1;
 
+/** Mod Matrix と一緒に足したパラメーター (LFO 2、Mod Envelope 1・2) の versionHint (D-096)。既存の 140 個は 1 のまま。 */
+inline constexpr int versionHintModMatrix = 2;
+
 struct OscIds
 {
     const char* enabled;
@@ -98,6 +101,25 @@ inline constexpr const char* lfoPitch = "lfo.pitch";
 inline constexpr const char* lfoAmp = "lfo.amp";
 
 inline constexpr const char* macros[4] = { "macro.1", "macro.2", "macro.3", "macro.4" };
+
+// --- Mod Matrix のソース: LFO 2、Mod Envelope 1・2 (D-096)。登録簿では末尾 (preset.level の後) ---
+inline constexpr const char* lfo2Wave = "lfo2.wave";
+inline constexpr const char* lfo2Sync = "lfo2.sync";
+inline constexpr const char* lfo2Rate = "lfo2.rate";
+inline constexpr const char* lfo2Division = "lfo2.division";
+inline constexpr const char* lfo2Scope = "lfo2.scope";
+inline constexpr const char* lfo2Trigger = "lfo2.trigger";
+
+struct EnvIds
+{
+    const char* attack;
+    const char* decay;
+    const char* sustain;
+    const char* release;
+};
+
+inline constexpr EnvIds modEnvs[2] = { { "modEnv1.attack", "modEnv1.decay", "modEnv1.sustain", "modEnv1.release" },
+                                       { "modEnv2.attack", "modEnv2.decay", "modEnv2.sustain", "modEnv2.release" } };
 
 // --- FX (SPEC §8) ---
 inline constexpr const char* fxBypass = "fx.bypass";
@@ -196,7 +218,17 @@ struct Definition
     const char* unit;
     std::span<const char* const> choices;
     bool macroAssignable;
+    int versionHint = params::versionHint;   // AU のパラメーターの順序。追加した版ごとに大きい値 (既存のものは変えない)
 };
+
+/** 0.1.2 より後に足したパラメーターか。こうしたパラメーターは、既定値のときは状態にもプリセットにも書かない (D-096):
+    新しい機能を使っていない音色のファイルは、0.1.2 が書くものと同じ内容になり、読む側は欠けた値を既定値で補う。 */
+inline constexpr bool isLaterAddition (const Definition& definition) noexcept { return definition.versionHint > versionHint; }
+
+/** 保存するときに、このパラメーターを省くか (後から足したもので、値が既定値)。
+    スキューのあるパラメーターは、既定値を設定しても、正規化を往復した値が最後の桁で違うことがあるので、
+    正規化した値で 1e-6 より近ければ既定値とみなす (読み直すと、ちょうど既定値になる。音に違いはない)。 */
+bool omitWhenSaving (const Definition& definition, float realValue) noexcept;
 
 /** 実装済みの全パラメーター定義。 */
 std::span<const Definition> all() noexcept;

@@ -9,6 +9,7 @@ namespace polybrisk
 const juce::Identifier MetaState::macrosType { "MACROS" };
 const juce::Identifier MetaState::rhythmType { "RHYTHM" };
 const juce::Identifier MetaState::presetType { "PRESET" };
+const juce::Identifier MetaState::modMatrixType { "MODMATRIX" };
 
 namespace
 {
@@ -21,6 +22,27 @@ const juce::Identifier targetProperty { "target" };
 const juce::Identifier deltaMinProperty { "deltaMin" };
 const juce::Identifier deltaMaxProperty { "deltaMax" };
 const juce::Identifier curveProperty { "curve" };
+const juce::Identifier routeType { "ROUTE" };
+const juce::Identifier sourceProperty { "source" };
+const juce::Identifier destProperty { "dest" };
+const juce::Identifier amountProperty { "amount" };
+const juce::Identifier polarityProperty { "polarity" };
+const juce::Identifier enabledProperty { "enabled" };
+const char* const bipolarText = "bipolar";
+const char* const unipolarText = "unipolar";
+
+mod::Route tidyRoute (mod::Route route) noexcept
+{
+    route.amount = std::isfinite (route.amount) ? juce::jlimit (-1.0f, 1.0f, route.amount) : 0.0f;
+
+    if (static_cast<int> (route.source) >= mod::numSources)
+        route.source = mod::Source::none;
+
+    if (static_cast<int> (route.dest) >= mod::numDests)
+        route.dest = mod::Dest::none;
+
+    return route;
+}
 
 bool validIndex (int index) noexcept { return index >= 0 && index < macro::numMacros; }
 
@@ -211,6 +233,155 @@ void MetaState::reset()
 
         for (int i = 0; i < macro::numMacros; ++i)
             macros[static_cast<size_t> (i)] = { defaultMacroName (i), -1, {} };
+
+        modRoutes.clear();
+    }
+
+    notifyChanged();
+}
+
+// ---------------------------------------------------------------------------
+// Mod Matrix のルート
+// ---------------------------------------------------------------------------
+std::vector<mod::Route> MetaState::getModRoutes() const
+{
+    const juce::ScopedLock sl (lock);
+    return modRoutes;
+}
+
+int MetaState::addModRoute (const mod::Route& route)
+{
+    int index = -1;
+
+    {
+        const juce::ScopedLock sl (lock);
+
+        if (static_cast<int> (modRoutes.size()) >= mod::maxRoutes)
+            return -1;
+
+        modRoutes.push_back (tidyRoute (route));
+        index = static_cast<int> (modRoutes.size()) - 1;
+    }
+
+    notifyChanged();
+    return index;
+}
+
+void MetaState::setModRoute (int index, const mod::Route& route)
+{
+    {
+        const juce::ScopedLock sl (lock);
+
+        if (index < 0 || index >= static_cast<int> (modRoutes.size()) || modRoutes[static_cast<size_t> (index)] == tidyRoute (route))
+            return;
+
+        modRoutes[static_cast<size_t> (index)] = tidyRoute (route);
+    }
+
+    notifyChanged();
+}
+
+void MetaState::removeModRoute (int index)
+{
+    {
+        const juce::ScopedLock sl (lock);
+
+        if (index < 0 || index >= static_cast<int> (modRoutes.size()))
+            return;
+
+        modRoutes.erase (modRoutes.begin() + index);
+    }
+
+    notifyChanged();
+}
+
+void MetaState::clearModRoutes()
+{
+    {
+        const juce::ScopedLock sl (lock);
+
+        if (modRoutes.empty())
+            return;
+
+        modRoutes.clear();
+    }
+
+    notifyChanged();
+}
+
+mod::RouteTable MetaState::buildRouteTable() const
+{
+    const juce::ScopedLock sl (lock);
+    mod::RouteTable table;
+
+    for (const auto& route : modRoutes)
+        if (table.count < mod::maxRoutes)
+            table.routes[static_cast<size_t> (table.count++)] = route;
+
+    return table;
+}
+
+juce::ValueTree MetaState::modMatrixToTree() const
+{
+    const juce::ScopedLock sl (lock);
+
+    if (modRoutes.empty())
+        return {};
+
+    juce::ValueTree tree { modMatrixType };
+
+    for (const auto& route : modRoutes)
+    {
+        juce::ValueTree child { routeType };
+        child.setProperty (sourceProperty, mod::info (route.source).id, nullptr);
+        child.setProperty (destProperty, mod::info (route.dest).id, nullptr);
+        child.setProperty (amountProperty, static_cast<double> (route.amount), nullptr);
+        child.setProperty (polarityProperty, route.bipolar ? bipolarText : unipolarText, nullptr);
+        child.setProperty (enabledProperty, route.enabled, nullptr);
+        tree.appendChild (child, nullptr);
+    }
+
+    return tree;
+}
+
+void MetaState::modMatrixFromTree (const juce::ValueTree& tree)
+{
+    std::vector<mod::Route> loaded;
+
+    if (tree.isValid() && tree.hasType (modMatrixType))
+    {
+        for (const auto& child : tree)
+        {
+            if (! child.hasType (routeType) || static_cast<int> (loaded.size()) >= mod::maxRoutes)
+                continue;
+
+            // 空の文字列は「まだ選んでいない」。知らない名前 (後の版のソース・行き先) のルートは、読み飛ばす
+            const auto sourceId = child.getProperty (sourceProperty).toString();
+            const auto destId = child.getProperty (destProperty).toString();
+            mod::Route route;
+            route.source = mod::sourceFromId (sourceId.toRawUTF8());
+            route.dest = mod::destFromId (destId.toRawUTF8());
+
+            if ((sourceId.isNotEmpty() && route.source == mod::Source::none) || (destId.isNotEmpty() && route.dest == mod::Dest::none))
+                continue;
+
+            route.amount = finiteOr (numberOr (child.getProperty (amountProperty), 0.0), 0.0f);
+
+            // Polarity がなければ、ソースの自然な範囲 (LFO と Key Track は両極)
+            const auto polarity = child.getProperty (polarityProperty).toString();
+            route.bipolar = polarity == bipolarText || (polarity != unipolarText && mod::info (route.source).bipolar);
+            route.enabled = intOr (child.getProperty (enabledProperty), 1) != 0;
+            loaded.push_back (tidyRoute (route));
+        }
+    }
+
+    {
+        const juce::ScopedLock sl (lock);
+
+        if (modRoutes == loaded)
+            return;     // ルートのない音色どうしの切り替えでは、何も通知しない (これまでと同じ通知の列)
+
+        modRoutes = loaded;
     }
 
     notifyChanged();

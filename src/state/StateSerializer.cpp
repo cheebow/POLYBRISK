@@ -29,6 +29,9 @@ juce::ValueTree toTree (juce::AudioProcessorValueTreeState& apvts, const MetaSta
     {
         if (const auto* raw = apvts.getRawParameterValue (d.id))
         {
+            if (params::omitWhenSaving (d, raw->load()))
+                continue;   // 後から足したパラメーターの既定値は書かない (読む側が既定値で補う。D-096)
+
             juce::ValueTree p { paramType };
             p.setProperty (idProperty, juce::String (d.id), nullptr);
             p.setProperty (valueProperty, static_cast<double> (raw->load()), nullptr);
@@ -42,6 +45,11 @@ juce::ValueTree toTree (juce::AudioProcessorValueTreeState& apvts, const MetaSta
     metaTree.appendChild (meta.toTree(), nullptr);
     metaTree.appendChild (meta.rhythmToTree(), nullptr);
     metaTree.appendChild (meta.presetToTree(), nullptr);
+
+    // Mod Matrix のルートは、あるときだけ書く (D-096)。前の版 (0.1.2 以前) は、META の知らない子を無視する
+    if (const auto modMatrix = meta.modMatrixToTree(); modMatrix.isValid())
+        metaTree.appendChild (modMatrix, nullptr);
+
     root.appendChild (metaTree, nullptr);
     return root;
 }
@@ -224,8 +232,28 @@ bool validGateLane (const juce::var& v)
 bool validateMeta (const juce::ValueTree& meta)
 {
     if (countChildren (meta, MetaState::macrosType) > 1 || countChildren (meta, MetaState::rhythmType) > 1
-        || countChildren (meta, MetaState::presetType) > 1)
+        || countChildren (meta, MetaState::presetType) > 1 || countChildren (meta, MetaState::modMatrixType) > 1)
         return false;
+
+    // Mod Matrix (D-096): ROUTE だけ。source / dest / polarity は文字列、amount は数値、enabled は真偽。
+    // 知らない名前のソース・行き先 (後の版のもの) は壊れているとはせず、MetaState がそのルートを読み飛ばす
+    if (const auto modMatrix = meta.getChildWithName (MetaState::modMatrixType); modMatrix.isValid())
+    {
+        for (const auto& route : modMatrix)
+        {
+            double number = 0.0;
+
+            if (! route.hasType ("ROUTE"))
+                return false;
+
+            for (const char* text : { "source", "dest", "polarity" })
+                if (route.hasProperty (text) && ! route.getProperty (text).isString())
+                    return false;
+
+            if (readNumber (route.getProperty ("amount"), number, true) == Read::bad || readBool (route.getProperty ("enabled")) == Read::bad)
+                return false;
+        }
+    }
 
     if (const auto macros = meta.getChildWithName (MetaState::macrosType); macros.isValid())
     {
@@ -327,6 +355,9 @@ bool fromTree (const juce::ValueTree& tree, juce::AudioProcessorValueTreeState& 
 
     // RHYTHM がない状態では既定のパターンに戻る (Gate / Arp 自体は、パラメーターの既定値が OFF なので OFF になる)
     meta.rhythmFromTree (metaTree.getChildWithName (MetaState::rhythmType));
+
+    // MODMATRIX がない状態 (0.1.2 以前、ルートのない音色) では、ルートなしになる
+    meta.modMatrixFromTree (metaTree.getChildWithName (MetaState::modMatrixType));
     meta.presetFromTree (metaTree.getChildWithName (MetaState::presetType));
     return true;
 }

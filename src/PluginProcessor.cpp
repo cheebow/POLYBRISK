@@ -165,14 +165,31 @@ PolyBriskAudioProcessor::PolyBriskAudioProcessor (const juce::File& presetRoot)
     {
         index.macros[m] = at (ids::macros[m]);
         pendingMacroValue[m].store (-1.0f);
+        macroEffectiveForUi[m].store (0.5f);
     }
+
+    index.lfo2Wave = at (ids::lfo2Wave);
+    index.lfo2Sync = at (ids::lfo2Sync);
+    index.lfo2Rate = at (ids::lfo2Rate);
+    index.lfo2Division = at (ids::lfo2Division);
+    index.lfo2Scope = at (ids::lfo2Scope);
+    index.lfo2Trigger = at (ids::lfo2Trigger);
+
+    for (size_t e = 0; e < index.modEnv.size(); ++e)
+        index.modEnv[e] = { at (ids::modEnvs[e].attack), at (ids::modEnvs[e].decay), at (ids::modEnvs[e].sustain), at (ids::modEnvs[e].release) };
+
+    // Mod Matrix の Global の行き先は、同じ ID のパラメーターの正規化した値に足す (D-096)
+    for (int d = 0; d < polybrisk::mod::numParamDests; ++d)
+        index.modParamDest[static_cast<size_t> (d)] = at (polybrisk::mod::dests[static_cast<size_t> (polybrisk::mod::firstParamDest + d)].parameterId);
+
+    engine.setGlobalModSink (this);
 
     // Output Gain は音色の一部ではない (プリセットに保存しない) ので、動かしても Dirty にしない (D-055)
     for (const auto& d : definitions)
         if (juce::String (d.id) != ids::outputGain)
             apvts.addParameterListener (d.id, this);
 
-    // マクロの割当・Gate パターンの編集は「音色の変更」。スナップショットを作り直し、Dirty にする
+    // マクロの割当・Gate パターン・Mod Matrix のルートの編集は「音色の変更」。スナップショットを作り直し、Dirty にする
     meta.onChange = [this]
     {
         pushMacroSnapshot();
@@ -243,11 +260,13 @@ void PolyBriskAudioProcessor::pushMacroSnapshot()
 {
     const auto snapshot = meta.buildSnapshot();   // ここで組み立て、ロック中はコピーだけ
     const auto pattern = meta.getGatePattern();
+    const auto routes = meta.buildRouteTable();
 
     {
         const juce::SpinLock::ScopedLockType sl (snapshotLock);
         pendingSnapshot = snapshot;
         pendingGatePattern = pattern;
+        pendingRoutes = routes;
     }
 
     snapshotDirty.store (true);
@@ -315,10 +334,9 @@ float PolyBriskAudioProcessor::getEffectiveValue (int parameterIndex) const noex
 // ---------------------------------------------------------------------------
 // オーディオスレッド
 // ---------------------------------------------------------------------------
-void PolyBriskAudioProcessor::computeEffectiveValues (int numSamples) noexcept
+void PolyBriskAudioProcessor::readBaseValues (int numSamples) noexcept
 {
     namespace macro = polybrisk::macro;
-    const auto definitions = polybrisk::params::all();
 
     // 新しいマクロ設定があれば取り込む。取れなければ次のブロックに回す (待たない)。
     if (snapshotDirty.load (std::memory_order_acquire))
@@ -329,18 +347,19 @@ void PolyBriskAudioProcessor::computeEffectiveValues (int numSamples) noexcept
         {
             activeSnapshot = pendingSnapshot;
             activeGatePattern = pendingGatePattern;
+            activeRoutes = pendingRoutes;
             snapshotDirty.store (false, std::memory_order_release);
         }
     }
 
-    // Base 値
+    // Base 値 (このブロックのあいだ、同じ値を使う)
     for (size_t i = 0; i < rawValues.size(); ++i)
-        effective[i] = rawValues[i]->load (std::memory_order_relaxed);
+        base[i] = rawValues[i]->load (std::memory_order_relaxed);
 
     // マクロの現在値 (CC で動かした直後は、パラメーターへ反映されるまで CC の値を使う)
     const float smoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (std::max (1, numSamples))
                                                                 / (macroSmoothingSeconds * currentSampleRate)));
-    std::array<float, macro::numMacros> macroValues {};
+    auto& macroValues = macroBase;
 
     if (macroCcResetRequested.exchange (false, std::memory_order_relaxed))
         for (auto& runtime : macroRuntime)
@@ -349,7 +368,7 @@ void PolyBriskAudioProcessor::computeEffectiveValues (int numSamples) noexcept
     for (size_t m = 0; m < macroValues.size(); ++m)
     {
         auto& runtime = macroRuntime[m];
-        const float raw = effective[static_cast<size_t> (index.macros[m])];
+        const float raw = base[static_cast<size_t> (index.macros[m])];
 
         if (runtime.ccActive && ! juce::exactlyEqual (raw, runtime.rawAtCc))
             runtime.ccActive = false;   // ホスト / UI / 同期によってパラメーターが動いた
@@ -369,6 +388,26 @@ void PolyBriskAudioProcessor::computeEffectiveValues (int numSamples) noexcept
     }
 
     macrosInitialised = true;
+}
+
+void PolyBriskAudioProcessor::computeEffectiveValues (const polybrisk::mod::GlobalOffsets& offsets) noexcept
+{
+    namespace macro = polybrisk::macro;
+    const auto definitions = polybrisk::params::all();
+
+    for (size_t i = 0; i < rawValues.size(); ++i)
+        effective[i] = base[i];
+
+    // マクロの実効値 = 基準値 + Mod Matrix の足し分 (足し分がなければ、基準値そのもの)。割当は、実効値で計算する
+    std::array<float, macro::numMacros> macroValues = macroBase;
+
+    for (size_t m = 0; m < macroValues.size(); ++m)
+    {
+        if (! juce::exactlyEqual (offsets.macro[m], 0.0f))
+            macroValues[m] = juce::jlimit (0.0f, 1.0f, macroValues[m] + offsets.macro[m]);
+
+        macroEffectiveForUi[m].store (macroValues[m], std::memory_order_relaxed);
+    }
 
     // Effective = clamp (Base + Σ delta)。正規化空間で合成してから実値へ戻す (SPEC §10.2)
     for (int e = 0; e < activeSnapshot.numEntries; ++e)
@@ -399,12 +438,31 @@ void PolyBriskAudioProcessor::computeEffectiveValues (int numSamples) noexcept
             continue;   // ニュートラルでは Base 値をそのまま使う (変換の丸めも入れない)
 
         const auto& definition = definitions[static_cast<size_t> (target)];
-        const float base = polybrisk::params::toNormalised (definition, effective[static_cast<size_t> (target)]);
-        effective[static_cast<size_t> (target)] = polybrisk::params::fromNormalised (definition, juce::jlimit (0.0f, 1.0f, base + sum));
+        const float baseNormalised = polybrisk::params::toNormalised (definition, effective[static_cast<size_t> (target)]);
+        effective[static_cast<size_t> (target)] = polybrisk::params::fromNormalised (definition, juce::jlimit (0.0f, 1.0f, baseNormalised + sum));
+    }
+
+    // Mod Matrix の Global の行き先: マクロの割当の後の値に、正規化した空間で足す (足し分がなければ触れない)
+    for (size_t d = 0; d < offsets.param.size(); ++d)
+    {
+        if (juce::exactlyEqual (offsets.param[d], 0.0f))
+            continue;
+
+        const auto target = static_cast<size_t> (index.modParamDest[d]);
+        const auto& definition = definitions[target];
+        const float normalised = polybrisk::params::toNormalised (definition, effective[target]);
+        effective[target] = polybrisk::params::fromNormalised (definition, juce::jlimit (0.0f, 1.0f, normalised + offsets.param[d]));
     }
 
     for (size_t i = 0; i < rawValues.size(); ++i)
         effectiveForUi[i].store (effective[i], std::memory_order_relaxed);
+}
+
+void PolyBriskAudioProcessor::applyGlobalModulation (const polybrisk::mod::GlobalOffsets& offsets, polybrisk::EngineParams& params) noexcept
+{
+    // オーディオスレッド (エンジンのコントロール周期から)。このブロックの基準値に、新しい足し分を適用し直す
+    computeEffectiveValues (offsets);
+    params = makeEngineParams();
 }
 
 polybrisk::EngineParams PolyBriskAudioProcessor::makeEngineParams() const noexcept
@@ -490,6 +548,25 @@ polybrisk::EngineParams PolyBriskAudioProcessor::makeEngineParams() const noexce
     p.lfo.toPulseWidth = v (index.lfoPulseWidth) * 0.01f;
     p.lfo.toPitchCents = v (index.lfoPitch);
     p.lfo.toAmp = v (index.lfoAmp) * 0.01f;
+
+    // Mod Matrix (D-096)
+    p.mod.routes = activeRoutes;
+    p.mod.lfo2.wave = static_cast<polybrisk::LfoWave> (asInt (index.lfo2Wave));
+    p.mod.lfo2.sync = on (index.lfo2Sync);
+    p.mod.lfo2.rateHz = v (index.lfo2Rate);
+    p.mod.lfo2.divisionBeats = polybrisk::params::lfoDivisionBeats (asInt (index.lfo2Division));
+    p.mod.lfo2.voiceScope = asInt (index.lfo2Scope) == 0;
+    p.mod.lfo2.retrigger = asInt (index.lfo2Trigger) == 1;
+
+    for (size_t e = 0; e < p.mod.env.size(); ++e)
+    {
+        p.mod.env[e].attack = v (index.modEnv[e].attack) * 0.001f;
+        p.mod.env[e].decay = v (index.modEnv[e].decay) * 0.001f;
+        p.mod.env[e].sustain = v (index.modEnv[e].sustain) * 0.01f;
+        p.mod.env[e].release = v (index.modEnv[e].release) * 0.001f;
+    }
+
+    p.mod.macroValues = macroBase;
 
     auto& fx = p.fx;
     fx.bypassAll = on (index.fxBypass);
@@ -867,7 +944,8 @@ void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     if (soundReplaced.exchange (false) && engine.restartSmoothingIfIdle())
         macrosInitialised = false;
 
-    computeEffectiveValues (numSamples);
+    readBaseValues (numSamples);
+    computeEffectiveValues (engine.getGlobalOffsets());     // Mod Matrix の Global の足し分は、エンジンが直前に計算したもの
     engine.setParams (makeEngineParams());
 
     // ホストのトランスポート (JUCE に触れるのはここまで。DSP には POD で渡す)。

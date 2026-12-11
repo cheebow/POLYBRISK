@@ -202,6 +202,9 @@ juce::String toJson (juce::AudioProcessorValueTreeState& apvts, const MetaState&
 
         const float value = raw->load();
 
+        if (params::omitWhenSaving (d, value))
+            continue;   // 後から足したパラメーターの既定値は書かない (読む側が既定値で補う。D-096)
+
         switch (d.kind)
         {
             case params::Kind::toggle:
@@ -276,6 +279,25 @@ juce::String toJson (juce::AudioProcessorValueTreeState& apvts, const MetaState&
     if (gatePattern.isStereo())
         rhythm->setProperty ("gatePatternRight", toArray (gatePattern.right));
     root->setProperty ("rhythm", juce::var (rhythm));
+
+    // modMatrix: Mod Matrix のルート (D-096)。ルートがあるときだけ書く。前の版 (0.1.2 以前) は、知らないキーを無視する
+    if (const auto routes = meta.getModRoutes(); ! routes.empty())
+    {
+        juce::Array<juce::var> modMatrix;
+
+        for (const auto& route : routes)
+        {
+            auto* entry = new juce::DynamicObject();
+            entry->setProperty ("source", juce::String (mod::info (route.source).id));
+            entry->setProperty ("dest", juce::String (mod::info (route.dest).id));
+            entry->setProperty ("amount", juce::String (static_cast<double> (route.amount), 4).getDoubleValue());
+            entry->setProperty ("polarity", route.bipolar ? "bipolar" : "unipolar");
+            entry->setProperty ("enabled", route.enabled);
+            modMatrix.add (juce::var (entry));
+        }
+
+        root->setProperty ("modMatrix", modMatrix);
+    }
 
     return juce::JSON::toString (rootVar);
 }
@@ -409,6 +431,31 @@ juce::Result parse (const juce::String& jsonText, Parsed& result)
             rhythmTree.setProperty ("gatePatternEdited", static_cast<bool> (rhythm["gatePatternEdited"]), nullptr);
             metaTree.appendChild (rhythmTree, nullptr);
         }
+    }
+
+    // modMatrix: 配列でなければ、ルートなし。要素は、MetaState が読むときに整える (知らない名前・多すぎる分は読み飛ばす)
+    if (const auto* modMatrix = root["modMatrix"].getArray())
+    {
+        juce::ValueTree modTree { MetaState::modMatrixType };
+
+        for (const auto& entry : *modMatrix)
+        {
+            if (entry.getDynamicObject() == nullptr)
+                continue;
+
+            juce::ValueTree route { "ROUTE" };
+            route.setProperty ("source", entry["source"].toString(), nullptr);
+            route.setProperty ("dest", entry["dest"].toString(), nullptr);
+            route.setProperty ("amount", numberOr (entry["amount"], 0.0), nullptr);
+
+            if (entry["polarity"].isString())
+                route.setProperty ("polarity", entry["polarity"].toString(), nullptr);
+
+            route.setProperty ("enabled", entry["enabled"].isVoid() || static_cast<bool> (entry["enabled"]), nullptr);
+            modTree.appendChild (route, nullptr);
+        }
+
+        metaTree.appendChild (modTree, nullptr);
     }
 
     tree.appendChild (metaTree, nullptr);

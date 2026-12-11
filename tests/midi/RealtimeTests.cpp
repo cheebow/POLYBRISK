@@ -277,6 +277,52 @@ public:
             }
         }
 
+        beginTest ("Mod Matrix: a full table of routes (voice, FX and macro destinations) does not touch the heap in processBlock");
+        {
+            namespace mod = polybrisk::mod;
+            const TempFolder root;
+            auto owned = makeProcessor (root.folder, false);
+            auto& processor = *owned;
+            processor.getPresetManager().load (0);
+            auto& meta = processor.getMetaState();
+
+            // ソースと行き先をひと通り: 16 ルート
+            for (int i = 0; i < mod::maxRoutes; ++i)
+                meta.addModRoute ({ static_cast<mod::Source> (1 + i % (mod::numSources - 1)), static_cast<mod::Dest> (1 + (i * 11) % (mod::numDests - 1)),
+                                    i % 2 == 0 ? 0.4f : -0.3f, i % 3 == 0, true });
+
+            processor.setRateAndBufferSizeDetails (48000.0, 256);
+            processor.prepareToPlay (48000.0, 256);
+            juce::AudioBuffer<float> buffer (2, 2048);
+            juce::MidiBuffer notes, wheel, empty;
+            notes.addEvent (juce::MidiMessage::noteOn (1, 50, 0.9f), 0);
+            notes.addEvent (juce::MidiMessage::noteOn (1, 62, 0.4f), 5);
+            wheel.addEvent (juce::MidiMessage::controllerEvent (1, 1, 100), 3);
+            wheel.addEvent (juce::MidiMessage::channelPressureChange (1, 90), 9);
+            int heapEvents = 0;
+            float peak = 0.0f;
+
+            for (int pass = 0; pass < 40; ++pass)
+            {
+                // ルートの編集 (メッセージスレッド側) は、数える区間の外
+                if (pass == 20)
+                    meta.setModRoute (3, { mod::Source::lfo2, mod::Dest::delayMix, 0.5f, true, true });
+
+                for (const int n : { 256, 2048, 1, 37 })
+                {
+                    juce::AudioBuffer<float> view (buffer.getArrayOfWritePointers(), 2, n);
+                    auto& midi = pass == 0 && n == 256 ? notes : (pass % 7 == 3 && n == 37 ? wheel : empty);
+                    const AllocationWatch watch;
+                    processor.processBlock (view, midi);
+                    heapEvents += AllocationWatch::count();
+                    peak = std::max (peak, view.getMagnitude (0, n));
+                }
+            }
+
+            expectEquals (heapEvents, 0);
+            expect (peak > 0.01f);
+        }
+
         beginTest ("Every factory preset: no heap use in processBlock, also right after the preset is loaded");
         {
             const TempFolder root;

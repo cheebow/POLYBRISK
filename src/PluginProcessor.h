@@ -14,7 +14,8 @@
 class PolyBriskAudioProcessor final : public juce::AudioProcessor,
                                       private juce::AudioProcessorValueTreeState::Listener,
                                       private juce::MidiKeyboardState::Listener,
-                                      private juce::Timer
+                                      private juce::Timer,
+                                      private polybrisk::GlobalModSink
 {
 public:
     /** presetRoot を省略すると既定の場所 (Application Support/POLYBRISK) を使う。テストでは一時フォルダーを渡す。 */
@@ -111,8 +112,15 @@ public:
     /** Trance Gate がいま再生しているステップ (UI のインジケーター用。動作していなければ -1)。 */
     int getGateStep() const noexcept { return gateStepForUi.load (std::memory_order_relaxed); }
 
-    /** マクロ適用後の実効値 (実値)。UI の表示用。任意のスレッドから読める。 */
+    /** マクロと Mod Matrix (Global の行き先) を適用した後の実効値 (実値)。UI の表示用。任意のスレッドから読める。 */
     float getEffectiveValue (int parameterIndex) const noexcept;
+
+    /** Mod Matrix の画面の表示用 (任意のスレッド)。オーディオスレッドが書いた値を読むだけ (D-096)。
+        getModSource: ソースの今の値 (自然な範囲)。getModSum: 行き先への今の合計 (Σ Amount × ソース)。
+        getMacroEffective: マクロの実効値 (0..1。基準値 + Matrix)。 */
+    float getModSource (polybrisk::mod::Source source) const noexcept { return engine.getModSourceForUi (source); }
+    float getModSum (polybrisk::mod::Dest dest) const noexcept { return engine.getModSumForUi (dest); }
+    float getMacroEffective (int macroIndex) const noexcept { return macroEffectiveForUi[static_cast<size_t> (macroIndex & 3)].load (std::memory_order_relaxed); }
 
 private:
     void timerCallback() override { syncFromAudioThread(); }
@@ -129,7 +137,9 @@ private:
 
     void pushMacroSnapshot();
     void handleMidiMessage (const juce::MidiMessage& message) noexcept;
-    void computeEffectiveValues (int numSamples) noexcept;
+    void readBaseValues (int numSamples) noexcept;
+    void computeEffectiveValues (const polybrisk::mod::GlobalOffsets& offsets) noexcept;
+    void applyGlobalModulation (const polybrisk::mod::GlobalOffsets& offsets, polybrisk::EngineParams& params) noexcept override;
     polybrisk::EngineParams makeEngineParams() const noexcept;
 
     polybrisk::HostNotifier hostNotifier;       // ほかのメンバーより先に作り、あとに壊す
@@ -176,7 +186,8 @@ private:
     // --- パラメーター: レジストリ順の atomic と、その添字 (構築時に一度だけ解決) ---
     static constexpr int maxParameters = 256;
     std::vector<std::atomic<float>*> rawValues;
-    std::array<float, maxParameters> effective {};                  // オーディオスレッド: マクロ適用後の実値
+    std::array<float, maxParameters> base {};                       // オーディオスレッド: このブロックの基準値 (ホストのパラメーター)
+    std::array<float, maxParameters> effective {};                  // オーディオスレッド: マクロと Mod Matrix を適用した後の実値
     std::array<std::atomic<float>, maxParameters> effectiveForUi {}; // UI 表示用のコピー
 
     struct OscIndex
@@ -206,6 +217,10 @@ private:
         int gateEnabled, gateSteps, gateRate, gateDepth, gateSmooth, gateSwing, gateRestart, gateStereo, gateWidth;
         int arpEnabled, arpMode, arpRate, arpOctaves, arpGate, arpSwing, arpVelocity, arpLatch, arpRestart;
         int outputGain, presetLevel;
+        int lfo2Wave, lfo2Sync, lfo2Rate, lfo2Division, lfo2Scope, lfo2Trigger;
+        struct Env { int attack, decay, sustain, release; };
+        std::array<Env, 2> modEnv;
+        std::array<int, polybrisk::mod::numParamDests> modParamDest;    // Mod Matrix の Global の行き先 → パラメーターの添字
     };
 
     Index index {};
@@ -214,6 +229,8 @@ private:
     juce::SpinLock snapshotLock;
     polybrisk::macro::Snapshot pendingSnapshot;     // snapshotLock で保護
     polybrisk::GatePattern pendingGatePattern;      // snapshotLock で保護
+    polybrisk::mod::RouteTable pendingRoutes;       // snapshotLock で保護
+    polybrisk::mod::RouteTable activeRoutes;        // オーディオスレッド専用
     std::atomic<bool> snapshotDirty { false };
     polybrisk::macro::Snapshot activeSnapshot;      // オーディオスレッド専用
     polybrisk::GatePattern activeGatePattern;       // オーディオスレッド専用
@@ -228,6 +245,8 @@ private:
 
     std::array<MacroRuntime, polybrisk::macro::numMacros> macroRuntime;   // オーディオスレッド専用
     bool macrosInitialised = false;
+    std::array<float, polybrisk::macro::numMacros> macroBase { 0.5f, 0.5f, 0.5f, 0.5f };   // オーディオスレッド: 基準値 (0..1、スムージング済み)
+    std::array<std::atomic<float>, polybrisk::macro::numMacros> macroEffectiveForUi;
 
     // --- オーディオスレッド → メッセージスレッド ---
     std::array<std::atomic<float>, polybrisk::macro::numMacros> pendingMacroValue;  // % (負 = なし)

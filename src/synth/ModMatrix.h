@@ -241,6 +241,9 @@ inline Dest destFromId (const char* id) noexcept
     return Dest::none;
 }
 
+/** 浮動小数の厳密な比較 (「変わったか」「0 のままか」を見るためのもの。近さの比較ではない)。 */
+inline constexpr bool same (float a, float b) noexcept { return ! (a < b) && ! (a > b); }
+
 struct Route
 {
     Source source = Source::none;
@@ -249,7 +252,11 @@ struct Route
     bool bipolar = false;       // Polarity: false = 単極 (0..1)、true = 両極 (-1..+1)
     bool enabled = true;
 
-    bool operator== (const Route&) const = default;
+    constexpr bool operator== (const Route& other) const noexcept
+    {
+        return source == other.source && dest == other.dest && same (amount, other.amount)
+            && bipolar == other.bipolar && enabled == other.enabled;
+    }
 };
 
 /** オーディオスレッドへ渡す immutable なルートの表。固定長で、コピーしても確保が起きない。 */
@@ -258,13 +265,23 @@ struct RouteTable
     std::array<Route, maxRoutes> routes {};
     int count = 0;
 
-    bool operator== (const RouteTable&) const = default;
+    constexpr bool operator== (const RouteTable& other) const noexcept
+    {
+        if (count != other.count)
+            return false;
+
+        for (std::size_t i = 0; i < routes.size(); ++i)
+            if (! (routes[i] == other.routes[i]))
+                return false;
+
+        return true;
+    }
 };
 
 /** 音に効くルートか (On、ソースと行き先があり、循環でなく、Amount が 0 でない)。 */
 inline constexpr bool isEffective (const Route& r) noexcept
 {
-    return r.enabled && r.amount != 0.0f && canRoute (r.source, r.dest);
+    return r.enabled && ! same (r.amount, 0.0f) && canRoute (r.source, r.dest);
 }
 
 /** ソースの値 (自然な範囲) を、ルートの Polarity の範囲に直す。 */
@@ -283,16 +300,27 @@ struct GlobalOffsets
     std::array<float, numMacroDests> macro {};
     std::array<float, numParamDests> param {};
 
-    bool operator== (const GlobalOffsets&) const = default;
+    bool operator== (const GlobalOffsets& other) const noexcept
+    {
+        for (std::size_t i = 0; i < macro.size(); ++i)
+            if (! same (macro[i], other.macro[i]))
+                return false;
+
+        for (std::size_t i = 0; i < param.size(); ++i)
+            if (! same (param[i], other.param[i]))
+                return false;
+
+        return true;
+    }
 
     bool isZero() const noexcept
     {
         for (const float v : macro)
-            if (v != 0.0f)
+            if (! same (v, 0.0f))
                 return false;
 
         for (const float v : param)
-            if (v != 0.0f)
+            if (! same (v, 0.0f))
                 return false;
 
         return true;

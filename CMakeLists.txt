@@ -269,6 +269,8 @@ if(POLYBRISK_BUILD_TESTS)
         tests/state/HostNotificationTests.cpp
         tests/state/KitFilesTests.cpp
         tests/state/MacroTests.cpp
+        tests/state/ModRoutingTests.cpp
+        tests/state/ModMatrixStateTests.cpp
         tests/state/NumberTextTests.cpp
         tests/state/PresetGuardTests.cpp
         tests/state/PresetScenarioTests.cpp

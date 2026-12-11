@@ -7,12 +7,13 @@
 
 - 形式: `section.subsection.name`（小文字始まりの camelCase をドットで連結）。例: `osc.a.wave`、`filter.envAmount`。
 - **公開後は ID を変更・削除しない。** 不要になったパラメーターは非表示にし、互換マイグレーションで対応する（SPEC §12）。
-- APVTS へは `juce::ParameterID { id, versionHint }` で登録する。初版は全て `versionHint = 1`。後のリリースで追加するパラメーターには、そのリリースの番号を与える（AU のパラメーター順序を安定させるため）。
+- APVTS へは `juce::ParameterID { id, versionHint }` で登録する。0.1.2 までの 140 個は全て `versionHint = 1`。後のリリースで追加するパラメーターには、より大きい番号を与え、表の末尾に足す（AU のパラメーター順序を安定させるため。既存のものの番号と並びは変えない）。Mod Matrix と一緒に足した 14 個（`lfo2.*`、`modEnv1.*`、`modEnv2.*`）は `versionHint = 2`（D-096）。
+- 0.1.2 より後に足したパラメーターは、**既定値のときは状態にもプリセットにも書かない**（読む側は、ないパラメーターを既定値にする）。新しい機能を使っていない音色のファイルは、0.1.2 が書くものと同じ内容になる（D-096）。
 - 選択肢（Choice）の**順序は追加のみ可**。途中への挿入・並べ替えは保存済み状態を壊す。
 - 状態保存・プリセット JSON のキーは Parameter ID と同一。値は実値（非正規化）で保存する。
 - マクロ割当の対象は「連続」パラメーターのみ（SPEC §10.1）。ただしマクロ自身と `output.gain` は割当先にできない。
 
-## 実装済み (140 個)
+## 実装済み (154 個)
 
 <!-- implemented:begin -->
 | ID | 名称 | 種別 | 範囲 | 既定値 | マクロ | 備考 |
@@ -157,6 +158,20 @@
 | `arp.restart` | Arp Restart | 選択 | Transport / Note On | Note On | 不可 | |
 | `output.gain` | Output Gain | 連続 | -60〜+12 dB | 0 | 不可 | 範囲は暫定（D-009）。全体の音量。**プリセットには保存せず、プリセットを読んでも変わらない**（D-055）。マクロの割当先にもできない（D-068）。ホストの状態には保存する |
 | `preset.level` | Preset Level | 連続 | -24〜+24 dB | 0 | 可 | 音色ごとの音量の補正。プリセットに保存する（D-055） |
+| `lfo2.wave` | LFO 2 Wave | 選択 | Sine / Triangle / Saw / Square / S&H | Sine | 不可 | ここから下は versionHint 2（D-096）。LFO 2 は Mod Matrix のソース専用で、ルートがなければ音に効かない |
+| `lfo2.sync` | LFO 2 Sync | ON/OFF | — | OFF | 不可 | ON で `lfo2.division`、OFF で `lfo2.rate` を使う |
+| `lfo2.rate` | LFO 2 Rate | 連続 | 0.05〜20 Hz | 2 | 可 | スキュー中央 2 Hz |
+| `lfo2.division` | LFO 2 Division | 選択 | 4 Bars / 2 Bars / 1 Bar / 1/2 / 1/4 / 1/8 / 1/16 / 1/4 T / 1/8 T / 1/16 T / 1/4 D / 1/8 D | 1 Bar | 不可 | 1 周期の長さ |
+| `lfo2.scope` | LFO 2 Scope | 選択 | Voice / Global | Voice | 不可 | Voice = ボイスごと、Global = プラグインに 1 つ |
+| `lfo2.trigger` | LFO 2 Trigger | 選択 | Free / Retrigger | Free | 不可 | Retrigger: Voice ではノートごと、Global では全部離した後の最初の鍵で、位相 0 から |
+| `modEnv1.attack` | Mod Env 1 Attack | 連続 | 0.1〜10000 ms | 2 | 可 | スキュー中央 100 ms。Mod Env は Mod Matrix のソース専用 |
+| `modEnv1.decay` | Mod Env 1 Decay | 連続 | 1〜10000 ms | 300 | 可 | スキュー中央 300 ms |
+| `modEnv1.sustain` | Mod Env 1 Sustain | 連続 | 0〜100 % | 0 | 可 | |
+| `modEnv1.release` | Mod Env 1 Release | 連続 | 1〜20000 ms | 200 | 可 | スキュー中央 400 ms |
+| `modEnv2.attack` | Mod Env 2 Attack | 連続 | 0.1〜10000 ms | 2 | 可 | スキュー中央 100 ms |
+| `modEnv2.decay` | Mod Env 2 Decay | 連続 | 1〜10000 ms | 300 | 可 | スキュー中央 300 ms |
+| `modEnv2.sustain` | Mod Env 2 Sustain | 連続 | 0〜100 % | 0 | 可 | |
+| `modEnv2.release` | Mod Env 2 Release | 連続 | 1〜20000 ms | 200 | 可 | スキュー中央 400 ms |
 <!-- implemented:end -->
 
 時間パラメーターは ms、割合は %（0〜100）の実値で保存する。DSP へ渡す直前に秒・0..1 へ変換する。
@@ -176,5 +191,7 @@
 
 ## ホストパラメーターにしない状態（META ツリーに保存、Phase 3 以降）
 マクロ名、マクロ割当（target / deltaMin / deltaMax / curve）、マクロの MIDI CC 割当、現在のプリセット情報、UI モード（Simple / Advanced）、Performance Lock、Gate パターン（最大 32 ステップの 0..1 配列、パターン名、ユーザー編集フラグ。Phase 4.5）。
+
+Mod Matrix のルート（最大 16。Source・Destination・Amount・Polarity・On）も、ホストパラメーターにしない（D-096）。状態では `<META>` の直下の `<MODMATRIX>` に、`<ROUTE source="lfo2" dest="filter.cutoff" amount="0.3" polarity="bipolar" enabled="1"/>` の形で、ルートがあるときだけ書く。ソースと行き先の文字列の ID は `src/synth/ModMatrix.h` の表（公開後は変えない。行き先のうちノブのあるものは Parameter ID と同じ）。
 
 保存しない実行時状態: 物理押鍵、発音中のノート、PPQ カウンター、Latch で保持中の和音。

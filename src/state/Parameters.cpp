@@ -45,6 +45,19 @@ constexpr std::array<const char*, 5> lfoWaveChoices { "Sine", "Triangle", "Saw",
 constexpr std::array<const char*, 12> lfoDivisionChoices { "4 Bars", "2 Bars", "1 Bar", "1/2", "1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/16 T", "1/4 D", "1/8 D" };
 constexpr std::array<const char*, 2> phaserTypeChoices { "Phaser", "Flanger" };
 
+// D-096。順序は ModParams の Lfo2Params (voiceScope = 0、retrigger = 1) と一致させる
+constexpr std::array<const char*, 2> lfoScopeChoices { "Voice", "Global" };
+constexpr std::array<const char*, 2> lfoTriggerChoices { "Free", "Retrigger" };
+
+/** 後の版で足したパラメーター: versionHint だけを変える (登録簿の末尾に置く)。 */
+constexpr Definition added (int hint, Definition definition)
+{
+    definition.versionHint = hint;
+    return definition;
+}
+
+constexpr Definition modMatrix (Definition definition) { return added (versionHintModMatrix, definition); }
+
 constexpr Definition toggle (const char* parameterId, const char* name, bool defaultOn)
 {
     return { parameterId, name, Kind::toggle, 0.0f, 1.0f, defaultOn ? 1.0f : 0.0f, 0.0f, "", {}, false };
@@ -262,6 +275,26 @@ constexpr auto definitions = std::to_array<Definition> ({
 
     // --- 音色ごとの音量の補正 (D-055)。Output Gain はユーザーのもので、プリセットでは変えない ---
     continuous (id::presetLevel, "Preset Level", -24.0f, 24.0f, 0.0f, "dB"),
+
+    // === ここから下は、0.1.2 より後に足したもの。上の 140 個の並びと内容は変えない ===
+
+    // --- Mod Matrix のソース (D-096、versionHint 2)。ルートがなければ、どれも音に効かない ---
+    modMatrix (choice     (id::lfo2Wave,     "LFO 2 Wave",     lfoWaveChoices, 0)),
+    modMatrix (toggle     (id::lfo2Sync,     "LFO 2 Sync",     false)),
+    modMatrix (continuous (id::lfo2Rate,     "LFO 2 Rate",     0.05f, 20.0f, 2.0f, "Hz", 2.0f)),
+    modMatrix (choice     (id::lfo2Division, "LFO 2 Division", lfoDivisionChoices, 2)),
+    modMatrix (choice     (id::lfo2Scope,    "LFO 2 Scope",    lfoScopeChoices, 0)),
+    modMatrix (choice     (id::lfo2Trigger,  "LFO 2 Trigger",  lfoTriggerChoices, 0)),
+
+    modMatrix (continuous (id::modEnvs[0].attack,  "Mod Env 1 Attack",  0.1f, 10000.0f, 2.0f,   "ms", 100.0f)),
+    modMatrix (continuous (id::modEnvs[0].decay,   "Mod Env 1 Decay",   1.0f, 10000.0f, 300.0f, "ms", 300.0f)),
+    modMatrix (continuous (id::modEnvs[0].sustain, "Mod Env 1 Sustain", 0.0f, 100.0f,   0.0f,   "%")),
+    modMatrix (continuous (id::modEnvs[0].release, "Mod Env 1 Release", 1.0f, 20000.0f, 200.0f, "ms", 400.0f)),
+
+    modMatrix (continuous (id::modEnvs[1].attack,  "Mod Env 2 Attack",  0.1f, 10000.0f, 2.0f,   "ms", 100.0f)),
+    modMatrix (continuous (id::modEnvs[1].decay,   "Mod Env 2 Decay",   1.0f, 10000.0f, 300.0f, "ms", 300.0f)),
+    modMatrix (continuous (id::modEnvs[1].sustain, "Mod Env 2 Sustain", 0.0f, 100.0f,   0.0f,   "%")),
+    modMatrix (continuous (id::modEnvs[1].release, "Mod Env 2 Release", 1.0f, 20000.0f, 200.0f, "ms", 400.0f)),
 });
 } // namespace
 
@@ -277,6 +310,12 @@ const Definition* find (juce::StringRef parameterId) noexcept
             return &d;
 
     return nullptr;
+}
+
+bool omitWhenSaving (const Definition& definition, float realValue) noexcept
+{
+    return isLaterAddition (definition) && std::isfinite (realValue)
+        && std::abs (toNormalised (definition, realValue) - toNormalised (definition, definition.defaultValue)) < 1.0e-6f;
 }
 
 double gateRateBeats (int choiceIndex) noexcept
@@ -394,7 +433,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     for (const auto& d : definitions)
     {
-        const juce::ParameterID pid { d.id, versionHint };
+        const juce::ParameterID pid { d.id, d.versionHint };
 
         switch (d.kind)
         {
