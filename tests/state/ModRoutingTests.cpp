@@ -318,6 +318,56 @@ public:
             }
         }
 
+        beginTest ("Macro as a destination, and the macro passing it on to FX, voices and other routes: independent of the host block size");
+        {
+            // 上のテストは、マクロ行きのルートを FX 行きのルートと一緒に確かめている。ここでは、マクロの経路だけを取り出す
+            // (LFO 2 → Macro 1 だけ。Macro 1 の割当、または Macro 1 をソースにしたルートで、FX・ボイスへ波及する)
+            const polybrisk::test::TempFolder root;
+            enum class Via { fxMapping, voiceMapping, macroAsSource };
+
+            const auto render = [&] (Via via, const std::vector<int>& blocks, bool routed)
+            {
+                PolyBriskAudioProcessor processor (root.folder);
+                processor.getPresetManager().load (0);
+                setParam (processor, ids::lfo2Scope, 1.0f);     // Global
+                setParam (processor, ids::lfo2Rate, 6.0f);
+                setParam (processor, ids::reverbEnabled, 1.0f);
+                auto& meta = processor.getMetaState();
+                meta.clearMacro (0);
+
+                if (via == Via::fxMapping)
+                    meta.setMapping (0, { ids::reverbMix, -0.3f, 0.6f, polybrisk::macro::Curve::linear });
+                else if (via == Via::voiceMapping)
+                    meta.setMapping (0, { ids::filterCutoff, -0.3f, 0.3f, polybrisk::macro::Curve::linear });
+
+                if (routed)
+                {
+                    meta.addModRoute ({ Source::lfo2, Dest::macro1, 0.5f, true, true });
+
+                    if (via == Via::macroAsSource)     // Macro 1 の実効値 (基準値 + LFO 2) で、FX を動かす
+                        meta.addModRoute ({ Source::macro1, Dest::reverbMix, 0.6f, true, true });
+                }
+
+                return run (processor, 36000, { on (0, 52), on (9001, 59, 0.6f), { 24000, juce::MidiMessage::noteOff (1, 52) } }, blocks);
+            };
+
+            for (const auto via : { Via::fxMapping, Via::voiceMapping, Via::macroAsSource })
+            {
+                const juce::String name (via == Via::fxMapping ? "macro mapping to FX" : (via == Via::voiceMapping ? "macro mapping to a voice" : "macro as a source of an FX route"));
+                const auto reference = render (via, { 128 }, true);
+                expect (reference.getMagnitude (0, 36000) > 0.01f);
+                expect (! identical (reference, render (via, { 128 }, false)), name + ": the route through the macro is audible");
+
+                for (const auto& blocks : std::vector<std::vector<int>> { { 32 }, { 1024 }, { 480 }, { 17, 500, 64, 3 } })
+                {
+                    const float routed = maxDifference (reference, render (via, blocks, true));
+                    const float plain = maxDifference (render (via, { 128 }, false), render (via, blocks, false));
+                    logMessage (name + ", block " + juce::String (blocks.front()) + ": max diff with routes " + juce::String (routed, 9) + ", without " + juce::String (plain, 9));
+                    expect (routed <= std::max (2.0e-5f, 4.0f * plain), name + ": max diff " + juce::String (routed, 9) + " (without routes " + juce::String (plain, 9) + ")");
+                }
+            }
+        }
+
         beginTest ("Routes can be edited while audio runs: the hand-over is picked up at the next block, values stay finite");
         {
             const polybrisk::test::TempFolder root;
