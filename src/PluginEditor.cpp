@@ -211,6 +211,8 @@ void PolyBriskAudioProcessorEditor::timerCallback()
         advancedView.refresh();
     else
         simpleView.refresh();
+
+    refreshModKnobs();      // 表示中のノブの変調リング (変わったときだけ描き直す)
 }
 
 void PolyBriskAudioProcessorEditor::paint (juce::Graphics& g)

@@ -10,6 +10,8 @@
     Simple と Advanced は同じ APVTS / MetaState を見ているだけなので、切り替えても音は変わらない。
     ウインドウは縦横比を保って拡大縮小でき、中身は基準サイズからのスケールで描く。 */
 class PolyBriskAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                            public juce::DragAndDropContainer,   // Mod Matrix のソースのチップ → ノブ
+                                            public polybrisk::ui::ModHost,
                                             private juce::Timer
 {
 public:
@@ -24,6 +26,23 @@ public:
     // スクリーンショット・テスト用
     void showAdvancedTab (int index);
     void showBrowser (bool show);
+    polybrisk::ui::AdvancedView& getAdvancedView() noexcept { return advancedView; }
+    polybrisk::ui::SimpleView& getSimpleView() noexcept { return simpleView; }
+
+    // ModHost: ノブのリングとメニューは、ここからルートと今の変調の値を読む (D-096)
+    polybrisk::MetaState& modMeta() override { return polyBrisk.getMetaState(); }
+    float modLiveSum (polybrisk::mod::Dest dest) const override { return polyBrisk.getModSum (dest); }
+    bool modEditable() const override { return shownAdvanced; }
+    void presentModMenu (juce::PopupMenu menu, juce::Component& target) override
+    {
+        if (onModMenuForTests != nullptr)
+            onModMenuForTests (menu);
+        else
+            ModHost::presentModMenu (std::move (menu), target);
+    }
+
+    /** テスト用: ノブとチップのメニューを、画面に出さずに受け取る。 */
+    std::function<void (juce::PopupMenu&)> onModMenuForTests;
 
     /** focused がキーボードフォーカスを受け取ったとき、フォーカスの移し先を返す (移さなくてよければ nullptr)。
         この画面の中の、文字の入力欄でも受け皿でもない部品なら、受け皿を返す (D-076)。 */

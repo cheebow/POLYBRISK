@@ -144,7 +144,7 @@ public:
             expect (tips >= 3, "the browser's Clear, Init and Lock buttons have tips");
         }
 
-        beginTest ("Knobs: drag 220 px, Shift 1400 px, the right button drags, Option-click and double-click = default (one gesture), unreadable text changes nothing");
+        beginTest ("Knobs: drag 220 px, Shift 1400 px, the right button opens the menu (D-096), Option-click and double-click = default (one gesture), unreadable text changes nothing");
         {
             TempFolder root;
             PolyBriskAudioProcessor processor (root.folder);
@@ -174,9 +174,21 @@ public:
             dragUp (s, 140.0f, left.withFlags (juce::ModifierKeys::shiftModifier));
             expectWithinAbsoluteError (proportion(), 0.6, 0.01);
 
+            // 右ボタン: エディターの中のノブは、メニュー (既定値・値の入力・モジュレーション) を出し、値は動かない (D-096)。
+            // 0.1.2 までは、右ボタンでもドラッグできた
+            int menus = 0;
+            editor.onModMenuForTests = [&menus] (juce::PopupMenu&) { ++menus; };
             startAt (0.5);
             dragUp (s, 22.0f, juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier));
-            expectWithinAbsoluteError (proportion(), 0.6, 0.01, "the right button drags (no menu)");
+            expectWithinAbsoluteError (proportion(), 0.5, 1.0e-6, "the right button does not drag");
+            expectEquals (menus, 1, "the right button opens the menu");
+            expectEquals (host.begins + host.changes, 0);
+
+            // そのあとの左ボタンのドラッグは、ふつうに効く
+            startAt (0.5);
+            dragUp (s, 22.0f, left);
+            expectWithinAbsoluteError (proportion(), 0.6, 0.01);
+            expectEquals (menus, 1);
 
             const auto defaultValue = static_cast<double> (parameter->convertFrom0to1 (parameter->getDefaultValue()));
             startAt (0.9);

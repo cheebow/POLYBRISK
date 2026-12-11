@@ -2,7 +2,9 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "state/MetaState.h"
 #include "state/Parameters.h"
+#include "synth/ModMatrix.h"
 #include "ui/Theme.h"
 
 #include <cheebow/audio/ui/Controls.h>
@@ -44,11 +46,108 @@ inline void setStyle (ValueSlider& slider, juce::Slider::SliderStyle style, juce
     slider.setTextBoxStyle (box, false, 80, 20);
 }
 
-/** 連続値・整数パラメーター用のノブ。名前を上、値を下に表示する。 */
-class ParamKnob final : public juce::Component
+// --- Mod Matrix の画面の入口 (D-096、SPEC §7.8 / §9.2) ---------------------------------------------------
+// ドラッグ & ドロップ、ノブの右クリックのメニュー、Matrix の一覧は、どれも MetaState の同じルートを編集する
+// (画面の部品は、ルートの状態を自分で持たない)。
+
+/** ドラッグの中身: "mod-source:<ソースの ID>"。 */
+inline const juce::String modSourceDragPrefix { "mod-source:" };
+
+/** 新しいルートの Amount (ドロップ、メニューからの追加)。Polarity は、ソースの自然な範囲。 */
+inline constexpr float defaultRouteAmount = 0.25f;
+
+/** パラメーターの値を、ノブの下の表示と同じ書き方にする ("9.00 kHz"、"30.0 %")。 */
+juce::String formatParameterValue (const params::Definition& definition, double value);
+
+/** そのパラメーターのノブが受け持つ行き先 (なければ none)。 */
+mod::Dest modDestForParameter (juce::StringRef parameterId) noexcept;
+
+/** ソース → 行き先のルートを足す。同じ組のルートが既にあれば、その位置を返す (足さない)。
+    作れない組 (Macro → Macro、none) と、一杯のときは -1。 */
+int addModRoute (MetaState& meta, mod::Source source, mod::Dest dest);
+
+/** ルートの効き方を短く書く ("±6.0 st"、"+3.0 oct"、"+25 % of range")。 */
+juce::String describeModRoute (const mod::Route& route);
+
+class ParamKnob;
+
+/** ノブのリングとメニューが使う、画面の側の窓口。エディターが実装し、ノブは親をたどって見つける。
+    エディターのタイマーが refreshModKnobs() を呼び、表示中のノブがリングを描き直す (変わったときだけ)。 */
+class ModHost
+{
+public:
+    virtual ~ModHost() = default;
+
+    virtual MetaState& modMeta() = 0;
+
+    /** 行き先への今の変調の合計 (Σ Amount × ソース)。オーディオスレッドが書いた値を読むだけ。 */
+    virtual float modLiveSum (mod::Dest dest) const = 0;
+
+    /** ルートを編集できる画面か (Advanced)。Simple では、リングと一覧の表示だけ。 */
+    virtual bool modEditable() const = 0;
+
+    /** メニューを出す。既定は、target のそばに非同期で出す。エディターは、テストのために差し替えられる。 */
+    virtual void presentModMenu (juce::PopupMenu menu, juce::Component& target);
+
+    void registerKnob (ParamKnob& knob);
+    void unregisterKnob (ParamKnob& knob);
+    void refreshModKnobs();
+
+    const std::vector<mod::Route>& modRoutes() const noexcept { return routes; }
+
+private:
+    std::vector<ParamKnob*> knobs;
+    std::vector<mod::Route> routes;     // refreshModKnobs のときの写し
+};
+
+/** ノブのスライダー: 右クリック (Control クリック) で onContextMenu を呼ぶ。true が返れば、その押下はメニューに使った
+    (ドラッグにしない)。未設定か false なら、これまでどおりの操作 (右ボタンでもドラッグできる)。 */
+class ModSlider final : public kit::ValueSlider
+{
+public:
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+    std::function<bool()> onContextMenu;
+
+private:
+    bool usedForMenu = false;
+};
+
+/** 連続値・整数パラメーター用のノブ。名前を上、値を下に表示する。
+    Mod Matrix の行き先になるノブは、ソースのチップのドロップを受け、変調の範囲と今の値をリングで示す。 */
+class ParamKnob final : public juce::Component, public juce::DragAndDropTarget
 {
 public:
     ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* parameterId, const juce::String& labelText, int size = 60);
+    ~ParamKnob() override;
+
+    void paintOverChildren (juce::Graphics&) override;
+    void parentHierarchyChanged() override;
+
+    /** このノブが受け持つ Mod Matrix の行き先 (なければ none)。 */
+    mod::Dest modDest() const noexcept { return dest; }
+
+    /** リングの表示を更新する (ModHost から)。変わったときだけ描き直す。 */
+    void refreshModulation (const ModHost& host);
+
+    /** リングの今の状態 (テスト用): 表示中か、基準値からの下側・上側の幅 (正規化)、今の変調の合計。 */
+    struct Ring
+    {
+        bool shown = false;
+        float low = 0.0f, high = 0.0f, live = 0.0f;
+    };
+
+    Ring ring() const noexcept { return shownRing; }
+
+    /** 右クリックのメニューを組み立てる (表示は ModSlider の onContextMenu から)。ModHost がなければ空。 */
+    juce::PopupMenu buildContextMenu();
+
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragEnter (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
 
     void setLabelText (const juce::String& text) { label.setText (text, juce::dontSendNotification); }
     void resized() override;
@@ -56,12 +155,19 @@ public:
     int preferredWidth() const noexcept { return juce::jmax (knobSize + 14, 70); }
     int preferredHeight() const noexcept { return knobSize + 38; }
 
-    ValueSlider slider;
+    ModSlider slider;
 
 private:
+    void setDropHover (bool shouldShow);
+
     juce::Label label;
     int knobSize;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+    juce::String parameterId;
+    mod::Dest dest = mod::Dest::none;
+    ModHost* host = nullptr;
+    Ring shownRing;
+    bool dropHover = false;
 };
 
 /** 1 行に並ぶコントロールの共通の寸法。ラベルは上端、操作部の中心はノブの中心、値の表示は下端にそろえる。 */
@@ -197,6 +303,9 @@ public:
 
     /** 任意のコンポーネントを並びに加える (所有はしない)。width が 0 以下なら行の幅いっぱいに広げる。 */
     void addCustom (juce::Component& component, int width, int height);
+
+    /** addCustom で加えた部品の高さを変える (中身の行数で高さが変わる部品)。変わったら true (呼び出し側が並べ直す)。 */
+    bool setCustomHeight (juce::Component& component, int height);
 
     /** 幅 width で並べたときに必要な高さ。 */
     int heightFor (int width) const;

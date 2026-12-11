@@ -236,7 +236,8 @@ juce::StringArray screenshotNames()
     for (int tab = 0; tab < PolyBriskAudioProcessorEditor::numAdvancedTabs; ++tab)
         names.add ("polybrisk_advanced_" + juce::String (tab + 1) + ".png");
 
-    names.addArray ({ "polybrisk_osc_pulse.png", "polybrisk_rhythm_stereo.png", "polybrisk_browser.png" });
+    names.addArray ({ "polybrisk_osc_pulse.png", "polybrisk_rhythm_stereo.png", "polybrisk_browser.png",
+                      "polybrisk_modulation_routes.png", "polybrisk_modulation_fixed.png", "polybrisk_modulation_rings.png", "polybrisk_modulation_simple.png" });
     return names;
 }
 
@@ -335,7 +336,7 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
 
         {
             PolyBriskAudioProcessorEditor editor (processor);
-            editor.showAdvancedTab (4);
+            editor.showAdvancedTab (5);
             ok = ok && save (editor, "polybrisk_rhythm_stereo.png");
         }
 
@@ -348,6 +349,65 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
         PolyBriskAudioProcessorEditor editor (processor);
         editor.showBrowser (true);
         ok = ok && save (editor, "polybrisk_browser.png");
+    }
+
+    {
+        // Mod Matrix (D-096): ルートのある音色。音を鳴らして、リングの今の値とソースの値が出ている状態で撮る
+        namespace mod = polybrisk::mod;
+        auto& meta = processor.getMetaState();
+        const auto set = [&processor] (const char* parameterId, float realValue)
+        {
+            if (auto* parameter = processor.getValueTreeState().getParameter (parameterId))
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 (realValue));
+        };
+
+        set (polybrisk::params::id::lfo2Rate, 0.7f);
+        set (polybrisk::params::id::lfo2Wave, 1.0f);
+        set (polybrisk::params::id::modEnvs[0].attack, 400.0f);
+        set (polybrisk::params::id::modEnvs[0].sustain, 60.0f);
+        meta.addModRoute ({ mod::Source::lfo2, mod::Dest::cutoff, 0.22f, true, true });
+        meta.addModRoute ({ mod::Source::modEnv1, mod::Dest::oscBPitch, 0.25f, false, true });
+        meta.addModRoute ({ mod::Source::velocity, mod::Dest::resonance, 0.3f, false, true });
+        meta.addModRoute ({ mod::Source::modWheel, mod::Dest::reverbMix, 0.5f, false, true });
+        meta.addModRoute ({ mod::Source::lfo2, mod::Dest::macro1, 0.3f, true, true });
+        meta.addModRoute ({ mod::Source::macro2, mod::Dest::macro3, 0.5f, false, true });      // 効かない (循環)
+        meta.addModRoute ({ mod::Source::aftertouch, mod::Dest::phaserDepth, 0.4f, false, true });
+        meta.addModRoute ({ mod::Source::keyTrack, mod::Dest::pan, 0.6f, true, false });        // Off
+
+        processor.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, 90), 0);
+
+        for (int block = 0; block < 60; ++block)
+        {
+            processor.processBlock (buffer, midi);
+            midi.clear();
+        }
+
+        {
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (polybrisk::ui::AdvancedView::modulationTab);
+            ok = ok && save (editor, "polybrisk_modulation_routes.png");
+            editor.getAdvancedView().scrollModulationToEnd();
+            ok = ok && save (editor, "polybrisk_modulation_fixed.png");
+        }
+
+        {
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (1);     // Filter & Mod: Cutoff と Resonance にリング
+            ok = ok && save (editor, "polybrisk_modulation_rings.png");
+        }
+
+        processor.getMetaState().setAdvancedView (false);
+        {
+            PolyBriskAudioProcessorEditor editor (processor);
+            ok = ok && save (editor, "polybrisk_modulation_simple.png");
+        }
+
+        processor.releaseResources();
+        processor.getPresetManager().load (0);
     }
 
     return ok ? 0 : 1;

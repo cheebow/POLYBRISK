@@ -2,6 +2,7 @@
 
 #include "PluginProcessor.h"
 #include "ui/Controls.h"
+#include "ui/ModUi.h"
 
 namespace polybrisk::ui
 {
@@ -132,15 +133,29 @@ private:
     bool rebuilding = false;
 };
 
-/** Advanced 表示: OSC / Filter & EG / Performance / FX / Rhythm / Macros (SPEC §9.2 / §13)。 */
+/** Advanced 表示: OSC / Filter & Mod / Modulation / Performance / FX / Rhythm / Macros (SPEC §9.2 / §13)。
+    下端に、Mod Matrix のソースのチップの列を置く (どのタブのノブへもドラッグできる)。 */
 class AdvancedView final : public juce::Component
 {
 public:
-    static constexpr int numTabs = 6;
+    static constexpr int numTabs = 7;
+    static constexpr int modulationTab = 2;     // "Modulation" の位置 (Filter & Mod の隣)
 
     explicit AdvancedView (PolyBriskAudioProcessor&);
 
-    void resized() override { tabs.setBounds (getLocalBounds()); }
+    void resized() override
+    {
+        auto area = getLocalBounds();
+        sourceBar.setBounds (area.removeFromBottom (ModSourceBar::height));
+        tabs.setBounds (area);
+    }
+
+    /** Modulation タブを、下端 (固定の変調の一覧) が見える位置までスクロールする (スクリーンショット用)。 */
+    void scrollModulationToEnd() { viewports[modulationTab].setViewPosition (0, juce::jmax (0, modPage.getHeight() - viewports[modulationTab].getHeight())); }
+
+    ModMatrixEditor& matrixEditor() noexcept { return modMatrix; }
+    ModSourceBar& modSourceBar() noexcept { return sourceBar; }
+    FixedRoutesView& fixedRoutesView() noexcept { return fixedRoutes; }
     void refresh();
     void showTab (int index) { tabs.setCurrentTabIndex (index); }
 
@@ -161,8 +176,9 @@ private:
     PolyBriskAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& apvts;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
-    Page oscPage, filterPage, performancePage, fxPage, rhythmPage;
-    juce::Viewport viewports[5];
+    static constexpr int numPages = 6;
+    Page oscPage, filterPage, modPage, performancePage, fxPage, rhythmPage;
+    juce::Viewport viewports[numPages];
     MacroEditor macroEditor;
     GateGrid gateGrid;
     static constexpr int envelopeDisplayHeight = 104;
@@ -171,6 +187,21 @@ private:
     LabeledControl gatePatternBox { "Pattern", gatePattern };
     juce::TextButton gateUndo { "Undo" };
     EnvelopeDisplay filterEnvDisplay, ampEnvDisplay;
+
+    // Modulation タブ (D-096)
+    LfoDisplay lfo1Display, lfo2Display;
+    EnvelopeDisplay modEnv1Display, modEnv2Display;
+    ModMatrixEditor modMatrix;
+    FixedRoutesView fixedRoutes;
+    ModSourceBar sourceBar;
+    ParamKnob* modLfo1Rate = nullptr;
+    ParamChoice* modLfo1Division = nullptr;
+    ParamKnob* lfo2Rate = nullptr;
+    ParamChoice* lfo2Division = nullptr;
+    Section* modLfo1Section = nullptr;
+    Section* lfo2Section = nullptr;
+    Section* matrixSection = nullptr;
+    int shownLfo2Sync = -1, shownModLfo1Sync = -1;
     OscControls oscA, oscB;
     /** 2 つのボタンを縦に重ねて 1 つの枠に置く (Undo / Random)。 */
     struct ButtonPair final : public juce::Component

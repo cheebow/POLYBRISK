@@ -1,5 +1,7 @@
 #include "ui/Controls.h"
 
+#include "state/NumberText.h"
+
 namespace polybrisk::ui
 {
 
@@ -36,9 +38,180 @@ void styleLabel (juce::Label& label, const juce::String& text)
 } // namespace
 
 // ---------------------------------------------------------------------------
-ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* parameterId, const juce::String& labelText, int size)
-    : knobSize (size)
+// Mod Matrix の画面の入口
+// ---------------------------------------------------------------------------
+juce::String formatParameterValue (const params::Definition& definition, double value)
 {
+    return formatValue (definition, value);
+}
+
+void ModHost::presentModMenu (juce::PopupMenu menu, juce::Component& target)
+{
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
+}
+
+bool Section::setCustomHeight (juce::Component& component, int height)
+{
+    for (auto& item : items)
+    {
+        if (item.component == &component && item.height != height)
+        {
+            item.height = height;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+mod::Dest modDestForParameter (juce::StringRef parameterId) noexcept
+{
+    for (const auto& d : mod::dests)
+        if (d.parameterId != nullptr && parameterId == juce::StringRef (d.parameterId))
+            return d.dest;
+
+    return mod::Dest::none;
+}
+
+int addModRoute (MetaState& meta, mod::Source source, mod::Dest dest)
+{
+    if (! mod::canRoute (source, dest))
+        return -1;
+
+    const auto routes = meta.getModRoutes();
+
+    for (size_t i = 0; i < routes.size(); ++i)
+        if (routes[i].source == source && routes[i].dest == dest)
+            return static_cast<int> (i);
+
+    return meta.addModRoute ({ source, dest, defaultRouteAmount, mod::info (source).bipolar, true });
+}
+
+juce::String describeModRoute (const mod::Route& route)
+{
+    const auto amount = static_cast<double> (route.amount);
+    const juce::String sign = route.bipolar ? juce::String::fromUTF8 ("\xc2\xb1") : (amount < 0.0 ? "-" : "+");
+    const double magnitude = std::abs (amount);
+
+    const auto dest = route.dest;
+
+    if (dest == mod::Dest::pitch || dest == mod::Dest::oscAPitch || dest == mod::Dest::oscBPitch)
+        return sign + juce::String (magnitude * mod::pitchDepthSemitones, 1) + " st";
+
+    if (dest == mod::Dest::cutoff)
+        return sign + juce::String (magnitude * mod::cutoffDepthOctaves, 1) + " oct";
+
+    if (dest == mod::Dest::amp)
+        return sign + juce::String (magnitude * 100.0, 0) + " % gain";
+
+    if (dest == mod::Dest::pan)
+        return sign + juce::String (magnitude * 100.0, 0) + " % L/R";
+
+    return sign + juce::String (magnitude * 100.0, 0) + " % of range";
+}
+
+void ModHost::registerKnob (ParamKnob& knob)
+{
+    if (std::find (knobs.begin(), knobs.end(), &knob) == knobs.end())
+        knobs.push_back (&knob);
+}
+
+void ModHost::unregisterKnob (ParamKnob& knob)
+{
+    knobs.erase (std::remove (knobs.begin(), knobs.end(), &knob), knobs.end());
+}
+
+void ModHost::refreshModKnobs()
+{
+    routes = modMeta().getModRoutes();
+
+    for (auto* knob : knobs)
+        knob->refreshModulation (*this);
+}
+
+void ModSlider::mouseDown (const juce::MouseEvent& e)
+{
+    usedForMenu = e.mods.isPopupMenu() && onContextMenu != nullptr && onContextMenu();
+
+    if (! usedForMenu)
+        kit::ValueSlider::mouseDown (e);
+}
+
+void ModSlider::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! usedForMenu)
+        kit::ValueSlider::mouseDrag (e);
+}
+
+void ModSlider::mouseUp (const juce::MouseEvent& e)
+{
+    if (! usedForMenu)
+        kit::ValueSlider::mouseUp (e);
+
+    usedForMenu = false;
+}
+
+namespace
+{
+/** メニューの中の Amount のスライダー (-100〜+100 %)。動かすと、そのルートの Amount をすぐ書き換える。 */
+class AmountMenuItem final : public juce::PopupMenu::CustomComponent
+{
+public:
+    AmountMenuItem (MetaState& m, int index, const mod::Route& shown)
+        : juce::PopupMenu::CustomComponent (false), meta (m), routeIndex (index), route (shown)
+    {
+        slider.setSliderStyle (juce::Slider::LinearHorizontal);
+        slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 20);
+        slider.setRange (-100.0, 100.0, 0.1);
+        slider.setTextValueSuffix (" %");
+        slider.setNumDecimalPlacesToDisplay (1);
+
+        // 数値として読めない入力 ("abc"、"12abc"、空欄) では、量を動かさない (ほかの入力欄と同じ。LEGACY-004)
+        slider.valueFromTextFunction = [this] (const juce::String& typed)
+        {
+            const auto value = polybrisk::text::parseValueText (typed.toStdString(), "%");
+            return value.has_value() ? *value : slider.getValue();
+        };
+        slider.setValue (static_cast<double> (route.amount) * 100.0, juce::dontSendNotification);
+        slider.setDoubleClickReturnValue (true, 0.0);
+        slider.onReset = [this] { slider.setValue (0.0, juce::sendNotificationSync); };
+        slider.onValueChange = [this]
+        {
+            // ほかの入口が同じ位置のルートを別のものにしていたら、書かない
+            const auto routes = meta.getModRoutes();
+
+            if (routeIndex < static_cast<int> (routes.size()) && routes[static_cast<size_t> (routeIndex)].source == route.source
+                && routes[static_cast<size_t> (routeIndex)].dest == route.dest)
+            {
+                auto changed = routes[static_cast<size_t> (routeIndex)];
+                changed.amount = static_cast<float> (slider.getValue() * 0.01);
+                meta.setModRoute (routeIndex, changed);
+            }
+        };
+        addAndMakeVisible (slider);
+    }
+
+    void getIdealSize (int& idealWidth, int& idealHeight) override
+    {
+        idealWidth = 230;
+        idealHeight = 30;
+    }
+
+    void resized() override { slider.setBounds (getLocalBounds().reduced (10, 3)); }
+
+private:
+    MetaState& meta;
+    int routeIndex;
+    mod::Route route;
+    kit::ValueSlider slider;
+};
+} // namespace
+
+// ---------------------------------------------------------------------------
+ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* parameterIdToUse, const juce::String& labelText, int size)
+    : knobSize (size), parameterId (parameterIdToUse), dest (modDestForParameter (parameterIdToUse))
+{
+
     styleLabel (label, labelText);
     addAndMakeVisible (label);
 
@@ -66,6 +239,276 @@ ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* par
         slider.onReset = [this, defaultValue] { resetLikeJuce (slider, defaultValue); };
         slider.updateText();
     }
+
+    // 右クリック: 既定値・値の入力・このノブへのモジュレーション (ModHost のある画面の中だけ。なければ、これまでどおり)
+    slider.onContextMenu = [this]
+    {
+        if (host == nullptr)
+            return false;
+
+        host->presentModMenu (buildContextMenu(), slider);
+        return true;
+    };
+}
+
+ParamKnob::~ParamKnob()
+{
+    if (host != nullptr)
+        host->unregisterKnob (*this);
+}
+
+void ParamKnob::parentHierarchyChanged()
+{
+    ModHost* found = nullptr;
+
+    for (auto* parent = getParentComponent(); parent != nullptr && found == nullptr; parent = parent->getParentComponent())
+        found = dynamic_cast<ModHost*> (parent);
+
+    if (found == host)
+        return;
+
+    if (host != nullptr)
+        host->unregisterKnob (*this);
+
+    host = found;
+
+    if (host != nullptr)
+    {
+        host->registerKnob (*this);
+        refreshModulation (*host);
+    }
+}
+
+void ParamKnob::refreshModulation (const ModHost& modHost)
+{
+    Ring next;
+
+    if (dest != mod::Dest::none)
+    {
+        for (const auto& route : modHost.modRoutes())
+        {
+            if (route.dest != dest || ! mod::isEffective (route))
+                continue;
+
+            next.shown = true;
+
+            if (route.bipolar)
+            {
+                next.low -= std::abs (route.amount);
+                next.high += std::abs (route.amount);
+            }
+            else if (route.amount > 0.0f)
+                next.high += route.amount;
+            else
+                next.low += route.amount;
+        }
+
+        if (next.shown)
+            next.live = modHost.modLiveSum (dest);
+    }
+
+    const bool changed = next.shown != shownRing.shown || std::abs (next.low - shownRing.low) > 1.0e-4f
+                      || std::abs (next.high - shownRing.high) > 1.0e-4f || std::abs (next.live - shownRing.live) > 2.0e-3f;
+
+    if (changed)
+    {
+        shownRing = next;
+        repaint();
+    }
+}
+
+void ParamKnob::paintOverChildren (juce::Graphics& g)
+{
+    if (! shownRing.shown && ! dropHover)
+        return;
+
+    // ノブの弧 (LookAndFeel::drawRotarySlider と同じ寸法) のすぐ外側に描く
+    const auto layout = slider.getLookAndFeel().getSliderLayout (slider);
+    const auto bounds = layout.sliderBounds.translated (slider.getX(), slider.getY()).toFloat().reduced (4.0f);
+    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f + 2.6f;
+    const auto centre = bounds.getCentre();
+    const auto rotary = slider.getRotaryParameters();
+    const auto angleAt = [&rotary] (float proportion)
+    {
+        return rotary.startAngleRadians + juce::jlimit (0.0f, 1.0f, proportion) * (rotary.endAngleRadians - rotary.startAngleRadians);
+    };
+
+    if (dropHover)
+    {
+        juce::Path whole;
+        whole.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, rotary.startAngleRadians, rotary.endAngleRadians, true);
+        g.setColour (colours::cyan.withAlpha (0.55f));
+        g.strokePath (whole, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    if (! shownRing.shown)
+        return;
+
+    const auto position = static_cast<float> (slider.valueToProportionOfLength (slider.getValue()));
+    const float from = angleAt (position + shownRing.low), to = angleAt (position + shownRing.high);
+
+    juce::Path range;
+    range.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, juce::jmax (to, from + 0.02f), true);
+    g.setColour (colours::cyan);
+    g.strokePath (range, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // 今の実効値 (基準値 + 今の変調)
+    const float live = angleAt (position + shownRing.live) - juce::MathConstants<float>::halfPi;
+    const juce::Point<float> dot { centre.x + radius * std::cos (live), centre.y + radius * std::sin (live) };
+    g.setColour (colours::text);
+    g.fillEllipse (dot.x - 2.6f, dot.y - 2.6f, 5.2f, 5.2f);
+    g.setColour (colours::background);
+    g.drawEllipse (dot.x - 2.6f, dot.y - 2.6f, 5.2f, 5.2f, 0.8f);
+}
+
+juce::PopupMenu ParamKnob::buildContextMenu()
+{
+    juce::PopupMenu menu;
+
+    if (host == nullptr)
+        return menu;
+
+    using Safe = juce::Component::SafePointer<ParamKnob>;
+    const Safe safe (this);
+    const auto* definition = params::find (parameterId);
+    menu.addSectionHeader (definition != nullptr ? juce::String (definition->name) : parameterId);
+    menu.addItem ("Reset to Default", [safe] { if (safe != nullptr && safe->slider.onReset != nullptr) safe->slider.onReset(); });
+    menu.addItem ("Enter Value...", [safe] { if (safe != nullptr) safe->slider.showTextBox(); });
+
+    auto& meta = host->modMeta();
+    const bool editable = host->modEditable();
+
+    // マクロの割当 (別のデータ。Macros タブで編集する) も、ここから見える
+    bool macroHeader = false;
+
+    for (int m = 0; m < macro::numMacros; ++m)
+    {
+        const auto config = meta.getMacro (m);
+
+        for (const auto& mapping : config.mappings)
+        {
+            if (mapping.target != parameterId)
+                continue;
+
+            if (! std::exchange (macroHeader, true))
+                menu.addSectionHeader ("Macro assignments");
+
+            menu.addItem (config.name + ": " + juce::String (juce::roundToInt (mapping.deltaMin * 100.0f)) + " % ... "
+                          + (mapping.deltaMax >= 0.0f ? "+" : "") + juce::String (juce::roundToInt (mapping.deltaMax * 100.0f)) + " %",
+                          false, false, [] {});
+        }
+    }
+
+    if (dest == mod::Dest::none)
+        return menu;
+
+    menu.addSectionHeader ("Modulation");
+    const auto routes = meta.getModRoutes();
+    bool any = false;
+
+    for (size_t i = 0; i < routes.size(); ++i)
+    {
+        const auto route = routes[i];
+
+        if (route.dest != dest)
+            continue;
+
+        any = true;
+        const int index = static_cast<int> (i);
+        const auto title = juce::String (mod::info (route.source).name) + "   " + describeModRoute (route) + (route.enabled ? "" : "   (off)");
+
+        if (! editable)
+        {
+            menu.addItem (title, false, false, [] {});
+            continue;
+        }
+
+        MetaState* const metaPointer = &meta;
+        const auto change = [metaPointer, index, route] (const std::function<void (mod::Route&)>& edit)
+        {
+            const auto current = metaPointer->getModRoutes();
+
+            if (index < static_cast<int> (current.size()) && current[static_cast<size_t> (index)].source == route.source
+                && current[static_cast<size_t> (index)].dest == route.dest)
+            {
+                auto changed = current[static_cast<size_t> (index)];
+                edit (changed);
+                metaPointer->setModRoute (index, changed);
+            }
+        };
+
+        juce::PopupMenu sub;
+        sub.addSectionHeader ("Amount");
+        sub.addCustomItem (1000 + index, std::make_unique<AmountMenuItem> (meta, index, route), nullptr, "Amount");
+        sub.addSeparator();
+        sub.addItem ("Bipolar (-1..+1)", true, route.bipolar, [change] { change ([] (mod::Route& r) { r.bipolar = true; }); });
+        sub.addItem ("Unipolar (0..1)", true, ! route.bipolar, [change] { change ([] (mod::Route& r) { r.bipolar = false; }); });
+        sub.addSeparator();
+        sub.addItem ("On", true, route.enabled, [change] { change ([] (mod::Route& r) { r.enabled = ! r.enabled; }); });
+        sub.addItem ("Remove", [metaPointer, index, route]
+        {
+            const auto current = metaPointer->getModRoutes();
+
+            if (index < static_cast<int> (current.size()) && current[static_cast<size_t> (index)] == route)
+                metaPointer->removeModRoute (index);
+        });
+        menu.addSubMenu (title, sub);
+    }
+
+    if (! any)
+        menu.addItem (editable ? "No modulation yet" : "No modulation", false, false, [] {});
+
+    if (editable)
+    {
+        juce::PopupMenu add;
+        const bool full = static_cast<int> (routes.size()) >= mod::maxRoutes;
+        const auto target = dest;
+
+        for (int s = 1; s < mod::numSources; ++s)
+        {
+            const auto source = static_cast<mod::Source> (s);
+            MetaState* const metaPointer = &meta;
+            add.addItem (mod::info (source).name, mod::canRoute (source, target) && ! full, false,
+                         [metaPointer, source, target] { addModRoute (*metaPointer, source, target); });
+        }
+
+        menu.addSubMenu (full ? "Add Modulation (all 16 routes are in use)" : "Add Modulation", add, ! full);
+    }
+
+    return menu;
+}
+
+bool ParamKnob::isInterestedInDragSource (const SourceDetails& details)
+{
+    if (dest == mod::Dest::none || host == nullptr || ! host->modEditable() || ! details.description.toString().startsWith (modSourceDragPrefix))
+        return false;
+
+    const auto source = mod::sourceFromId (details.description.toString().fromFirstOccurrenceOf (modSourceDragPrefix, false, false).toRawUTF8());
+    return mod::canRoute (source, dest);
+}
+
+void ParamKnob::setDropHover (bool shouldShow)
+{
+    if (dropHover != shouldShow)
+    {
+        dropHover = shouldShow;
+        repaint();
+    }
+}
+
+void ParamKnob::itemDragEnter (const SourceDetails&) { setDropHover (true); }
+void ParamKnob::itemDragExit (const SourceDetails&) { setDropHover (false); }
+
+void ParamKnob::itemDropped (const SourceDetails& details)
+{
+    setDropHover (false);
+
+    if (host == nullptr || ! isInterestedInDragSource (details))
+        return;
+
+    const auto source = mod::sourceFromId (details.description.toString().fromFirstOccurrenceOf (modSourceDragPrefix, false, false).toRawUTF8());
+    addModRoute (host->modMeta(), source, dest);
+    host->refreshModKnobs();
 }
 
 void ParamKnob::resized()

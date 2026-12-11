@@ -162,6 +162,7 @@ set(POLYBRISK_SHARED_SOURCES
     src/state/SafeFile.cpp
     src/state/StateSerializer.cpp
     src/ui/Controls.cpp
+    src/ui/ModUi.cpp
     src/ui/Theme.cpp
     src/ui/Views.cpp
     src/PluginProcessor.cpp
@@ -282,7 +283,8 @@ if(POLYBRISK_BUILD_TESTS)
         tests/tools/RenderToolTests.cpp
         tests/ui/KeyboardFocusTests.cpp
         tests/ui/NumberInputTests.cpp
-        tests/ui/UiKitTests.cpp)
+        tests/ui/UiKitTests.cpp
+        tests/ui/ModUiTests.cpp)
     # テストのプログラムだけが、ファイルの書き込みの注入口を持つ (state/SafeFileFaults.h と、CHEEBOW_AUDIO_FILE_FAULTS=1 で
     # コンパイルした Kit の SafeFile)。プラグイン、polybrisk_render、polybrisk_qa には入らない (CTest polybrisk_no_file_faults)。
     # Kit のほかの部品 (jsonHasUnsafeNumber) は CheebowAudioKit::core から。SafeFile の定義は、ここでコンパイルしたものが使われる

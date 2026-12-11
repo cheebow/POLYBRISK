@@ -812,7 +812,11 @@ void AdvancedView::buildOsc (Page& page, const polybrisk::params::OscIds& o, con
 AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
     : processor (p), apvts (p.getValueTreeState()), macroEditor (p), gateGrid (p),
       filterEnvDisplay (apvts, ids::filterEnvAttack, ids::filterEnvDecay, ids::filterEnvSustain, ids::filterEnvRelease),
-      ampEnvDisplay (apvts, ids::ampAttack, ids::ampDecay, ids::ampSustain, ids::ampRelease)
+      ampEnvDisplay (apvts, ids::ampAttack, ids::ampDecay, ids::ampSustain, ids::ampRelease),
+      lfo1Display (apvts, ids::lfoWave), lfo2Display (apvts, ids::lfo2Wave),
+      modEnv1Display (apvts, ids::modEnvs[0].attack, ids::modEnvs[0].decay, ids::modEnvs[0].sustain, ids::modEnvs[0].release),
+      modEnv2Display (apvts, ids::modEnvs[1].attack, ids::modEnvs[1].decay, ids::modEnvs[1].sustain, ids::modEnvs[1].release),
+      modMatrix (p), fixedRoutes (p), sourceBar (p)
 {
     // --- OSC ---
     buildOsc (oscPage, ids::oscA, "OSC A", oscA);
@@ -873,6 +877,50 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         lfo.knob (apvts, ids::lfoPulseWidth, "> Pulse W");
         lfo.knob (apvts, ids::lfoPitch, "> Pitch");
         lfo.knob (apvts, ids::lfoAmp, "> Amp");
+    }
+
+    // --- Modulation (D-096): Mod Matrix のソースの設定、ルートの一覧、固定の変調の一覧 ---
+    {
+        // LFO 1 は Filter & Mod タブの LFO と同じパラメーター (状態は 1 つ)。固定の 4 つの深さは、あちらに残す
+        auto& lfo1 = modPage.add ("LFO 1", 0.5f, true);
+        modLfo1Section = &lfo1;
+        lfo1.choice (apvts, ids::lfoWave, "Wave", 84);
+        lfo1.toggle (apvts, ids::lfoSync, "Sync", 50);
+        modLfo1Rate = &lfo1.knob (apvts, ids::lfoRate, "Rate");
+        modLfo1Division = &lfo1.choice (apvts, ids::lfoDivision, "Rate", 86);
+        lfo1.knob (apvts, ids::lfoFade, "Fade In");
+        lfo1.toggle (apvts, ids::lfoRetrigger, "Key Sync", 60);
+        lfo1.addCustom (lfo1Display, 78, 64);
+
+        auto& lfo2 = modPage.add ("LFO 2", 0.5f, false);
+        lfo2Section = &lfo2;
+        lfo2.choice (apvts, ids::lfo2Wave, "Wave", 84);
+        lfo2.toggle (apvts, ids::lfo2Sync, "Sync", 50);
+        lfo2Rate = &lfo2.knob (apvts, ids::lfo2Rate, "Rate");
+        lfo2Division = &lfo2.choice (apvts, ids::lfo2Division, "Rate", 86);
+        lfo2.choice (apvts, ids::lfo2Scope, "Scope", 70);
+        lfo2.choice (apvts, ids::lfo2Trigger, "Trigger", 88);
+        lfo2.addCustom (lfo2Display, 56, 64);
+
+        const auto envelope = [this] (const juce::String& title, const polybrisk::params::id::EnvIds& env, EnvelopeDisplay& display, bool newRow)
+        {
+            auto& s = modPage.add (title, 0.5f, newRow);
+            s.knob (apvts, env.attack, "Attack");
+            s.knob (apvts, env.decay, "Decay");
+            s.knob (apvts, env.sustain, "Sustain");
+            s.knob (apvts, env.release, "Release");
+            s.addCustom (display, 140, 78);
+        };
+
+        envelope ("Mod Envelope 1", ids::modEnvs[0], modEnv1Display, true);
+        envelope ("Mod Envelope 2", ids::modEnvs[1], modEnv2Display, false);
+
+        auto& matrix = modPage.add ("Matrix", 1.0f, true);
+        matrixSection = &matrix;
+        matrix.addCustom (modMatrix, 0, modMatrix.heightNeeded());
+
+        auto& fixed = modPage.add ("Fixed modulation (always there; the Matrix adds to it)", 1.0f, true);
+        fixed.addCustom (fixedRoutes, 0, FixedRoutesView::preferredHeight);
     }
 
     // --- Performance ---
@@ -1049,10 +1097,10 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
         arp.choice (apvts, ids::arpRestart, "Restart", 110);
     }
 
-    Page* pages[] = { &oscPage, &filterPage, &performancePage, &fxPage, &rhythmPage };
-    const char* names[] = { "OSC", "Filter & Mod", "Performance", "FX", "Rhythm" };
+    Page* pages[] = { &oscPage, &filterPage, &modPage, &performancePage, &fxPage, &rhythmPage };
+    const char* names[] = { "OSC", "Filter & Mod", "Modulation", "Performance", "FX", "Rhythm" };
 
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < numPages; ++i)
     {
         viewports[i].setViewedComponent (pages[i], false);
         viewports[i].setScrollBarsShown (true, false);
@@ -1063,15 +1111,19 @@ AdvancedView::AdvancedView (PolyBriskAudioProcessor& p)
     tabs.setTabBarDepth (36);
     tabs.setOutline (0);
     addAndMakeVisible (tabs);
+    addAndMakeVisible (sourceBar);
 
     refresh();
 }
 
 void AdvancedView::refresh()
 {
+    // Matrix は、ルートの数で高さが変わる
+    const bool matrixResized = matrixSection->setCustomHeight (modMatrix, modMatrix.heightNeeded());
+
     // ページの大きさを表示領域に合わせる (高さが足りなければスクロール)
-    Page* pages[] = { &oscPage, &filterPage, &performancePage, &fxPage, &rhythmPage };
-    for (int i = 0; i < 5; ++i)
+    Page* pages[] = { &oscPage, &filterPage, &modPage, &performancePage, &fxPage, &rhythmPage };
+    for (int i = 0; i < numPages; ++i)
     {
         const int width = viewports[i].getMaximumVisibleWidth();
         if (width > 0)
@@ -1079,6 +1131,8 @@ void AdvancedView::refresh()
             const int height = pages[i]->layout (width, false);
             if (pages[i]->getWidth() != width || pages[i]->getHeight() != height)
                 pages[i]->setSize (width, height);
+            else if (matrixResized && pages[i] == &modPage)
+                modPage.resized();
         }
     }
 
@@ -1133,6 +1187,24 @@ void AdvancedView::refresh()
             toggle->setMuted (bypass);
     }
 
+    // Modulation タブ: LFO 1・LFO 2 とも、Sync が ON なら音価、OFF なら Hz のどちらか一方だけを見せる
+    if (lfoSync != shownModLfo1Sync)
+    {
+        shownModLfo1Sync = lfoSync;
+        modLfo1Rate->setVisible (lfoSync == 0);
+        modLfo1Division->setVisible (lfoSync == 1);
+        modLfo1Section->resized();
+    }
+
+    const int lfo2Sync = rawValue (apvts, ids::lfo2Sync) >= 0.5f ? 1 : 0;
+    if (lfo2Sync != shownLfo2Sync)
+    {
+        shownLfo2Sync = lfo2Sync;
+        lfo2Rate->setVisible (lfo2Sync == 0);
+        lfo2Division->setVisible (lfo2Sync == 1);
+        lfo2Section->resized();
+    }
+
     if (hasUndo && undoPresetId != presetKey())
         hasUndo = false;    // 音色を切り替えたら、覚えていたパターンは捨てる
 
@@ -1141,6 +1213,19 @@ void AdvancedView::refresh()
     filterEnvDisplay.refresh();
     ampEnvDisplay.refresh();
     macroEditor.refresh();
+
+    // Mod Matrix: ソースの今の値は、オーディオスレッドが書いたものを読むだけ
+    sourceBar.refresh();
+
+    if (tabs.getCurrentTabIndex() == modulationTab)
+    {
+        lfo1Display.refresh (processor.getModSource (polybrisk::mod::Source::lfo1));
+        lfo2Display.refresh (processor.getModSource (polybrisk::mod::Source::lfo2));
+        modEnv1Display.refresh();
+        modEnv2Display.refresh();
+        modMatrix.refresh();
+        fixedRoutes.refresh();
+    }
 }
 
 // ===========================================================================
