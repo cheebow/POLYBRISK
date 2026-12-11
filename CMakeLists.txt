@@ -254,6 +254,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/dsp/EnvelopeTests.cpp
         tests/dsp/FilterTests.cpp
     tests/dsp/ModulationTests.cpp
+    tests/dsp/ModMatrixTests.cpp
         tests/dsp/HalfbandTests.cpp
         tests/dsp/OscillatorTests.cpp
         tests/dsp/TransientTests.cpp

@@ -3,9 +3,11 @@
 #include "synth/Envelopes.h"
 #include "synth/Filters.h"
 #include "synth/Lfo.h"
+#include "synth/ModMatrix.h"
 #include "synth/Transient.h"
 #include "synth/Unison.h"
 
+#include <array>
 #include <cstdint>
 
 namespace polybrisk
@@ -35,6 +37,8 @@ struct FilterControl
     double keyTrack = 0.0;         // 0..1。1 でノート 60 を基準に音程へ 1:1 で追従
     double velocityOctaves = 0.0;  // ベロシティ 0 のときに下がる量 (ベロシティ 1 では 0)
     double lagCoeff = 1.0;         // コントロール周期ごとの追従係数 (1 = 遅れなし)
+    float resonance = 0.0f;        // settings を作ったときの値 (Mod Matrix がボイスごとに作り直すときの基準)
+    float drive = 0.0f;
 };
 
 /** Sub オシレーター (ユニゾンなし・センター定位)。ノートのピッチに追従し、OSC A / B の Tune の影響は受けない。 */
@@ -71,6 +75,42 @@ struct LfoControl
     float amp = 0.0f;               // 0..1。トレモロの深さ (1 で谷が無音)
 };
 
+/** Mod Matrix について、全ボイス共通のコントロールレート値 (D-096)。
+    効くルートが 1 つもなければ anyActive = false で、ボイスは何も計算しない (ルートがないときの音は、仕組みがないときと同じ)。 */
+struct ModControl
+{
+    struct RouteControl
+    {
+        mod::Source source = mod::Source::none;
+        mod::Dest dest = mod::Dest::none;
+        float amount = 0.0f;        // スムージング済み
+        bool bipolar = false;
+    };
+
+    bool anyActive = false;         // 効くルートがある (ボイスはソースの値を計算して、エンジンへ見せる)
+    bool voiceActive = false;       // Voice の行き先へのルートがある
+    int numRoutes = 0;              // 効くルートだけ
+    std::array<RouteControl, mod::maxRoutes> routes {};
+    std::uint32_t sourceMask = 0;   // 使っているソース (1 << Source)
+
+    bool uses (mod::Source s) const noexcept { return (sourceMask & (1u << static_cast<unsigned> (s))) != 0; }
+
+    // LFO 2
+    LfoWave lfo2Wave = LfoWave::sine;
+    bool lfo2Voice = true;              // Scope: true = Voice、false = Global
+    bool lfo2Retrigger = false;         // Trigger
+    double lfo2GlobalPhase = 0.0;       // 周期の数
+    double lfo2CyclesPerSample = 0.0;
+
+    // Mod Envelope 1・2
+    std::array<AdsrCoefficients, 2> env {};
+
+    // Global のソースの値 (自然な範囲)。Mod Wheel、Aftertouch、Macro 1〜4、Scope が Global の LFO 2
+    std::array<float, mod::numSources> global {};
+
+    float smoothing = 1.0f;             // レベルとパンの足し分の 1 次スムージング係数 (内部レート、サンプルごと)
+};
+
 /** サンプルごとのレベル (エンジン側でスムージング済み)。 */
 struct VoiceLevels
 {
@@ -87,6 +127,7 @@ struct VoiceControl
     SubControl sub;
     NoiseControl noise;
     LfoControl lfo;
+    ModControl mod;
     double glideSamples = 0.0;         // グライドにかける時間 (内部レート)。0 ならなし
     AdsrCoefficients amp;
     FilterControl filter;
@@ -147,12 +188,19 @@ public:
     std::uint64_t getAge() const noexcept { return age; }
     float getEnvelopeLevel() const noexcept { return amp.getLevel(); }
 
+    /** Mod Matrix: 直前のコントロール周期での、このボイスのソースの値 (自然な範囲) と、Voice の行き先ごとの合計
+        (Σ Amount × ソース。深さを掛ける前)。エンジンが、Global の行き先と画面の表示に使う。 */
+    float getModSource (mod::Source s) const noexcept { return modSources[static_cast<std::size_t> (s)]; }
+    float getModSum (mod::Dest d) const noexcept { return modSums[static_cast<std::size_t> (mod::voiceDestIndex (d))]; }
+
     /** 単音あたりの内部ヘッドルーム (docs/DECISIONS.md D-018)。 */
     static constexpr float voiceGain = 0.18f;
 
 private:
     void beginNote (const VoiceControl& control) noexcept;
     void updateModulation (const VoiceControl& control, bool jump) noexcept;
+    void updateModMatrix (const VoiceControl& control, bool jump) noexcept;
+    void clearModMatrix() noexcept;
     void releaseEnvelopes() noexcept;
     void renderChunk (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels, int offset) noexcept;
     void beginGlide (double fromPitch, const VoiceControl& control) noexcept;
@@ -189,6 +237,22 @@ private:
     float ampMod = 1.0f;               // トレモロのゲイン (サンプル単位でなだらかに追従)
     float ampModTarget = 1.0f;
     std::int64_t samplesSinceStart = 0;
+
+    // Mod Matrix (D-096)。ルートがなければ、どれも中立の値のままで、処理の式に入らない
+    std::array<Adsr, 2> modEnv;
+    std::array<float, mod::numSources> modSources {};
+    std::array<float, mod::numVoiceDests> modSums {};
+    bool modApplied = false;            // 下の値のどれかが中立でない
+    double modPitch = 0.0;              // semitones (OSC A・B・Sub 共通)
+    double modPitchA = 0.0, modPitchB = 0.0;
+    double modWidthA = 0.0, modWidthB = 0.0;    // デューティー比への加算分
+    double modCutoffOctaves = 0.0;
+    float modAmp = 1.0f;                // ゲイン (0..2)
+    std::array<float, 4> modLevelTarget {};     // OSC A / OSC B / Sub / Noise のレベルへの加算分
+    std::array<float, 4> modLevel {};           // 同、サンプル単位でなだらかに追従
+    float modPanTarget = 0.0f, modPan = 0.0f;   // -1..+1
+    bool modFilterActive = false;       // Resonance / Filter Drive をこのボイスで作り直した
+    FilterSettings modFilterSettings;
 
     bool active = false;
     bool keyDown = false;

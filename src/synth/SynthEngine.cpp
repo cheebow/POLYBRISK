@@ -13,6 +13,7 @@ constexpr double levelSmoothingSeconds = 0.010;   // OSC レベル・出力ゲ�
 constexpr int renderChunkSize = FxChain::maxBlock; // ホスト側レートでの処理単位 (128)
 constexpr double analogCutoffLagSeconds = 0.0015;  // Analog: カットオフの追従にわずかな遅れを持たせる
 constexpr int silenceHoldSamples = 256;           // 全ボイス停止後、デシメーターの余韻を出し切るまでの長さ
+constexpr double modSmoothingSeconds = 0.002;     // Mod Matrix: ボイスごとのレベルとパンの足し分
 } // namespace
 
 double SynthEngine::midiNoteToHz (double midiNote) noexcept
@@ -46,6 +47,7 @@ void SynthEngine::prepare (double newSampleRate) noexcept
     analogLagCoeff = 1.0 - std::exp (-static_cast<double> (controlBlockSize) / (analogCutoffLagSeconds * internalSampleRate));
     levelCoeff = static_cast<float> (1.0 - std::exp (-1.0 / (levelSmoothingSeconds * internalSampleRate)));
     gainCoeff = static_cast<float> (1.0 - std::exp (-1.0 / (levelSmoothingSeconds * sampleRate)));
+    control.mod.smoothing = static_cast<float> (1.0 - std::exp (-1.0 / (modSmoothingSeconds * internalSampleRate)));
 
     for (std::size_t i = 0; i < voices.size(); ++i)
         voices[i].prepare (internalSampleRate, static_cast<std::uint32_t> (i + 1));
@@ -84,6 +86,24 @@ void SynthEngine::reset() noexcept
     lfoPhase = 0.0;
     chunkStartBeats = 0.0;
 
+    routeRuntime = {};
+    lfo2Phase = 0.0;
+    modGlobalActive = false;
+    globalOffsets = {};
+    heldVoiceSources = {};
+    control.mod.anyActive = false;
+    control.mod.voiceActive = false;
+    control.mod.numRoutes = 0;
+    control.mod.sourceMask = 0;
+
+    for (auto& v : modSourceForUi)
+        v.store (0.0f, std::memory_order_relaxed);
+
+    for (auto& v : modSumForUi)
+        v.store (0.0f, std::memory_order_relaxed);
+
+    modUiDirty = false;
+
     noteCounter = 0;
     pedalDown = false;
     controlInitialised = false;
@@ -113,7 +133,7 @@ void SynthEngine::initialiseControlForNote() noexcept
     // 決まった間隔の外で updateControl() を 1 回呼ぶと、LFO とビブラートの位相も 1 回分進む。prepare の直後は、
     // これまでどおり進める。音色の入れ替えで始め直したときは、位相を動かさない: 自走する LFO の位相は、
     // 音色を入れ替えても、経過した時間だけで決まる (D-082)
-    const double keptLfoPhase = lfoPhase, keptVibratoPhase = vibratoPhase;
+    const double keptLfoPhase = lfoPhase, keptVibratoPhase = vibratoPhase, keptLfo2Phase = lfo2Phase;
     const bool keepPhases = restartedWhileRunning;
     updateControl();
 
@@ -121,6 +141,7 @@ void SynthEngine::initialiseControlForNote() noexcept
     {
         lfoPhase = keptLfoPhase;
         vibratoPhase = keptVibratoPhase;
+        lfo2Phase = keptLfo2Phase;
     }
 }
 
@@ -255,7 +276,13 @@ void SynthEngine::noteOn (int midiNote, float velocity) noexcept
 {
     // 何も押していない状態からの最初のノートが「フレーズの開始」(Gate の Restart = Note On の起点)
     if (heldKeys == 0)
+    {
         gateOrigin = clock.getPosition();
+
+        // LFO 2 が Global で Retrigger: 全部の鍵を離した後の最初の鍵で始め直す (レガート・Arp の生成ノートでは始め直さない)
+        if (! params.mod.lfo2.voiceScope && params.mod.lfo2.retrigger)
+            lfo2Phase = 0.0;
+    }
 
     ++heldKeys;
 
@@ -447,6 +474,8 @@ void SynthEngine::smoothFilterControl() noexcept
     c.keyTrack = s.keyTrack;
     c.velocityOctaves = s.velocityOctaves;
     c.lagCoeff = f.character == FilterCharacter::analog ? analogLagCoeff : 1.0;
+    c.resonance = s.resonance;
+    c.drive = drive;
     control.velocityToAmp = smoothedVelocityToAmp;
 }
 
@@ -465,11 +494,27 @@ void SynthEngine::updateControl (int offsetInChunk) noexcept
         smoothedNoiseLevel = std::clamp (params.noise.level, 0.0f, 1.0f);
     }
 
-    control.sub.enabled = params.sub.level > 0.0f || smoothedSubLevel > 1.0e-4f;
+    // Mod Matrix がレベルを上げるなら、基準のレベルが 0 でも発振させる (ルートがなければ、これまでと同じ条件)
+    const auto modulatesLevel = [this] (mod::Dest dest)
+    {
+        for (int i = 0; i < mod::maxRoutes; ++i)
+        {
+            const auto& runtime = routeRuntime[static_cast<std::size_t> (i)];
+
+            if ((runtime.amount != 0.0f && runtime.dest == dest)
+                || (i < params.mod.routes.count && params.mod.routes.routes[static_cast<std::size_t> (i)].dest == dest
+                    && mod::isEffective (params.mod.routes.routes[static_cast<std::size_t> (i)])))
+                return true;
+        }
+
+        return false;
+    };
+
+    control.sub.enabled = params.sub.level > 0.0f || smoothedSubLevel > 1.0e-4f || modulatesLevel (mod::Dest::subLevel);
     control.sub.wave = params.sub.wave;
     control.sub.pitchOffset = params.sub.octave <= -2 ? -24.0 : -12.0;
 
-    control.noise.enabled = params.noise.level > 0.0f || smoothedNoiseLevel > 1.0e-4f;
+    control.noise.enabled = params.noise.level > 0.0f || smoothedNoiseLevel > 1.0e-4f || modulatesLevel (mod::Dest::noiseLevel);
 
     if (control.noise.enabled)
     {
@@ -570,11 +615,243 @@ void SynthEngine::updateControl (int offsetInChunk) noexcept
     vibratoPhase += rate * static_cast<double> (controlBlockSize) / internalSampleRate;
     vibratoPhase -= std::floor (vibratoPhase);
 
+    updateModControl (offsetInChunk);
+
     if (! controlInitialised)
     {
         smoothedOutputGain = params.outputGain;
         controlInitialised = true;
         restartedWhileRunning = false;
+    }
+}
+
+void SynthEngine::updateModControl (int offsetInChunk) noexcept
+{
+    auto& m = control.mod;
+    const auto& table = params.mod.routes;
+    const auto& l = params.mod.lfo2;
+
+    // --- LFO 2 の位相 (ルートの有無によらず進める: 経過した時間だけで決まる) ---
+    const double division = std::clamp (l.divisionBeats, 1.0 / 16.0, 64.0);
+    const double hz = l.sync ? clock.getBpm() / (60.0 * division) : std::clamp (static_cast<double> (l.rateHz), 0.05, 20.0);
+
+    // テンポ同期で Free、ホストが再生中なら、位相を音楽位置に固定する (LFO 1 と同じ。PS-002 R7)
+    if (l.sync && ! l.retrigger && clock.isHostDriven())
+        lfo2Phase = (chunkStartBeats + offsetInChunk * beatsPerInternalSample) / division;
+
+    m.lfo2Wave = l.wave;
+    m.lfo2Voice = l.voiceScope;
+    m.lfo2Retrigger = l.retrigger;
+    m.lfo2GlobalPhase = lfo2Phase;
+    m.lfo2CyclesPerSample = hz / internalSampleRate;
+
+    lfo2Phase += m.lfo2CyclesPerSample * controlBlockSize;
+
+    if (lfo2Phase > 1.0e9)
+        lfo2Phase -= 1.0e9;
+
+    // --- ルート: Amount をスムージングする。ソース・行き先・Polarity を切り替えるときは、0 へ絞ってから切り替える ---
+    const auto k = static_cast<float> (controlCoeff);
+    m.numRoutes = 0;
+    m.sourceMask = 0;
+    m.voiceActive = false;
+    bool global = false;
+
+    for (int i = 0; i < mod::maxRoutes; ++i)
+    {
+        auto& runtime = routeRuntime[static_cast<std::size_t> (i)];
+        const mod::Route target = i < table.count ? table.routes[static_cast<std::size_t> (i)] : mod::Route {};
+        float goal = 0.0f;
+
+        if (mod::isEffective (target))
+        {
+            const bool same = runtime.source == target.source && runtime.dest == target.dest && runtime.bipolar == target.bipolar;
+
+            if (same || runtime.amount == 0.0f || ! controlInitialised)
+            {
+                runtime.source = target.source;
+                runtime.dest = target.dest;
+                runtime.bipolar = target.bipolar;
+                goal = std::clamp (target.amount, -1.0f, 1.0f);
+            }
+        }
+
+        if (! controlInitialised)
+        {
+            runtime.amount = goal;
+        }
+        else if (runtime.amount != goal)
+        {
+            runtime.amount += (goal - runtime.amount) * k;
+
+            if (std::abs (goal - runtime.amount) < 1.0e-5f)
+                runtime.amount = goal;
+        }
+
+        if (runtime.amount == 0.0f)
+            continue;
+
+        m.routes[static_cast<std::size_t> (m.numRoutes++)] = { runtime.source, runtime.dest, runtime.amount, runtime.bipolar };
+        m.sourceMask |= 1u << static_cast<unsigned> (runtime.source);
+        m.voiceActive = m.voiceActive || mod::isVoiceDest (runtime.dest);
+        global = global || mod::isGlobalDest (runtime.dest);
+    }
+
+    m.anyActive = m.numRoutes > 0;
+    modGlobalActive = global;
+
+    if (! m.anyActive)
+        return;     // 効くルートがない: ボイスは何も計算しない
+
+    // --- ボイスに渡す値 ---
+    for (std::size_t i = 0; i < m.env.size(); ++i)
+        if (m.uses (i == 0 ? mod::Source::modEnv1 : mod::Source::modEnv2))
+            m.env[i] = AdsrCoefficients::make (params.mod.env[i], internalSampleRate);
+
+    const auto at = [] (mod::Source source) { return static_cast<std::size_t> (source); };
+    m.global = {};
+    m.global[at (mod::Source::modWheel)] = static_cast<float> (smoothedModWheel);
+    m.global[at (mod::Source::aftertouch)] = static_cast<float> (smoothedAftertouch);
+
+    // マクロのソースは実効値 (基準値 + Matrix の足し分。足し分は、直前のコントロール周期で計算したもの)
+    for (std::size_t i = 0; i < params.mod.macroValues.size(); ++i)
+        m.global[at (mod::Source::macro1) + i] = std::clamp (params.mod.macroValues[i] + globalOffsets.macro[i], 0.0f, 1.0f);
+
+    // 全ボイス共通の位相の LFO の値 (Global の行き先と、Scope が Global の LFO 2 が使う。ボイスごとの値は Voice が上書きする)
+    if (m.uses (mod::Source::lfo1))
+        m.global[at (mod::Source::lfo1)] = static_cast<float> (lfo::value (control.lfo.wave, control.lfo.globalPhase, 0x51ed270bu));
+
+    if (m.uses (mod::Source::lfo2))
+        m.global[at (mod::Source::lfo2)] = static_cast<float> (lfo::value (m.lfo2Wave, m.lfo2GlobalPhase, 0x2f6b1d35u));
+}
+
+Voice* SynthEngine::newestSoundingVoice() noexcept
+{
+    Voice* newest = nullptr;
+
+    for (auto& v : voices)
+        if (v.isActive() && ! v.isFadingOut() && (newest == nullptr || v.getAge() > newest->getAge()))
+            newest = &v;
+
+    return newest;
+}
+
+void SynthEngine::updateGlobalMod() noexcept
+{
+    using mod::Source;
+    const auto& m = control.mod;
+    const auto at = [] (Source source) { return static_cast<std::size_t> (source); };
+
+    // ボイスごとのソースを Global の行き先へ送るときの値: いちばん新しく鳴らした、鳴っているボイスの値を短く平滑化し、
+    // ボイスがなければ最後の値を保つ (PS-002 R6)。LFO は、ボイスごとに位相を持つ設定のときだけボイスの値
+    Voice* const newest = m.anyActive ? newestSoundingVoice() : nullptr;
+    const auto perVoice = [&] (Source source)
+    {
+        switch (source)
+        {
+            case Source::lfo1:       return control.lfo.retrigger;
+            case Source::lfo2:       return m.lfo2Voice && m.lfo2Retrigger;
+            case Source::modEnv1:
+            case Source::modEnv2:
+            case Source::ampEnv:
+            case Source::filterEnv:
+            case Source::velocity:
+            case Source::keyTrack:   return true;
+            case Source::none:
+            case Source::modWheel:
+            case Source::aftertouch:
+            case Source::macro1:
+            case Source::macro2:
+            case Source::macro3:
+            case Source::macro4:
+            default:                 return false;
+        }
+    };
+
+    std::array<float, mod::numSources> values = m.global;
+
+    for (int i = 1; i < mod::numSources; ++i)
+    {
+        const auto source = static_cast<Source> (i);
+
+        if (! m.uses (source) || ! perVoice (source))
+            continue;
+
+        if (newest != nullptr)
+            heldVoiceSources[at (source)] += (newest->getModSource (source) - heldVoiceSources[at (source)]) * static_cast<float> (controlCoeff);
+
+        values[at (source)] = heldVoiceSources[at (source)];
+    }
+
+    // --- Global の行き先への足し分 ---
+    mod::GlobalOffsets next;
+
+    if (modGlobalActive)
+    {
+        for (int i = 0; i < m.numRoutes; ++i)
+        {
+            const auto& r = m.routes[static_cast<std::size_t> (i)];
+            const float v = r.amount * mod::shape (values[at (r.source)], mod::info (r.source).bipolar, r.bipolar);
+
+            if (mod::isMacroDest (r.dest))
+                next.macro[static_cast<std::size_t> (mod::macroIndex (r.dest))] += v;
+            else if (mod::isParamDest (r.dest))
+                next.param[static_cast<std::size_t> (mod::paramDestIndex (r.dest))] += v;
+        }
+
+        for (auto& v : next.macro)
+            v = std::clamp (v, -1.0f, 1.0f);
+
+        for (auto& v : next.param)
+            v = std::clamp (v, -1.0f, 1.0f);
+    }
+
+    if (! (next == globalOffsets))
+    {
+        globalOffsets = next;
+
+        if (globalModSink != nullptr)
+        {
+            // 基準値 + マクロの割当 + この足し分で、パラメーターを作り直す (ホストのパラメーターには書き戻さない)
+            globalModSink->applyGlobalModulation (globalOffsets, params);
+            arp.setParams (params.arp, *this);
+        }
+    }
+
+    // --- 画面の表示用 ---
+    if (m.anyActive)
+    {
+        for (int i = 1; i < mod::numSources; ++i)
+        {
+            const auto source = static_cast<Source> (i);
+            const bool fromVoice = source == Source::lfo1 || source == Source::lfo2 ? (source == Source::lfo1 || m.lfo2Voice) : perVoice (source);
+            const float value = ! m.uses (source) ? 0.0f
+                              : (fromVoice ? (newest != nullptr ? newest->getModSource (source) : heldVoiceSources[at (source)])
+                                           : m.global[at (source)]);
+            modSourceForUi[at (source)].store (value, std::memory_order_relaxed);
+        }
+
+        for (int d = mod::firstVoiceDest; d < mod::firstParamDest; ++d)
+            modSumForUi[static_cast<std::size_t> (d)].store (newest != nullptr && m.voiceActive ? newest->getModSum (static_cast<mod::Dest> (d)) : 0.0f,
+                                                             std::memory_order_relaxed);
+
+        for (std::size_t i = 0; i < globalOffsets.param.size(); ++i)
+            modSumForUi[static_cast<std::size_t> (mod::firstParamDest) + i].store (globalOffsets.param[i], std::memory_order_relaxed);
+
+        for (std::size_t i = 0; i < globalOffsets.macro.size(); ++i)
+            modSumForUi[static_cast<std::size_t> (mod::firstMacroDest) + i].store (globalOffsets.macro[i], std::memory_order_relaxed);
+
+        modUiDirty = true;
+    }
+    else if (modUiDirty)
+    {
+        for (auto& v : modSourceForUi)
+            v.store (0.0f, std::memory_order_relaxed);
+
+        for (auto& v : modSumForUi)
+            v.store (0.0f, std::memory_order_relaxed);
+
+        modUiDirty = false;
     }
 }
 
@@ -593,6 +870,10 @@ void SynthEngine::renderVoices (float* left, float* right, int numSamples) noexc
             for (auto& v : voices)
                 if (v.isActive())
                     v.controlTick (control);
+
+            // Mod Matrix の Global の行き先 (FX・共通のパラメーター・マクロ) と、画面の表示用の値。ルートがなければ何もしない
+            if (control.mod.anyActive || modUiDirty || ! globalOffsets.isZero())
+                updateGlobalMod();
         }
 
         const int chunk = std::min (numSamples - offset, samplesUntilControl);
@@ -644,6 +925,11 @@ void SynthEngine::render (float* left, float* right, int numSamples) noexcept
         int chunk = std::min (numSamples - offset, renderChunkSize);
         float* l = left + offset;
         float* r = right + offset;
+
+        // Mod Matrix が Global の行き先 (FX など) を動かしているあいだは、処理の区間をコントロール周期の格子で切る:
+        // FX は、区間ごとに、その格子の点で計算した値を受け取る (ホストのブロックの大きさで音が変わらない。PS-002 R27)
+        if (modGlobalActive)
+            chunk = std::min (chunk, std::max (1, (samplesUntilControl > 0 ? samplesUntilControl : controlBlockSize) / oversampling));
 
         // RHYTHM: この区間の各サンプルの音楽位置。Arp のイベントがあれば、その位置で区間を切る
         double beats[renderChunkSize];

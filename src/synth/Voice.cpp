@@ -49,6 +49,14 @@ void Voice::reset() noexcept
     ampMod = 1.0f;
     ampModTarget = 1.0f;
     samplesSinceStart = 0;
+
+    for (auto& e : modEnv)
+        e.reset();
+
+    modSources = {};
+    clearModMatrix();
+    modLevel = {};
+    modPan = 0.0f;
     active = false;
     keyDown = false;
     sustained = false;
@@ -103,10 +111,19 @@ void Voice::beginNote (const VoiceControl& control) noexcept
     amp.noteOn();
     filterEnv.reset();
     filterEnv.noteOn();
+
+    for (auto& e : modEnv)
+    {
+        e.reset();
+        e.noteOn();
+    }
+
     filter.reset();
     samplesSinceStart = 0;
     subPhase = 0.0;
     noiseLowPass = 0.0f;
+    modLevel = {};      // 前のノートの足し分を引きずらない (ルートがあれば、下の updateModulation が目標値にする)
+    modPan = 0.0f;
     beginGlide (pendingGlideFrom, control);
     pendingGlideFrom = -1.0;
 
@@ -163,6 +180,10 @@ void Voice::changeNote (int midiNote, float newVelocity, bool retrigger, std::ui
         velocity = std::clamp (newVelocity, 0.0f, 1.0f);
         amp.noteOn();
         filterEnv.noteOn();
+
+        for (auto& e : modEnv)
+            e.noteOn();
+
         samplesSinceStart = 0;
 
         if (control.transient.noiseActive)
@@ -174,6 +195,9 @@ void Voice::releaseEnvelopes() noexcept
 {
     amp.noteOff();
     filterEnv.noteOff();
+
+    for (auto& e : modEnv)
+        e.noteOff();
 }
 
 void Voice::updateModulation (const VoiceControl& control, bool jump) noexcept
@@ -212,15 +236,27 @@ void Voice::updateModulation (const VoiceControl& control, bool jump) noexcept
         ampModTarget = 1.0f;
     }
 
+    // Mod Matrix (D-096): 効くルートがなければ何も計算しない。固定の変調の値 (上と下) には触れず、同じ行き先へ足す
+    if (control.mod.anyActive)
+        updateModMatrix (control, jump);
+    else if (modApplied)
+        clearModMatrix();
+
+    if (modApplied)
+        ampModTarget *= modAmp;
+
     if (jump)
         ampMod = ampModTarget;
 
     const auto& f = control.filter;
-    const double target = f.cutoffOctaves
-                        + control.lfo.cutoffOctaves * lfoValue
-                        + f.envOctaves * static_cast<double> (filterEnv.getLevel())
-                        + f.keyTrack * (note - 60) / 12.0
-                        + f.velocityOctaves * (static_cast<double> (velocity) - 1.0);
+    double target = f.cutoffOctaves
+                  + control.lfo.cutoffOctaves * lfoValue
+                  + f.envOctaves * static_cast<double> (filterEnv.getLevel())
+                  + f.keyTrack * (note - 60) / 12.0
+                  + f.velocityOctaves * (static_cast<double> (velocity) - 1.0);
+
+    if (modApplied)
+        target += modCutoffOctaves;
 
     if (jump)
         cutoffLagOctaves = target;
@@ -254,6 +290,105 @@ void Voice::updateModulation (const VoiceControl& control, bool jump) noexcept
                     + control.pitchBendSemitones
                     + control.vibratoCents * vibratoGate / 100.0
                     + control.lfo.pitchSemitones * lfoValue;
+}
+
+void Voice::clearModMatrix() noexcept
+{
+    modSums = {};
+    modPitch = modPitchA = modPitchB = 0.0;
+    modWidthA = modWidthB = 0.0;
+    modCutoffOctaves = 0.0;
+    modAmp = 1.0f;
+    modLevelTarget = {};
+    modPanTarget = 0.0f;
+    modFilterActive = false;
+    modApplied = false;
+}
+
+void Voice::updateModMatrix (const VoiceControl& control, bool jump) noexcept
+{
+    using mod::Dest;
+    using mod::Source;
+    const auto& m = control.mod;
+    auto& s = modSources;
+    const auto at = [] (Source source) { return static_cast<std::size_t> (source); };
+
+    // --- ソース (自然な範囲)。Global のソースは、エンジンが計算した値をそのまま使う ---
+    s = m.global;
+
+    if (m.uses (Source::lfo1))
+    {
+        // 固定の LFO と同じ値 (Key Sync、Fade を含む)。固定の深さがすべて 0 でも、ここでは計算する
+        const auto& l = control.lfo;
+        const double phase = l.retrigger ? static_cast<double> (samplesSinceStart) * l.cyclesPerSample : l.globalPhase;
+        const std::uint32_t seed = l.retrigger ? lfoSeed + static_cast<std::uint32_t> (age) * 2654435761u : 0x51ed270bu;
+        double value = lfo::value (l.wave, phase, seed);
+
+        if (l.fadeSamples > 0.0)
+        {
+            const double x = std::clamp (static_cast<double> (samplesSinceStart) / l.fadeSamples, 0.0, 1.0);
+            value *= x * x * (3.0 - 2.0 * x);
+        }
+
+        s[at (Source::lfo1)] = static_cast<float> (value);
+    }
+
+    if (m.uses (Source::lfo2) && m.lfo2Voice)
+    {
+        // Scope = Voice: Retrigger ならノートオンからの経過時間、Free なら全ボイス共通の位相
+        const double phase = m.lfo2Retrigger ? static_cast<double> (samplesSinceStart) * m.lfo2CyclesPerSample : m.lfo2GlobalPhase;
+        const std::uint32_t seed = m.lfo2Retrigger ? (lfoSeed ^ 0x9e3779b9u) + static_cast<std::uint32_t> (age) * 2246822519u : 0x2f6b1d35u;
+        s[at (Source::lfo2)] = static_cast<float> (lfo::value (m.lfo2Wave, phase, seed));
+    }
+
+    s[at (Source::modEnv1)] = modEnv[0].getLevel();
+    s[at (Source::modEnv2)] = modEnv[1].getLevel();
+    s[at (Source::ampEnv)] = amp.getLevel();
+    s[at (Source::filterEnv)] = filterEnv.getLevel();
+    s[at (Source::velocity)] = velocity;
+    s[at (Source::keyTrack)] = static_cast<float> (std::clamp ((glidePitch - 60.0) / 60.0, -1.0, 1.0));
+
+    // --- Voice の行き先ごとの合計 (Σ Amount × ソース) ---
+    std::array<float, mod::numVoiceDests> sums {};
+
+    if (m.voiceActive)
+        for (int i = 0; i < m.numRoutes; ++i)
+        {
+            const auto& r = m.routes[static_cast<std::size_t> (i)];
+
+            if (mod::isVoiceDest (r.dest))
+                sums[static_cast<std::size_t> (mod::voiceDestIndex (r.dest))]
+                    += r.amount * mod::shape (s[at (r.source)], mod::info (r.source).bipolar, r.bipolar);
+        }
+
+    modSums = sums;
+    const auto sum = [&sums] (Dest d) { return std::clamp (sums[static_cast<std::size_t> (mod::voiceDestIndex (d))], -4.0f, 4.0f); };
+
+    modPitch = mod::pitchDepthSemitones * static_cast<double> (sum (Dest::pitch));
+    modPitchA = mod::pitchDepthSemitones * static_cast<double> (sum (Dest::oscAPitch));
+    modPitchB = mod::pitchDepthSemitones * static_cast<double> (sum (Dest::oscBPitch));
+    modWidthA = mod::pulseWidthDepth * static_cast<double> (sum (Dest::oscAPulseWidth));
+    modWidthB = mod::pulseWidthDepth * static_cast<double> (sum (Dest::oscBPulseWidth));
+    modCutoffOctaves = mod::cutoffDepthOctaves * static_cast<double> (sum (Dest::cutoff));
+    modAmp = std::clamp (1.0f + sum (Dest::amp), 0.0f, 2.0f);
+    modLevelTarget = { sum (Dest::oscALevel), sum (Dest::oscBLevel), sum (Dest::subLevel), sum (Dest::noiseLevel) };
+    modPanTarget = std::clamp (sum (Dest::pan), -1.0f, 1.0f);
+
+    const float resonance = sum (Dest::resonance), drive = sum (Dest::filterDrive);
+    modFilterActive = resonance != 0.0f || drive != 0.0f;
+
+    if (modFilterActive)
+        modFilterSettings = FilterSettings::make (control.filter.settings.character, control.filter.settings.mode,
+                                                  std::clamp (control.filter.resonance + resonance, 0.0f, 1.0f),
+                                                  std::clamp (control.filter.drive + drive, 0.0f, 1.0f));
+
+    modApplied = true;
+
+    if (jump)
+    {
+        modLevel = modLevelTarget;
+        modPan = modPanTarget;
+    }
 }
 
 void Voice::keyReleased (bool pedalDown) noexcept
@@ -326,6 +461,10 @@ void Voice::render (float* left, float* right, int numSamples, const VoiceContro
         {
             amp.reset();
             filterEnv.reset();
+
+            for (auto& e : modEnv)
+                e.reset();
+
             noiseBurst.stop();
             fadeSamplesLeft = 0;
             active = false;
@@ -346,21 +485,69 @@ void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceC
     const double inverseSampleRate = 1.0 / control.sampleRate;
     const double basePitch = glidePitch + pitchSnapOffset; // Pitch Snap は OSC A/B 共通 (各 OSC の Tune は保持)
 
-    // LFO → Pulse Width (深さ 0 のときは元の値をそのまま使う)
-    const auto widthFor = [this, &control] (double base)
+    // LFO → Pulse Width (深さ 0 のときは元の値をそのまま使う)。Mod Matrix の足し分は、ルートがあるときだけ足す
+    const auto widthFor = [this, &control] (double base, double matrix)
     {
+        if (modApplied && matrix != 0.0)
+            return std::clamp (base + lfoPulseWidth + matrix, 0.05, 0.95);
+
         return control.lfo.active ? std::clamp (base + lfoPulseWidth, 0.05, 0.95) : base;
     };
 
+    double pitchA = basePitch + control.oscA.pitchOffset;
+    double pitchB = basePitch + control.oscB.pitchOffset;
+    double pitchSub = basePitch + control.sub.pitchOffset;
+
+    if (modApplied)
+    {
+        pitchA += modPitch + modPitchA;
+        pitchB += modPitch + modPitchB;
+        pitchSub += modPitch;
+    }
+
     if (control.oscA.enabled)
         oscA.render (aL, aR, numSamples, control.oscA.waveform,
-                     noteToHz (basePitch + control.oscA.pitchOffset) * inverseSampleRate,
-                     control.oscA.layout, widthFor (control.oscA.pulseWidth));
+                     noteToHz (pitchA) * inverseSampleRate,
+                     control.oscA.layout, widthFor (control.oscA.pulseWidth, modWidthA));
 
     if (control.oscB.enabled)
         oscB.render (bL, bR, numSamples, control.oscB.waveform,
-                     noteToHz (basePitch + control.oscB.pitchOffset) * inverseSampleRate,
-                     control.oscB.layout, widthFor (control.oscB.pulseWidth));
+                     noteToHz (pitchB) * inverseSampleRate,
+                     control.oscB.layout, widthFor (control.oscB.pulseWidth, modWidthB));
+
+    // Mod Matrix → レベル: エンジンのレベル (全ボイス共通) に、このボイスの足し分をなだらかに足す。
+    // ルートがなく、足し分も 0 に戻っていれば、エンジンのレベルをそのまま使う
+    float modLevelA[controlBlockSize], modLevelB[controlBlockSize], modLevelSub[controlBlockSize], modLevelNoise[controlBlockSize];
+    const float* levelSub = levels.sub + offset;
+    const float* levelNoise = levels.noise + offset;
+    const bool levelsModulated = modLevelTarget[0] != 0.0f || modLevelTarget[1] != 0.0f || modLevelTarget[2] != 0.0f || modLevelTarget[3] != 0.0f
+                              || modLevel[0] != 0.0f || modLevel[1] != 0.0f || modLevel[2] != 0.0f || modLevel[3] != 0.0f;
+
+    if (levelsModulated)
+    {
+        const float k = control.mod.smoothing;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            for (std::size_t n = 0; n < 4; ++n)
+            {
+                modLevel[n] += (modLevelTarget[n] - modLevel[n]) * k;
+
+                if (std::abs (modLevelTarget[n] - modLevel[n]) < 1.0e-6f)
+                    modLevel[n] = modLevelTarget[n];
+            }
+
+            modLevelA[i] = std::clamp (levelA[i] + modLevel[0], 0.0f, 1.0f);
+            modLevelB[i] = std::clamp (levelB[i] + modLevel[1], 0.0f, 1.0f);
+            modLevelSub[i] = std::clamp (levelSub[i] + modLevel[2], 0.0f, 1.0f);
+            modLevelNoise[i] = std::clamp (levelNoise[i] + modLevel[3], 0.0f, 1.0f);
+        }
+
+        levelA = modLevelA;
+        levelB = modLevelB;
+        levelSub = modLevelSub;
+        levelNoise = modLevelNoise;
+    }
 
     // Voice Mix: OSC A + OSC B + Transient → Filter → Amp (SPEC §2)
     float mixL[controlBlockSize];
@@ -375,8 +562,7 @@ void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceC
     if (control.sub.enabled)
     {
         // Sub: ユニゾンなしの 1 声をセンターに足す
-        const float* levelSub = levels.sub + offset;
-        const double inc = std::min (0.45, noteToHz (basePitch + control.sub.pitchOffset) * inverseSampleRate);
+        const double inc = std::min (0.45, noteToHz (pitchSub) * inverseSampleRate);
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -390,8 +576,6 @@ void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceC
 
     if (control.noise.enabled)
     {
-        const float* levelNoise = levels.noise + offset;
-
         for (int i = 0; i < numSamples; ++i)
         {
             noiseState ^= noiseState << 13;
@@ -411,24 +595,36 @@ void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceC
 
     const int rampSamples = std::min (numSamples, filterRampLeft);
     const float gStep = filterRampLeft > 0 ? filterGStep : 0.0f;
+    const FilterSettings& filterSettings = modFilterActive ? modFilterSettings : control.filter.settings;
 
     if (rampSamples > 0)
-        filter.process (mixL, mixR, rampSamples, control.filter.settings, filterG, gStep);
+        filter.process (mixL, mixR, rampSamples, filterSettings, filterG, gStep);
 
     filterG += gStep * static_cast<float> (rampSamples);
     filterRampLeft -= rampSamples;
 
     if (rampSamples < numSamples)
-        filter.process (mixL + rampSamples, mixR + rampSamples, numSamples - rampSamples, control.filter.settings, filterG, 0.0f);
+        filter.process (mixL + rampSamples, mixR + rampSamples, numSamples - rampSamples, filterSettings, filterG, 0.0f);
 
     // ベロシティ → 音量。Mono の Retrigger や Legato で鳴っている途中にベロシティが変わると、そのまま掛けると
     // 1 サンプルで音量が跳んでクリックになる。約 5 ms (48 kHz) でなめらかに追わせる
     constexpr float velocityFollow = 0.004f;
     const float fadeStep = 1.0f / static_cast<float> (fadeLength);
 
+    const bool runModEnv1 = control.mod.uses (mod::Source::modEnv1);
+    const bool runModEnv2 = control.mod.uses (mod::Source::modEnv2);
+    const bool panModulated = modPanTarget != 0.0f || modPan != 0.0f;
+
     for (int i = 0; i < numSamples; ++i)
     {
         filterEnv.next (control.filter.env);
+
+        if (runModEnv1)
+            modEnv[0].next (control.mod.env[0]);
+
+        if (runModEnv2)
+            modEnv[1].next (control.mod.env[1]);
+
         ampMod += (ampModTarget - ampMod) * 0.06f;
         gainVelocity += ((pendingStart ? gainVelocity : velocity) - gainVelocity) * velocityFollow;
         const float baseGain = (1.0f - control.velocityToAmp + control.velocityToAmp * gainVelocity) * voiceGain;
@@ -438,6 +634,19 @@ void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceC
         {
             gain *= static_cast<float> (fadeSamplesLeft) * fadeStep;
             --fadeSamplesLeft;
+        }
+
+        if (panModulated)
+        {
+            // Mod Matrix → Pan: 左右のバランス (中央では何も変えない。右へ振ると左が下がる)
+            modPan += (modPanTarget - modPan) * control.mod.smoothing;
+
+            if (std::abs (modPanTarget - modPan) < 1.0e-6f)
+                modPan = modPanTarget;
+
+            left[i] += mixL[i] * gain * (modPan > 0.0f ? 1.0f - modPan : 1.0f);
+            right[i] += mixR[i] * gain * (modPan < 0.0f ? 1.0f + modPan : 1.0f);
+            continue;
         }
 
         left[i] += mixL[i] * gain;

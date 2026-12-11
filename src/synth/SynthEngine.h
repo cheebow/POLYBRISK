@@ -8,6 +8,7 @@
 #include "synth/Voice.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 
 namespace polybrisk
@@ -84,6 +85,26 @@ struct LfoParams
     float toAmp = 0.0f;         // 0..1
 };
 
+/** LFO 2 (D-096)。Mod Matrix のソース専用で、固定の行き先を持たない。 */
+struct Lfo2Params
+{
+    LfoWave wave = LfoWave::sine;
+    bool sync = false;
+    float rateHz = 2.0f;        // 0.05..20 (sync = false のとき)
+    double divisionBeats = 4.0; // 1 周期の長さ (拍)。sync = true のとき
+    bool voiceScope = true;     // Scope: true = Voice (ボイスごと)、false = Global (プラグインに 1 つ)
+    bool retrigger = false;     // Trigger: false = Free、true = Retrigger
+};
+
+/** Mod Matrix (D-096、SPEC §7.8)。ルートがなければ (count = 0)、エンジンの処理は、この仕組みがないときと同じ。 */
+struct ModParams
+{
+    mod::RouteTable routes;
+    Lfo2Params lfo2;
+    std::array<AdsrParams, 2> env {};
+    std::array<float, mod::numMacroDests> macroValues { 0.5f, 0.5f, 0.5f, 0.5f };   // マクロの基準値 (0..1。スムージング済み)
+};
+
 /** ブロック単位で DSP に渡すパラメーターのスナップショット (POD)。
     DSP 層は APVTS / JSON / UI を知らず、この構造体だけを入力とする。 */
 struct EngineParams
@@ -101,10 +122,22 @@ struct EngineParams
     SubParams sub;
     NoiseParams noise;
     LfoParams lfo;
+    ModParams mod;
     FxParams fx;
     GateParams gate;
     ArpParams arp;
     float outputGain = 1.0f;    // linear
+};
+
+/** Mod Matrix の Global の行き先 (FX・共通のパラメーター・マクロ) を、エンジンの外のパラメーターへ反映する口 (D-096)。
+    エンジンは、決まった格子 (コントロール周期) で足し分を計算し、変わったときだけこれを呼ぶ。実装は、基準値に
+    足し分とマクロの割当を適用した EngineParams を params へ書く (ホストのパラメーターには書き戻さない)。
+    オーディオスレッドから呼ばれる: 確保・ロック・I/O をしない。 */
+class GlobalModSink
+{
+public:
+    virtual ~GlobalModSink() = default;
+    virtual void applyGlobalModulation (const mod::GlobalOffsets& offsets, EngineParams& params) noexcept = 0;
 };
 
 /** 16 ボイスのポリフォニック・エンジン (SPEC §3)。
@@ -116,6 +149,20 @@ public:
     void reset() noexcept;
 
     void setParams (const EngineParams& p) noexcept;
+
+    /** Mod Matrix の Global の行き先の反映先 (nullptr なら、Global の行き先は効かない)。prepare の前後どちらでもよい。 */
+    void setGlobalModSink (GlobalModSink* sink) noexcept { globalModSink = sink; }
+
+    /** いまの Global の行き先への足し分 (直前のコントロール周期で計算した値)。
+        ブロックの先頭でパラメーターを作る側が、同じ足し分を適用するために読む (オーディオスレッド)。 */
+    const mod::GlobalOffsets& getGlobalOffsets() const noexcept { return globalOffsets; }
+
+    /** 画面の表示用 (任意のスレッド): オーディオスレッドが直前のコントロール周期で書いた値。画面のために計算し直さない。
+        - getModSourceForUi: ソースの値 (自然な範囲)。ボイスごとのソースは、いちばん新しく鳴らした、鳴っているボイスの値。
+        - getModSumForUi: 行き先の合計 (Σ Amount × ソース。-1..+1 が Amount 100 % × ソース 1)。Voice の行き先は同じボイスの値。
+        効くルートがなければ、どちらも 0。 */
+    float getModSourceForUi (mod::Source s) const noexcept { return modSourceForUi[static_cast<std::size_t> (s)].load (std::memory_order_relaxed); }
+    float getModSumForUi (mod::Dest d) const noexcept { return modSumForUi[static_cast<std::size_t> (d)].load (std::memory_order_relaxed); }
 
     void noteOn (int midiNote, float velocity) noexcept;
     void noteOff (int midiNote) noexcept;
@@ -219,6 +266,9 @@ private:
 
     void smoothOsc (OscControl& control, const OscParams& target, OscSmoothingState& state) noexcept;
     void smoothFilterControl() noexcept;
+    void updateModControl (int offsetInChunk) noexcept;
+    void updateGlobalMod() noexcept;
+    Voice* newestSoundingVoice() noexcept;
 
     double sampleRate = 44100.0;         // ホスト側のレート
     double internalSampleRate = 44100.0; // ボイス処理のレート (sampleRate × oversampling)
@@ -281,6 +331,25 @@ private:
     double beatsPerInternalSample = 0.0;
     struct LfoSmoothingState { double cutoff = 0.0, pulseWidth = 0.0, pitch = 0.0; float amp = 0.0f; };
     LfoSmoothingState smoothLfo;
+
+    // Mod Matrix (D-096)
+    struct RouteRuntime
+    {
+        mod::Source source = mod::Source::none;
+        mod::Dest dest = mod::Dest::none;
+        bool bipolar = false;
+        float amount = 0.0f;    // スムージング済み。ソース・行き先を切り替えるときは、0 へ絞ってから切り替える
+    };
+
+    std::array<RouteRuntime, mod::maxRoutes> routeRuntime {};
+    double lfo2Phase = 0.0;              // 全ボイス共通の位相 (周期の数)
+    bool modGlobalActive = false;        // Global の行き先への効くルートがある
+    bool modUiDirty = false;             // 画面の表示用の値に 0 でないものを書いた
+    mod::GlobalOffsets globalOffsets;    // 直前のコントロール周期で計算した足し分
+    std::array<float, mod::numSources> heldVoiceSources {};   // Voice のソース → Global の行き先: 最新のボイスの値 (平滑化、無音で保持)
+    GlobalModSink* globalModSink = nullptr;
+    std::array<std::atomic<float>, mod::numSources> modSourceForUi {};
+    std::array<std::atomic<float>, mod::numDests> modSumForUi {};
 
     bool controlInitialised = false;
     bool restartedWhileRunning = false;  // restartSmoothingIfIdle() で始め直した (prepare / reset の直後ではない)
