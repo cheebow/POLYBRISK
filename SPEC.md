@@ -50,10 +50,10 @@
 10. **RHYTHM セクション**: 音量パターン型の Trance Gate と、標準的な Arpeggiator（Up / Down / Up-Down / Random / As Played）。単独でも同時でも使え、DAW の BPM・演奏位置に同期する（§20）。
 
 ### 意図的に実装しない（初期リリース）
-- 汎用モジュレーションマトリクス、ウェーブテーブル編集、サンプル読み込み、グラニュラー。
+- ウェーブテーブル編集、サンプル読み込み、グラニュラー。※ 対象外としていた「汎用モジュレーションマトリクス」は、シリーズ共通の方針として実装対象に変更した（§7.8、D-096）。
 - 汎用ステップ・シーケンサー（ステップごとの任意音程入力、コード進行生成、長大なフレーズ）、Arpeggiator の外部 MIDI 出力、MIDI ファイル書き出し、複数レーン・ポリリズム・確率シーケンス・Euclidean generator、サイドチェイン入力で動くゲート。※ v0.2 で対象外としていた「アルペジエーター」は v0.6 で実装対象に変更した（標準的な Arpeggiator と Trance Gate のみ）。
 - MPE、ノートごとに独立した Poly Aftertouch（受信はするが、全体に効く 1 つの値として扱う）、Windows版、AAX、CLAP、AUv3。
-- 2 基目以降の LFO、LFO の行き先の自由な追加、2 基目のフィルター、3 基目の OSC（「選べば使える」方針を保つため。D-041）。
+- 3 基目以降の LFO、2 基目のフィルター、3 基目の OSC（「選べば使える」方針を保つため。D-041）。※ 2 基目の LFO と行き先の自由な追加は、Mod Matrix（§7.8、D-096）で実装対象に変更した。
 - ドラッグによるFX順序入れ替え、フル機能のマスタリングEQ/コンプレッサー。
 - パッド音色専用の開発やアンビエント特化機能。
 - 本物のアナログ回路の厳密なモデリングを名乗ること。
@@ -279,11 +279,30 @@ MIDI (Note / Bend / CC1 / CC64)
 - **Fade In** 0〜5000 ms: ノートオンからなだらかに立ち上げる（ボイスごと）。
 - **Key Sync**: ON でノートごとに位相 0 から始める。OFF は全ボイス共通の位相。
 - Mod Wheel のビブラート（§7.5）とは別の LFO。
-- Rate と各深さはマクロの割当先にできる。行き先の追加や 2 基目は実装しない。
+- Rate と各深さはマクロの割当先にできる。
+- この LFO は、Mod Matrix（§7.8）では **LFO 1** という名前のソースになる。固定の 4 つの行き先と深さは、そのまま残る。
 
 ### 7.7 Aftertouch（v0.9、D-041）
 - チャンネルプレッシャーを受け、**Vibrato Depth**（0〜200 cent を加算）と **Filter Cutoff**（-100〜+100 %、±4 オクターブ）に効かせる。既定はどちらも 0。
 - ポリフォニック・アフタータッチのメッセージも受けるが、ノートごとには扱わず、全体に効く 1 つの値とする。
+
+### 7.8 Mod Matrix（D-096）
+固定の変調（§7.1〜§7.7）はそのまま残し、ソースと行き先を自由に結ぶ **Mod Matrix** を足す。固定の変調と Matrix は、同じ行き先に加算で効く。ルートが 1 つもないとき、音は Matrix のない版と同じ。
+
+- **ルート**: 最大 16。1 つのルートは Source・Destination・Amount（-100〜+100 %）・Polarity（Unipolar = 0〜1、Bipolar = -1〜+1）・On/Off。ルートはホストのパラメーターではなく、プリセットと DAW の状態に保存する。
+- **ソース（14）**: LFO 1（§7.6 の LFO）、LFO 2、Mod Env 1・2、Amp Env、Filter Env、Velocity、Key Track（ノート 60 が中心）、Mod Wheel、Aftertouch、Macro 1〜4。
+- **LFO 2**: Wave、Rate（0.05〜20 Hz）または Sync（LFO 1 と同じ分割）、**Scope**（Voice = ボイスごと、Global = プラグインに 1 つ）、**Trigger**（Free / Retrigger）。固定の行き先は持たない。
+  - Voice + Retrigger: ノートごとに位相 0 から。Global + Retrigger: 鍵を全部離した後の最初の鍵で始め直す（レガートの音と Arp の生成ノートでは始め直さない）。Free: 鍵に関係なく進む。Sync で Free、ホストが再生中のときは、位相を音楽位置に固定する。
+- **Mod Env 1・2**: ボイスごとの ADSR（範囲は Amp / Filter の ADSR と同じ）。ノートオンで始まり、Legato でつないだ音では始め直さない。
+- **行き先（Voice。ボイスごとに計算する）**: Pitch（全 OSC と Sub）、OSC A・B Pitch、OSC A・B Pulse Width、OSC A・B Level、Sub Level、Noise Level、Filter Cutoff・Resonance・Drive、Amp、Pan。
+- **行き先（Global。全ボイスと FX に共通）**: OSC A・B Detune、FX の連続値（Drive の Amount / Tone / Mix / Output、Phaser の Rate / Depth / Feedback / Mix、Chorus の Rate / Depth / Width / Mix、EQ の Low / Mid / High Gain と Mid Freq、Imager Width、Delay の Feedback / Tone / Mix / Ducking、Reverb の Tone / Mix）、Macro 1〜4。
+  - 行き先にしないもの: OUT と Preset Level（音量の基準を保つ）、Delay Time と Reverb の Size / Pre-Delay / Decay（動かすと音程の変化や雑音が出る）、選択・スイッチ。
+  - ボイスごとのソース（エンベロープ、Velocity、Key Track、ボイスごとの LFO）を Global の行き先へ送ると、いちばん新しく鳴らした、鳴っているボイスの値を使う。鳴っているボイスがなければ、最後の値を保つ。
+- **深さ**: Amount 100 % × ソース 1 のとき、Pitch は 24 半音、Cutoff は 10 オクターブ、Pulse Width はデューティー比 90 %、Amp はゲイン ±100 %（0〜2 倍に収める）、Pan は端まで、ほかはノブの全範囲。結果は、行き先の範囲に収める。
+- **基準値と実効値**: ノブとホストのパラメーターは基準値を持つ。Matrix の結果（実効値）は、ホストのパラメーターへ書き戻さない。画面は、ノブのまわりのリングで範囲と今の実効値を示す。
+- **マクロ**: ソースにも行き先にもなる。行き先にすると、マクロの実効値（基準値 + Matrix）が動き、マクロの割当（§10）はその実効値で計算する。ソースとしてのマクロも実効値。Macro → Macro のルートは評価しない（循環を防ぐ。読み込んだデータにあれば、消さずに「効かない」と理由を出す）。
+- **計算の順序**（コントロール周期 = 内部レートで 32 サンプルごと、決まった格子で）: ソース → Voice の行き先 → Global の行き先とマクロの実効値 → マクロの割当。Global の行き先とマクロを通るものは、1 周期（約 0.3 ms）遅れて効く。結果は、ホストのブロックの大きさによらない。
+- **切り替え**: Amount の変更、ルートの追加・削除・On/Off は、短い時間（約 5 ms）でなだらかに効く。ソースや行き先を替えるときは、いったん 0 まで絞ってから替える。
 
 ## 8. FX セクション（7種類）
 
@@ -354,6 +373,7 @@ MIDI (Note / Bend / CC1 / CC64)
 - OSC Wave選択に応じ、Pulse Widthなどの無関係パラメーターを隠す。
 - 数値はドラッグ/入力でも編集可能、ダブルクリックで初期値へ。
 - Macrosのルーティング編集とノブ名変更を含む。
+- **Modulation タブ**（D-096）: LFO 1・LFO 2（波形の表示）、Mod Env 1・2（ADSR の表示）、Matrix（16 ルートの Source・Destination・Amount・Polarity・On・削除、効かないルートの理由）、固定の変調の一覧（読むだけ）。Advanced の下端にソースのチップを並べ、チップをノブへドラッグするとルートができる。ノブの右クリックのメニューから、そのノブへのルートの追加・編集・削除ができる。ルートのあるノブには、範囲と今の実効値を示すリングを出す。Simple ではリングだけを出し、Matrix の編集は持ち込まない。「Filter & Mod」タブは、固定の変調（LFO 1 の深さ、Aftertouch など）の場所のまま。LFO 1 の設定は両方のタブから同じパラメーターを編集する（内部の状態は 1 つ）。
 - Simpleへ戻っても詳細設定を保持。
 - 最初はJUCEネイティブなカスタムComponentで実装。WebViewベースのUIは必須ではない。
 
