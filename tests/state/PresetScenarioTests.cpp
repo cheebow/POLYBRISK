@@ -388,7 +388,25 @@ public:
         }
 
         const auto expected = polybrisk::test::readFixture ("preset-scenario-0.1.2.txt");
-        const auto want = juce::StringArray::fromLines (expected), got = juce::StringArray::fromLines (recorded);
+        auto want = juce::StringArray::fromLines (expected);
+        const auto got = juce::StringArray::fromLines (recorded);
+
+        // 意図した違いは 1 つだけ: Factory の音色の数 (0.1.2 は 128、0.2.0 で 24 を足して 152。D-098)。
+        // User の音色は Factory の後ろに並ぶので、一覧での位置 (index=) も 24 だけ後ろへずれる。
+        // 0.1.2 から採った基準のファイルは書き換えず、比べるときにこの 2 つだけを読み替える。
+        for (auto& line : want)
+        {
+            line = line.replace ("  factory: 128 favourites=", "  factory: 152 favourites=");
+
+            const int at = line.indexOf (" index=");
+            if (at >= 0)
+            {
+                const auto rest = line.substring (at + 7);
+                const auto digits = rest.initialSectionContainingOnly ("0123456789");
+                if (digits.isNotEmpty() && digits.getIntValue() >= 128)
+                    line = line.substring (0, at + 7) + juce::String (digits.getIntValue() + 24) + rest.substring (digits.length());
+            }
+        }
 
         for (int i = 0; i < juce::jmax (want.size(), got.size()); ++i)
             if (want[i] != got[i])

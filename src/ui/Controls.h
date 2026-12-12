@@ -70,6 +70,9 @@ int addModRoute (MetaState& meta, mod::Source source, mod::Dest dest);
 /** ルートの効き方を短く書く ("±6.0 st"、"+3.0 oct"、"+25 % of range")。 */
 juce::String describeModRoute (const mod::Route& route);
 
+/** そのソースをその行き先のノブへ落としても、ルートが増えない理由 (増えるなら空)。ドラッグ中の印と文が使う (PS-002 R18)。 */
+juce::String modDropProblem (const std::vector<mod::Route>& routes, mod::Source source, mod::Dest dest);
+
 class ParamKnob;
 
 /** ノブのリングとメニューが使う、画面の側の窓口。エディターが実装し、ノブは親をたどって見つける。
@@ -94,6 +97,24 @@ public:
     /** メニューを出す。既定は、target のそばに非同期で出す。エディターは、テストのために差し替えられる。 */
     virtual void presentModMenu (juce::PopupMenu menu, juce::Component& target);
 
+    /** ノブの全部のルートの編集のポップアップを出す (件数の印を押した。PS-002 R33)。エディターが実装する。 */
+    virtual void showModRoutes (ParamKnob&) {}
+    /** Matrix の一覧で、そのルートの行を見せる (ポップアップの Matrix のボタン)。エディターが実装する。 */
+    virtual void showModRouteInMatrix (int /*route*/) {}
+
+    /** ソースのフォーカス (画面だけの状態。保存しない。PS-002 R32): 選んだソースのルートだけを編集の対象にする。 */
+    kit::ModFocus& modFocus() noexcept { return focus; }
+    const kit::ModFocus& modFocus() const noexcept { return focus; }
+    mod::Source modFocusSource() const noexcept { return mod::sourceFromId (focus.source().toRawUTF8()); }
+
+    /** ドラッグ中のソース (none = ドラッグしていない)。表示中のノブに、置ける・置けないの印を付ける (PS-002 R18)。 */
+    void setModDragSource (mod::Source source);
+    mod::Source modDragSource() const noexcept { return mod::sourceFromId (dropHints.source().toRawUTF8()); }
+    const kit::DropHintSet& modDropHints() const noexcept { return dropHints; }
+    /** ドラッグ中の 1 行の文: ポインターの下のノブに落とすとどうなるか、落とせない理由、ルートの数と上限。
+        container と pos は、ノブを含む部品 (エディター) とその座標のポインターの位置。 */
+    juce::String modDragStatus (juce::Component& container, juce::Point<int> pos);
+
     void registerKnob (ParamKnob& knob);
     void unregisterKnob (ParamKnob& knob);
     void refreshModKnobs();
@@ -107,6 +128,8 @@ public:
 
 private:
     std::vector<ParamKnob*> knobs;
+    kit::ModFocus focus;
+    kit::DropHintSet dropHints;
     std::vector<mod::Route> routes;     // refreshModKnobs のときの写し
     kit::LiveValueClock liveClock;      // オーディオが動いているか (シリーズ共通の部品。PS-002 R20)
     bool liveNote = false;
@@ -145,7 +168,11 @@ public:
         bool shown = false;
         float low = 0.0f, high = 0.0f, live = 0.0f;
         bool liveShown = false;      // 今の値の点を出すか (オーディオが動いていて、値が動いているときだけ)
-        std::vector<Handle> handles; // ルートを編集できる画面だけ
+        std::vector<Handle> handles; // ルートを編集できる画面だけ。All ではルートが 1 つのときだけ、ソースを選んでいればそのソースのルートだけ
+        int routeCount = 0;          // このノブのルートの数 (Off も含む。編集できる画面だけ)。2 つ以上で件数の印
+        bool focused = false;        // 選んだソースのルートがある (強く描く)
+        bool dimmed = false;         // ソースを選んでいて、このノブにはそのソースのルートがない (薄く描く)
+        float focusLow = 0.0f, focusHigh = 0.0f; // 選んだソースのルートだけの範囲
     };
 
     Ring ring() const noexcept { return shownRing; }
@@ -163,6 +190,13 @@ public:
 
     /** 右クリックのメニューを組み立てる (表示はスライダーの onContextMenu から)。ModHost がなければ空。 */
     juce::PopupMenu buildContextMenu();
+
+    /** 件数の印 (ルートが 2 つ以上のとき、リングの下)。押すと、このノブの全部のルートのポップアップが出る。 */
+    bool routeBadgeShown() const { return handleLayer.badgeShown(); }
+    juce::Point<float> routeBadgeCentre() const { return handleLayer.badgeCentre(); }
+    /** ポップアップの題 (パラメーターの名前) と中身 (このノブの全部のルート。ルートの位置で操作する)。 */
+    juce::String modTitle() const;
+    kit::ModRoutePopup::Callbacks routePopupCallbacks();
 
     bool isInterestedInDragSource (const SourceDetails&) override;
     void itemDragEnter (const SourceDetails&) override;

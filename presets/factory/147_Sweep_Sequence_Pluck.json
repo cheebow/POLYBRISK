@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "id": "06346eb7-cd9d-551f-a4ea-b789df8feca7",
+  "name": "Sweep Sequence Pluck",
+  "category": "Synth Pluck",
+  "tags": [
+    "Bright",
+    "Tight",
+    "Clean",
+    "Arp",
+    "Motion"
+  ],
+  "author": "POLYBRISK",
+  "description": "A sixteenth-note arpeggio that opens and closes over two bars on its own, and its echoes grow as it opens. Hold a chord and it becomes a moving sequence line for verses and build-ups.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Saw",
+    "osc.a.unisonVoices": 3,
+    "osc.a.detune": 12,
+    "osc.a.spread": 45,
+    "osc.a.phaseMode": "Retrigger",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Pulse",
+    "osc.b.pulseWidth": 35,
+    "osc.b.octave": 1,
+    "osc.b.level": 30,
+    "osc.b.phaseMode": "Retrigger",
+    "filter.character": "Clean",
+    "filter.mode": "LP24",
+    "filter.cutoff": 700,
+    "filter.resonance": 20,
+    "filter.envAmount": 45,
+    "filter.keyTrack": 50,
+    "filter.velocity": 35,
+    "filterEnv.attack": 0.5,
+    "filterEnv.decay": 150,
+    "filterEnv.sustain": 0,
+    "filterEnv.release": 120,
+    "amp.attack": 0.5,
+    "amp.decay": 280,
+    "amp.sustain": 0,
+    "amp.release": 150,
+    "arp.enabled": true,
+    "arp.mode": "Up-Down",
+    "arp.rate": "1/16",
+    "arp.octaves": 2,
+    "arp.gate": 55,
+    "lfo2.wave": "Triangle",
+    "lfo2.sync": true,
+    "lfo2.division": "2 Bars",
+    "lfo2.scope": "Global",
+    "lfo2.trigger": "Free",
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -3,
+    "fx.eq.highGain": 2,
+    "fx.delay.enabled": true,
+    "fx.delay.mode": "Ping Pong",
+    "fx.delay.division": "1/8 D",
+    "fx.delay.feedback": 38,
+    "fx.delay.mix": 18,
+    "fx.delay.ducking": 30,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Plate",
+    "fx.reverb.decay": 1.4,
+    "fx.reverb.mix": 12,
+    "preset.level": 13.0
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.2,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Arp Gate",
+      "mappings": [
+        {
+          "target": "arp.gate",
+          "deltaMin": -0.3,
+          "deltaMax": 0.4,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Pluck",
+      "mappings": [
+        {
+          "target": "filterEnv.decay",
+          "deltaMin": -0.15,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        },
+        {
+          "target": "amp.decay",
+          "deltaMin": -0.15,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Echo",
+      "mappings": [
+        {
+          "target": "fx.delay.mix",
+          "deltaMin": -0.18,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "lfo2",
+      "dest": "filter.cutoff",
+      "amount": 0.16,
+      "polarity": "bipolar",
+      "enabled": true
+    },
+    {
+      "source": "lfo2",
+      "dest": "fx.delay.feedback",
+      "amount": 0.15,
+      "polarity": "bipolar",
+      "enabled": true
+    },
+    {
+      "source": "lfo2",
+      "dest": "filter.resonance",
+      "amount": -0.1,
+      "polarity": "bipolar",
+      "enabled": true
+    }
+  ]
+}

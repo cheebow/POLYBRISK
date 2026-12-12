@@ -46,8 +46,8 @@ option(POLYBRISK_BUILD_TESTS "Build the unit test runner" ON)
 # (SDK-MANIFEST.json) を確かめる。
 # 0.15.0: not yet published (series modulation M4). Until it is, pass -DPOLYBRISK_KIT_SDK_REPOSITORY=file://<a local copy>.
 set(POLYBRISK_KIT_SDK_VERSION "0.15.0")
-set(POLYBRISK_KIT_SDK_COMMIT "0642a0db2b1b9a78a37918df35990aec12d053e2")
-set(POLYBRISK_KIT_SOURCE_COMMIT "face9856698a1f4785089fb01388e489b3961316")
+set(POLYBRISK_KIT_SDK_COMMIT "4431f2b66b39e4cbbffe27bf7a760926039db132")
+set(POLYBRISK_KIT_SOURCE_COMMIT "c7994d9920c67179f259e21b9f25b04797d2b810")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.
@@ -218,6 +218,12 @@ juce_add_plugin(PolyBrisk
 # What JUCE will do agrees with POLYBRISK_COPY_PLUGIN (also for each format target)
 cheebow_product_verify_copy_targets(PolyBrisk COPY_VARIABLE POLYBRISK_COPY_PLUGIN)
 
+# About の画面の版・ビルドの種別 (Release / Trial / Dev)・コミット (CheebowBuildInfo.h)。版は project(VERSION) から、種別は
+# -DCHEEBOW_BUILD_KIND (空なら、配布用ビルドは Release、ほかは Dev。Release は配布用ビルドだけ)。エディターをコンパイルする
+# ターゲットは、これをリンクする。
+add_library(polybrisk_build_info INTERFACE)
+cheebow_product_build_info(TARGET polybrisk_build_info DISTRIBUTION_VARIABLE POLYBRISK_DISTRIBUTION_BUILD)
+
 target_sources(PolyBrisk PRIVATE ${POLYBRISK_SHARED_SOURCES})
 target_include_directories(PolyBrisk PRIVATE src)
 target_compile_definitions(PolyBrisk PUBLIC ${POLYBRISK_JUCE_DEFINITIONS}
@@ -231,6 +237,7 @@ target_link_libraries(PolyBrisk
         PolyBriskPresets
         CheebowAudioKit::core       # SafeFile、FolderLock、jsonHasUnsafeNumber (注入口なし)
         CheebowAudioKit::juce_ui    # 共通 UI (D-087)
+        polybrisk_build_info        # About の版とビルドの種別
         CheebowAudioKit::juce_parameters # 値でない文字列で今の値を動かさないパラメーター (D-089)
         CheebowAudioKit::juce_preset_rules # プリセットの版と、版で決める置き換え・改名・削除の規則 (D-090)
         CheebowAudioKit::juce_host # ホストへの通知の中継の骨組み (D-091)
@@ -295,6 +302,7 @@ if(POLYBRISK_BUILD_TESTS)
         ${POLYBRISK_JUCE_DEFINITIONS}
         POLYBRISK_FILE_FAULTS=1
         CHEEBOW_AUDIO_FILE_FAULTS=1
+        POLYBRISK_TEST_VERSION="${PROJECT_VERSION}"
         POLYBRISK_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(polybrisk_tests
         PRIVATE
@@ -302,6 +310,7 @@ if(POLYBRISK_BUILD_TESTS)
             PolyBriskPresets
             CheebowAudioKit::core
             CheebowAudioKit::juce_ui
+            polybrisk_build_info
             CheebowAudioKit::juce_parameters
             CheebowAudioKit::juce_preset_rules
             CheebowAudioKit::juce_host
@@ -326,6 +335,7 @@ if(POLYBRISK_BUILD_TESTS)
             PolyBriskPresets
             CheebowAudioKit::core
             CheebowAudioKit::juce_ui
+            polybrisk_build_info
             CheebowAudioKit::juce_parameters
             CheebowAudioKit::juce_preset_rules
             CheebowAudioKit::juce_host
@@ -353,6 +363,7 @@ if(POLYBRISK_BUILD_TESTS)
             PolyBriskPresets
             CheebowAudioKit::core
             CheebowAudioKit::juce_ui
+            polybrisk_build_info
             CheebowAudioKit::juce_parameters
             CheebowAudioKit::juce_preset_rules
             CheebowAudioKit::juce_host

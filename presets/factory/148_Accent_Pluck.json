@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "id": "1225a7da-6b16-5b5d-abd5-3f909aec898a",
+  "name": "Accent Pluck",
+  "category": "Synth Pluck",
+  "tags": [
+    "Warm",
+    "Punchy",
+    "Tight",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "A pluck made for accents: soft notes are short, round and muted; hard notes ring longer in the filter with a click of noise and more resonance. Program a groove with velocities and it plays like a real part.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Saw",
+    "osc.a.unisonVoices": 1,
+    "osc.a.phaseMode": "Retrigger",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Square",
+    "osc.b.octave": -1,
+    "osc.b.level": 35,
+    "osc.b.phaseMode": "Retrigger",
+    "filter.character": "Analog",
+    "filter.mode": "LP24",
+    "filter.cutoff": 260,
+    "filter.resonance": 14,
+    "filter.envAmount": 50,
+    "filter.keyTrack": 55,
+    "filter.velocity": 30,
+    "filterEnv.attack": 0.5,
+    "filterEnv.decay": 140,
+    "filterEnv.sustain": 0,
+    "filterEnv.release": 110,
+    "amp.attack": 0.5,
+    "amp.decay": 320,
+    "amp.sustain": 0,
+    "amp.release": 160,
+    "amp.velocity": 85,
+    "noise.level": 0,
+    "noise.color": 75,
+    "modEnv1.attack": 0.5,
+    "modEnv1.decay": 18,
+    "modEnv1.sustain": 0,
+    "modEnv1.release": 20,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -1,
+    "fx.eq.midFreq": 2000,
+    "fx.eq.midGain": 1.5,
+    "fx.delay.enabled": true,
+    "fx.delay.mode": "Stereo",
+    "fx.delay.division": "1/16 D",
+    "fx.delay.feedback": 26,
+    "fx.delay.mix": 16,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Room",
+    "fx.reverb.decay": 0.7,
+    "fx.reverb.mix": 9,
+    "preset.level": 4.5
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.2,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Pluck",
+      "mappings": [
+        {
+          "target": "filter.envAmount",
+          "deltaMin": -0.2,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        },
+        {
+          "target": "filterEnv.decay",
+          "deltaMin": -0.15,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Length",
+      "mappings": [
+        {
+          "target": "amp.decay",
+          "deltaMin": -0.2,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Echo",
+      "mappings": [
+        {
+          "target": "fx.delay.mix",
+          "deltaMin": -0.16,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "velocity",
+      "dest": "filter.cutoff",
+      "amount": 0.2,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "filter.resonance",
+      "amount": 0.25,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modEnv1",
+      "dest": "noise.level",
+      "amount": 0.28,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "fx.delay.mix",
+      "amount": 0.1,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

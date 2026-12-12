@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "id": "3856d690-6733-587f-8839-975a9aa3c136",
+  "name": "Idol Fanfare Brass",
+  "category": "Synth Brass",
+  "tags": [
+    "Bright",
+    "Big",
+    "Airy",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "A shiny, wide fanfare brass for idol-pop intros: an octave blip at the start of each note, aftertouch for extra shine, and the wheel throws the phrase into a long echo and hall.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "SuperSAW",
+    "osc.a.unisonVoices": 5,
+    "osc.a.detune": 20,
+    "osc.a.spread": 75,
+    "osc.a.unisonMix": 45,
+    "osc.a.phaseMode": "Free",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Saw",
+    "osc.b.octave": 1,
+    "osc.b.level": 45,
+    "osc.b.phaseMode": "Free",
+    "filter.character": "Clean",
+    "filter.mode": "LP24",
+    "filter.cutoff": 900,
+    "filter.resonance": 6,
+    "filter.envAmount": 44,
+    "filter.keyTrack": 45,
+    "filter.velocity": 35,
+    "filterEnv.attack": 14,
+    "filterEnv.decay": 320,
+    "filterEnv.sustain": 62,
+    "filterEnv.release": 240,
+    "amp.attack": 4,
+    "amp.decay": 500,
+    "amp.sustain": 90,
+    "amp.release": 260,
+    "modEnv1.attack": 0.5,
+    "modEnv1.decay": 45,
+    "modEnv1.sustain": 0,
+    "modEnv1.release": 40,
+    "performance.vibratoDepth": 0,
+    "fx.chorus.enabled": true,
+    "fx.chorus.type": "Wide",
+    "fx.chorus.rate": 0.7,
+    "fx.chorus.depth": 30,
+    "fx.chorus.mix": 20,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -3,
+    "fx.eq.midFreq": 3200,
+    "fx.eq.midGain": 2,
+    "fx.eq.highGain": 4,
+    "fx.imager.enabled": true,
+    "fx.imager.width": 120,
+    "fx.imager.monoBass": true,
+    "fx.delay.enabled": true,
+    "fx.delay.mode": "Ping Pong",
+    "fx.delay.division": "1/8 D",
+    "fx.delay.feedback": 38,
+    "fx.delay.mix": 4,
+    "fx.delay.ducking": 40,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Plate",
+    "fx.reverb.decay": 2.0,
+    "fx.reverb.mix": 15,
+    "fx.reverb.tone": 70,
+    "preset.level": -1.5
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.2,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        },
+        {
+          "target": "fx.eq.highGain",
+          "deltaMin": -0.1,
+          "deltaMax": 0.15,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Blip",
+      "mappings": [
+        {
+          "target": "modEnv1.decay",
+          "deltaMin": -0.08,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Wide",
+      "mappings": [
+        {
+          "target": "fx.imager.width",
+          "deltaMin": -0.2,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        },
+        {
+          "target": "fx.chorus.mix",
+          "deltaMin": -0.2,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Hall",
+      "mappings": [
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.15,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "modEnv1",
+      "dest": "osc.b.pitch",
+      "amount": 0.5,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "aftertouch",
+      "dest": "filter.cutoff",
+      "amount": 0.2,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.delay.mix",
+      "amount": 0.3,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.reverb.mix",
+      "amount": 0.2,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "keyTrack",
+      "dest": "pan",
+      "amount": 0.25,
+      "polarity": "bipolar",
+      "enabled": true
+    }
+  ]
+}

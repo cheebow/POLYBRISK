@@ -1,6 +1,29 @@
 #include "PluginEditor.h"
 
+#include <CheebowBuildInfo.h>   // 版・ビルドの種別・コミット (CMake が作る。cheebow_product_build_info)
+
 using namespace polybrisk::ui;
+
+kit::ProductInfo PolyBriskAudioProcessorEditor::productInfo (juce::AudioProcessor::WrapperType wrapper)
+{
+    kit::ProductInfo info;
+    info.id = "polybrisk";
+    info.name = "POLYBRISK";
+    info.version = CHEEBOW_BUILD_VERSION;
+    info.kind = kit::buildKindFromString (CHEEBOW_BUILD_KIND);
+    info.commit = CHEEBOW_BUILD_COMMIT;
+    info.format = kit::formatName (wrapper);
+    info.license = "GNU AGPL v3.0";
+    info.copyright = juce::String (juce::CharPointer_UTF8 ("\xc2\xa9")) + " 2026 CHEEBOW";
+    info.productUrl = "https://cheebow.info/AudioPlugins/polybrisk/";
+    info.guideUrl = "https://github.com/cheebow/POLYBRISK/blob/main/docs/USER_GUIDE.md";
+    // THIRD_PARTY_NOTICES.md と同じ内容
+    info.thirdParty = { { "JUCE 9", "AGPL-3.0" },
+                        { "CheebowAudioKit-Shared", "AGPL-3.0+" },
+                        { "VST3 SDK (Steinberg)", "in JUCE" },
+                        { "Audio Unit SDK (Apple)", "in JUCE" } };
+    return info;
+}
 
 PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProcessor& p)
     : AudioProcessorEditor (&p),
@@ -13,6 +36,17 @@ PolyBriskAudioProcessorEditor::PolyBriskAudioProcessorEditor (PolyBriskAudioProc
 {
     setLookAndFeel (&lookAndFeel);
     addAndMakeVisible (content);
+
+    // ロゴと製品名: About を開く (ポインターが乗ると薄く明るくなる。ツールチップ「About POLYBRISK」)
+    content.addAndMakeVisible (logoButton);
+    logoButton.onClick = [this] { showAbout(); };
+
+    // ソースのフォーカスが変わったら、リングとチップを描き直す (画面だけの状態。保存しない)
+    modFocus().onChange = [this]
+    {
+        refreshModKnobs();
+        advancedView.modSourceBar().repaint();
+    };
 
     for (auto* c : std::initializer_list<juce::Component*> { &previous, &next, &presetName, &save, &simpleTab, &advancedTab, &outputGain,
                                                              &outputLabel, &simpleView, &advancedView })
@@ -152,6 +186,14 @@ void PolyBriskAudioProcessorEditor::setAdvanced (bool advanced)
     // 表示を切り替えるだけ。パラメーターにも音にも触れない (SPEC §9)
     polyBrisk.getMetaState().setAdvancedView (advanced);
     shownAdvanced = advanced;
+
+    if (! advanced)
+    {
+        // Simple では編集しない: ソースのフォーカスとルートのポップアップを片付ける
+        routePopup.close();
+        modFocus().clear();
+    }
+
     simpleView.setVisible (! advanced);
     advancedView.setVisible (advanced);
 }
@@ -163,6 +205,37 @@ void PolyBriskAudioProcessorEditor::showAdvancedTab (int index)
     setAdvanced (true);
     advancedView.showTab (index);
     advancedView.refresh();
+}
+
+void PolyBriskAudioProcessorEditor::showModRoutes (ParamKnob& knob)
+{
+    // 中身 (基準の大きさ) の上に重ねる: ウィンドウを拡大・縮小しても、ほかの部品と同じ倍率になる
+    routePopup.show (content, content.getLocalArea (&knob, knob.getLocalBounds()), knob.modTitle(), knob.routePopupCallbacks());
+}
+
+void PolyBriskAudioProcessorEditor::showModRouteInMatrix (int route)
+{
+    routePopup.close();
+    showBrowser (false);
+    showAdvancedTab (AdvancedView::modulationTab);
+    advancedView.modulationView().show (ModulationTab::Sub::matrix);
+    advancedView.matrixEditor().highlight (route);
+}
+
+void PolyBriskAudioProcessorEditor::showAbout (kit::FetchFunction fetch)
+{
+    routePopup.close();
+    about.show (content, productInfo (polyBrisk.wrapperType),
+                [] (juce::Graphics& g, juce::Rectangle<float> area, const kit::Theme&) { drawLogoMark (g, area); }, std::move (fetch));
+}
+
+bool PolyBriskAudioProcessorEditor::releaseModFocus()
+{
+    if (! modFocus().active())
+        return false;
+
+    modFocus().clear();
+    return true;
 }
 
 void PolyBriskAudioProcessorEditor::showBrowser (bool show)
@@ -213,6 +286,16 @@ void PolyBriskAudioProcessorEditor::timerCallback()
         simpleView.refresh();
 
     refreshModKnobs();      // 表示中のノブの変調リング (変わったときだけ描き直す)
+
+    // ソースのチップのドラッグ中: 置けるノブ・置けないノブの印と、チップの列の 1 行の文 (PS-002 R18)
+    auto dragging = polybrisk::mod::Source::none;
+
+    if (isDragAndDropActive())
+        if (const auto key = kit::modSourceDrag::sourceKey (getCurrentDragDescription(), modSourceDragPrefix))
+            dragging = polybrisk::mod::sourceFromId (key->toRawUTF8());
+
+    setModDragSource (dragging);
+    advancedView.modSourceBar().setDragStatus (modDragStatus (content, content.getMouseXYRelative()));
 }
 
 void PolyBriskAudioProcessorEditor::paint (juce::Graphics& g)
@@ -243,15 +326,24 @@ void PolyBriskAudioProcessorEditor::Content::paint (juce::Graphics& g)
     g.setFont (font (22.0f, true));
     g.drawText ("POLYBRISK", 56, 0, 150, headerHeight, juce::Justification::centredLeft);
 
+    // 開発用のビルド (POLYBRISK Dev) と試用版: 正式版と見分けられるように、ロゴの横に印を出す (D-078、Kit D-119)
+    juce::String mark;
    #if defined (POLYBRISK_DEV_IDENTITY) && POLYBRISK_DEV_IDENTITY
-    // 開発用のビルド (POLYBRISK Dev): 製品版と見分けられるように、ロゴの横に印を出す (D-078)
-    const juce::Rectangle<float> badge (166.0f, static_cast<float> (headerHeight) * 0.5f - 8.0f, 32.0f, 16.0f);
-    g.setColour (colours::cyan.withAlpha (0.18f));
-    g.fillRoundedRectangle (badge, 4.0f);
-    g.setColour (colours::cyan);
-    g.setFont (font (10.0f, true));
-    g.drawText ("DEV", badge, juce::Justification::centred);
+    mark = "DEV";
    #endif
+
+    if (mark.isEmpty() && kit::buildKindFromString (CHEEBOW_BUILD_KIND) == kit::BuildKind::trial)
+        mark = "TRIAL";
+
+    if (mark.isNotEmpty())
+    {
+        const juce::Rectangle<float> badge (166.0f, static_cast<float> (headerHeight) * 0.5f - 8.0f, mark.length() > 3 ? 40.0f : 32.0f, 16.0f);
+        g.setColour (colours::cyan.withAlpha (0.18f));
+        g.fillRoundedRectangle (badge, 4.0f);
+        g.setColour (colours::cyan);
+        g.setFont (font (10.0f, true));
+        g.drawText (mark, badge, juce::Justification::centred);
+    }
 }
 
 void PolyBriskAudioProcessorEditor::Content::resized()
@@ -262,6 +354,7 @@ void PolyBriskAudioProcessorEditor::Content::resized()
 void PolyBriskAudioProcessorEditor::layoutContent()
 {
     auto bounds = content.getLocalBounds();
+    logoButton.setBounds (8, 6, 154, headerHeight - 12);   // ロゴと製品名 (DEV・TRIAL の印の手前まで)
     auto header = bounds.removeFromTop (headerHeight).reduced (10, 11);
     header.removeFromLeft (200);
 

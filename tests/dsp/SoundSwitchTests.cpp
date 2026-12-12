@@ -135,6 +135,30 @@ bool usesFreeRunningLfo (PolyBriskAudioProcessor& processor)
             if (mapping.target.startsWith ("lfo."))
                 return true;
 
+    // LFO 2 (D-096) が Free で、ルートのソースになっている音色 (0.2.0 で足した Factory 音色。D-098) も同じ:
+    // 位相は鍵で始め直さないので、「いつ鳴らしたか」で決まる
+    if (value (processor, ids::lfo2Trigger) < 0.5f)
+        for (const auto& route : processor.getMetaState().getModRoutes())
+            if (route.enabled && route.source == polybrisk::mod::Source::lfo2)
+                return true;
+
+    return false;
+}
+
+/** 音ごとのソース (Velocity、Key Track、エンベロープ、音ごとの LFO 2) を、全体の行き先 (FX、Detune、マクロ) へ送るルートが
+    ある音色か (0.2.0 で足した Factory 音色。D-098)。全体の行き先のルートは、入れ替えの直後の約 5 ms でなだらかに効きはじめる
+    (SPEC §7.8「切り替え」)。最初からこの音色だったインスタンスとは、波形がサンプル単位では一致しない (仕様)。 */
+bool usesVoiceSourceIntoGlobalDest (PolyBriskAudioProcessor& processor)
+{
+    using polybrisk::mod::Source;
+
+    for (const auto& route : processor.getMetaState().getModRoutes())
+        if (route.enabled && polybrisk::mod::isGlobalDest (route.dest)
+            && (route.source == Source::velocity || route.source == Source::keyTrack || route.source == Source::modEnv1
+                || route.source == Source::modEnv2 || route.source == Source::ampEnv || route.source == Source::filterEnv
+                || route.source == Source::lfo2))
+            return true;
+
     return false;
 }
 
@@ -197,6 +221,7 @@ public:
             int exactCases = 0, exactMismatches = 0, lfoCases = 0, lfoSounds = 0;
             double worstHeadDb = 0.0, worstPeakDb = 0.0, worstOldHeadDb = 0.0, worstOldPeakDb = 0.0;
             juce::String firstMismatch;
+            juce::StringArray mismatchNames;
 
             for (int target = 0; target < count; ++target)
             {
@@ -209,7 +234,8 @@ public:
                     // 基準: 最初からこの音色だったインスタンス (準備の前に復元)
                     PolyBriskAudioProcessor fresh (root.folder);
                     restore (fresh, state);
-                    freeLfo = usesFreeRunningLfo (fresh);
+                    // 波形の一致を求めない音色: 自走 LFO と、音ごとのソースを全体の行き先へ送るルート (音量とピークは下で見る)
+                    freeLfo = usesFreeRunningLfo (fresh) || usesVoiceSourceIntoGlobalDest (fresh);
                     name = fresh.getMetaState().getPresetInfo().name;
                     prepare (fresh);
                     advance (fresh, blocks, preRoll);
@@ -247,6 +273,7 @@ public:
                                 if (maxDifference (reference, out) > 0.0)
                                 {
                                     ++exactMismatches;
+                                    mismatchNames.addIfNotAlreadyThere (name);
                                     if (firstMismatch.isEmpty())
                                         firstMismatch = name + " after preset " + juce::String (previous + 1) + ", " + blocks.name + (byPresetLoad ? ", preset load" : ", restore");
                                 }
@@ -281,7 +308,7 @@ public:
                         + "; without the restart (0.1.0 behaviour): " + juce::String (worstOldHeadDb, 2) + " dB and " + juce::String (worstOldPeakDb, 2) + " dB");
 
             // 自走 LFO を使わない音色: サンプル単位で一致
-            expectEquals (exactMismatches, 0, "first mismatch: " + firstMismatch);
+            expectEquals (exactMismatches, 0, "first mismatch: " + firstMismatch + "; sounds: " + mismatchNames.joinIntoString (", "));
             expect (exactCases > 0 && lfoCases > 0);
 
             // 全音色 (自走 LFO を含む): 最初の 30 ms の音量差が 1 dB 以内、ピークの超過が 0.5 dB 以内

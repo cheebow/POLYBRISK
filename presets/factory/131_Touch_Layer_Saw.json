@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "id": "8bd9eed5-9404-5f23-be08-5a50f81854a3",
+  "name": "Touch Layer Saw",
+  "category": "SuperSAW",
+  "tags": [
+    "Bright",
+    "Punchy",
+    "Mix Ready",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "Play softly for a single compact saw layer; hit harder and an octave layer, more detune and a breath of air come in. One patch that covers the verse and the chorus by touch alone.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "SuperSAW",
+    "osc.a.unisonVoices": 5,
+    "osc.a.detune": 18,
+    "osc.a.spread": 60,
+    "osc.a.unisonMix": 40,
+    "osc.a.phaseMode": "Free",
+    "osc.b.enabled": true,
+    "osc.b.wave": "SuperSAW",
+    "osc.b.octave": 1,
+    "osc.b.unisonVoices": 5,
+    "osc.b.detune": 30,
+    "osc.b.spread": 100,
+    "osc.b.level": 8,
+    "osc.b.unisonMix": 60,
+    "osc.b.phaseMode": "Free",
+    "filter.character": "Clean",
+    "filter.mode": "LP12",
+    "filter.cutoff": 4200,
+    "filter.keyTrack": 35,
+    "filter.velocity": 40,
+    "amp.attack": 2,
+    "amp.decay": 600,
+    "amp.sustain": 82,
+    "amp.release": 220,
+    "amp.velocity": 70,
+    "noise.level": 0,
+    "noise.color": 90,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -3,
+    "fx.eq.midFreq": 3200,
+    "fx.eq.midGain": 1.5,
+    "fx.eq.highGain": 2,
+    "fx.imager.enabled": true,
+    "fx.imager.width": 110,
+    "fx.imager.monoBass": true,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Plate",
+    "fx.reverb.decay": 1.4,
+    "fx.reverb.mix": 12,
+    "preset.level": 1.0
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.35,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Layer",
+      "mappings": [
+        {
+          "target": "osc.b.level",
+          "deltaMin": -0.15,
+          "deltaMax": 0.4,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Detune",
+      "mappings": [
+        {
+          "target": "osc.a.detune",
+          "deltaMin": -0.2,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Room",
+      "mappings": [
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.12,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "velocity",
+      "dest": "osc.b.level",
+      "amount": 0.5,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "osc.a.detune",
+      "amount": 0.2,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "noise.level",
+      "amount": 0.12,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "fx.imager.width",
+      "amount": 0.12,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

@@ -189,13 +189,75 @@ void LfoDisplay::paint (juce::Graphics& g)
 }
 
 // ---------------------------------------------------------------------------
-ModSourceBar::ModSourceBar (PolyBriskAudioProcessor& p) : processor (p)
+ModSourceBar::Chip::Chip (ModSourceBar& o, mod::Source s) : owner (o), source (s)
 {
+    setTooltip (s == mod::Source::none ? juce::String ("Show every source's routes (Esc)")
+                                       : juce::String (mod::info (s).name) + ": click to show and edit only its routes, drag to a knob to add a route, "
+                                             "right-click for the destinations");
+}
+
+ModSourceBar::ModSourceBar (PolyBriskAudioProcessor& p) : processor (p), all (*this, mod::Source::none)
+{
+    addAndMakeVisible (all);
+
     for (int s = 1; s < mod::numSources; ++s)
     {
         chips.push_back (std::make_unique<Chip> (*this, static_cast<mod::Source> (s)));
         addAndMakeVisible (*chips.back());
     }
+}
+
+ModHost* ModSourceBar::findHost()
+{
+    for (auto* parent = getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+        if (auto* host = dynamic_cast<ModHost*> (parent))
+            return host;
+
+    return nullptr;
+}
+
+juce::Component* ModSourceBar::chipFor (mod::Source source)
+{
+    for (auto& chip : chips)
+        if (chip->source == source)
+            return chip.get();
+
+    return nullptr;
+}
+
+void ModSourceBar::clickSource (mod::Source source)
+{
+    if (auto* host = findHost())
+        host->modFocus().toggle (mod::info (source).id);     // 同じソースをもう一度: 解除
+}
+
+void ModSourceBar::clickAll()
+{
+    if (auto* host = findHost())
+        host->modFocus().clear();
+}
+
+void ModSourceBar::setDragStatus (const juce::String& text)
+{
+    if (text != status)
+    {
+        status = text;
+        repaint();
+    }
+}
+
+void ModSourceBar::paintOverChildren (juce::Graphics& g)
+{
+    if (status.isEmpty())
+        return;
+
+    // ドラッグ中: チップの上に 1 行の文 (チップは、ドラッグが終わるまで使わない)
+    const auto area = getLocalBounds().withTrimmedTop (1);
+    g.setColour (colours::panel.withAlpha (0.94f));
+    g.fillRect (area);
+    g.setColour (status.startsWith ("Cannot") || status.startsWith ("All ") ? colours::accentWarm : colours::text);
+    g.setFont (font (12.5f, true));
+    g.drawFittedText (status, area.reduced (12, 0), juce::Justification::centredLeft, 1, 0.8f);
 }
 
 void ModSourceBar::paint (juce::Graphics& g)
@@ -204,15 +266,13 @@ void ModSourceBar::paint (juce::Graphics& g)
     g.fillRect (getLocalBounds());
     g.setColour (colours::outline.withAlpha (0.6f));
     g.drawHorizontalLine (0, 0.0f, static_cast<float> (getWidth()));
-    g.setColour (colours::textDim);
-    g.setFont (font (10.5f, true));
-    g.drawText ("MOD", 8, 0, 34, getHeight(), juce::Justification::centredLeft);
 }
 
 void ModSourceBar::resized()
 {
     auto area = getLocalBounds().reduced (4, 5);
-    area.removeFromLeft (38);
+    all.setBounds (area.removeFromLeft (34));
+    area.removeFromLeft (4);
     const int gap = 4;
     const int width = (area.getWidth() - gap * (static_cast<int> (chips.size()) - 1)) / juce::jmax (1, static_cast<int> (chips.size()));
 
@@ -287,13 +347,31 @@ void ModSourceBar::Chip::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
     const bool over = isMouseOver();
-    g.setColour (used ? colours::cyan.withAlpha (0.16f) : colours::panelLight);
-    g.fillRoundedRectangle (bounds, 5.0f);
-    g.setColour (used ? colours::cyan.withAlpha (over ? 1.0f : 0.75f) : colours::outline.brighter (over ? 0.5f : 0.1f));
-    g.drawRoundedRectangle (bounds, 5.0f, 1.0f);
+    const auto* host = owner.findHost();
 
-    g.setColour (used ? colours::text : colours::textDim);
-    g.setFont (font (10.5f, used));
+    if (source == mod::Source::none)
+    {
+        // ALL: ソースを選んでいないとき (全部のソースのルートを見せている) に点く
+        const bool on = host == nullptr || ! host->modFocus().active();
+        g.setColour (on ? colours::cyan.withAlpha (0.30f) : colours::panelLight);
+        g.fillRoundedRectangle (bounds, 5.0f);
+        g.setColour (on ? colours::cyan : colours::outline.brighter (over ? 0.5f : 0.1f));
+        g.drawRoundedRectangle (bounds, 5.0f, 1.0f);
+        g.setColour (on ? colours::text : colours::textDim);
+        g.setFont (font (10.5f, true));
+        g.drawText ("ALL", getLocalBounds(), juce::Justification::centred);
+        return;
+    }
+
+    // 選んだソース (フォーカス): 濃く塗り、太い枠
+    const bool selected = host != nullptr && host->modFocus().isSource (mod::info (source).id);
+    g.setColour (selected ? colours::cyan.withAlpha (0.42f) : (used ? colours::cyan.withAlpha (0.16f) : colours::panelLight));
+    g.fillRoundedRectangle (bounds, 5.0f);
+    g.setColour (selected ? colours::text : (used ? colours::cyan.withAlpha (over ? 1.0f : 0.75f) : colours::outline.brighter (over ? 0.5f : 0.1f)));
+    g.drawRoundedRectangle (selected ? bounds.reduced (0.5f) : bounds, 5.0f, selected ? 2.0f : 1.0f);
+
+    g.setColour (used || selected ? colours::text : colours::textDim);
+    g.setFont (font (10.5f, used || selected));
     g.drawFittedText (mod::info (source).name, getLocalBounds().reduced (3, 0).withTrimmedBottom (3), juce::Justification::centred, 1, 0.75f);
 
     // 今の値: 下端の細い棒 (両極のソースは中央から)
@@ -309,9 +387,11 @@ void ModSourceBar::Chip::paint (juce::Graphics& g)
     }
 }
 
+void ModSourceBar::Chip::mouseDown (const juce::MouseEvent& e) { menuClick = e.mods.isPopupMenu(); }
+
 void ModSourceBar::Chip::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragging || e.getDistanceFromDragStart() < 5)
+    if (source == mod::Source::none || menuClick || dragging || e.getDistanceFromDragStart() < 5)
         return;
 
     if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
@@ -323,20 +403,24 @@ void ModSourceBar::Chip::mouseDrag (const juce::MouseEvent& e)
 
 void ModSourceBar::Chip::mouseUp (const juce::MouseEvent& e)
 {
-    if (! std::exchange (dragging, false) && e.mouseWasClicked())
-    {
-        // エディター (ModHost) があれば、そこからメニューを出す (テストで差し替えられる)
-        for (auto* parent = getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
-        {
-            if (auto* host = dynamic_cast<ModHost*> (parent))
-            {
-                host->presentModMenu (owner.buildDestinationMenu (source), *this);
-                return;
-            }
-        }
+    if (std::exchange (dragging, false) || ! e.mouseWasClicked())
+        return;
 
-        owner.buildDestinationMenu (source).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
-    }
+    if (source == mod::Source::none)
+        owner.clickAll();
+    else if (menuClick)
+        owner.showDestinationMenu (*this);       // 右クリック: 行き先のメニュー
+    else
+        owner.clickSource (source);              // クリック: このソースを選ぶ・解除する
+}
+
+void ModSourceBar::showDestinationMenu (Chip& chip)
+{
+    // エディター (ModHost) があれば、そこからメニューを出す (テストで差し替えられる)
+    if (auto* host = findHost())
+        host->presentModMenu (buildDestinationMenu (chip.source), chip);
+    else
+        buildDestinationMenu (chip.source).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&chip));
 }
 
 // ---------------------------------------------------------------------------
@@ -524,6 +608,13 @@ void ModMatrixEditor::refresh()
             r.note.setText (text, juce::dontSendNotification);
         }
     }
+}
+
+void ModMatrixEditor::highlight (int row)
+{
+    highlightRow = row;
+    highlightStart = juce::Time::getMillisecondCounter();
+    repaint();
 }
 
 void ModMatrixEditor::paint (juce::Graphics& g)

@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "id": "2629a721-b616-5e63-b3ba-2c945828248a",
+  "name": "Auto Wah Brass",
+  "category": "Synth Brass",
+  "tags": [
+    "Warm",
+    "Aggressive",
+    "Punchy",
+    "Dry",
+    "Motion",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "Growling brass whose filter talks in eighth notes on its own. The wah moves the Bright macro itself, so turning Macro 1 shifts the whole sweep; the wheel adds more bite.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Saw",
+    "osc.a.unisonVoices": 3,
+    "osc.a.detune": 14,
+    "osc.a.spread": 40,
+    "osc.a.phaseMode": "Free",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Square",
+    "osc.b.octave": -1,
+    "osc.b.level": 40,
+    "osc.b.phaseMode": "Free",
+    "filter.character": "Punch",
+    "filter.mode": "LP24",
+    "filter.cutoff": 700,
+    "filter.resonance": 26,
+    "filter.drive": 25,
+    "filter.envAmount": 26,
+    "filter.keyTrack": 50,
+    "filter.velocity": 35,
+    "filterEnv.attack": 20,
+    "filterEnv.decay": 300,
+    "filterEnv.sustain": 55,
+    "filterEnv.release": 200,
+    "amp.attack": 6,
+    "amp.decay": 400,
+    "amp.sustain": 90,
+    "amp.release": 170,
+    "lfo2.wave": "Triangle",
+    "lfo2.sync": true,
+    "lfo2.division": "1/8",
+    "lfo2.scope": "Global",
+    "lfo2.trigger": "Free",
+    "performance.vibratoDepth": 0,
+    "fx.drive.enabled": true,
+    "fx.drive.type": "Tube Saturation",
+    "fx.drive.drive": 35,
+    "fx.drive.tone": 70,
+    "fx.drive.mix": 70,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -1,
+    "fx.eq.midFreq": 1800,
+    "fx.eq.midGain": 2,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Room",
+    "fx.reverb.decay": 0.7,
+    "fx.reverb.mix": 9,
+    "preset.level": -1.5
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.22,
+          "deltaMax": 0.22,
+          "curve": "linear"
+        },
+        {
+          "target": "filter.resonance",
+          "deltaMin": -0.05,
+          "deltaMax": 0.1,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Growl",
+      "mappings": [
+        {
+          "target": "fx.drive.drive",
+          "deltaMin": -0.25,
+          "deltaMax": 0.4,
+          "curve": "linear"
+        },
+        {
+          "target": "filter.drive",
+          "deltaMin": -0.15,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Attack",
+      "mappings": [
+        {
+          "target": "filterEnv.attack",
+          "deltaMin": -0.15,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Room",
+      "mappings": [
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.1,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "lfo2",
+      "dest": "macro.1",
+      "amount": 0.3,
+      "polarity": "bipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "filter.resonance",
+      "amount": 0.25,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.drive.drive",
+      "amount": 0.3,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

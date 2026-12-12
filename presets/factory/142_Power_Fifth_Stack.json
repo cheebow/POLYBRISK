@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "id": "2b49c056-ed50-5788-b762-8e9b8ffec9af",
+  "name": "Power Fifth Stack",
+  "category": "Octave / Layered",
+  "tags": [
+    "Warm",
+    "Big",
+    "Aggressive",
+    "Layered",
+    "Dry",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "One key plays a power chord: root, fifth and a sub octave through tube drive. Harder hits drive it more, and each note bites and settles like a palm-muted guitar chord. For rock-flavoured dance pop.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Saw",
+    "osc.a.unisonVoices": 3,
+    "osc.a.detune": 14,
+    "osc.a.spread": 50,
+    "osc.a.phaseMode": "Retrigger",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Saw",
+    "osc.b.semitone": 7,
+    "osc.b.unisonVoices": 3,
+    "osc.b.detune": 12,
+    "osc.b.spread": 70,
+    "osc.b.level": 62,
+    "osc.b.phaseMode": "Retrigger",
+    "sub.level": 45,
+    "sub.octave": "-1 Oct",
+    "sub.wave": "Square",
+    "filter.character": "Punch",
+    "filter.mode": "LP24",
+    "filter.cutoff": 900,
+    "filter.resonance": 8,
+    "filter.drive": 20,
+    "filter.envAmount": 20,
+    "filter.keyTrack": 45,
+    "filter.velocity": 30,
+    "filterEnv.attack": 1,
+    "filterEnv.decay": 260,
+    "filterEnv.sustain": 40,
+    "filterEnv.release": 180,
+    "amp.attack": 1,
+    "amp.decay": 500,
+    "amp.sustain": 80,
+    "amp.release": 160,
+    "modEnv1.attack": 0.5,
+    "modEnv1.decay": 140,
+    "modEnv1.sustain": 0,
+    "modEnv1.release": 100,
+    "fx.drive.enabled": true,
+    "fx.drive.type": "Tube Saturation",
+    "fx.drive.drive": 38,
+    "fx.drive.tone": 65,
+    "fx.drive.mix": 85,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": 1,
+    "fx.eq.midFreq": 1800,
+    "fx.eq.midGain": 2,
+    "fx.eq.highGain": -1,
+    "fx.imager.enabled": true,
+    "fx.imager.width": 110,
+    "fx.imager.monoBass": true,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Room",
+    "fx.reverb.decay": 0.8,
+    "fx.reverb.mix": 9,
+    "preset.level": -2.5
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.25,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Drive",
+      "mappings": [
+        {
+          "target": "fx.drive.drive",
+          "deltaMin": -0.25,
+          "deltaMax": 0.4,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Fifth",
+      "mappings": [
+        {
+          "target": "osc.b.level",
+          "deltaMin": -0.5,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Room",
+      "mappings": [
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.1,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "modEnv1",
+      "dest": "filter.cutoff",
+      "amount": 0.2,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "fx.drive.drive",
+      "amount": 0.35,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "filter.drive",
+      "amount": 0.25,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "aftertouch",
+      "dest": "osc.b.level",
+      "amount": 0.3,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

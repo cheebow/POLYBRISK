@@ -28,15 +28,30 @@ private:
     float shownLive = 0.0f;
 };
 
-/** ソースのチップの列 (Advanced の下端)。チップをノブへドラッグするとルートができる。クリックすると、行き先のメニューが出る。 */
+/** ソースのチップの列 (Advanced の下端)。チップをノブへドラッグするとルートができる。
+    クリックすると、そのソースを選ぶ (ソースのフォーカス。PS-002 R32): そのソースのルートのあるノブとリングが強く出て、
+    リングのつまみはそのソースのルートだけを変える。左端の ALL、同じチップをもう一度、Escape で解除する。
+    右クリックすると、行き先のメニューが出る (0.2.0 の最初の試用版まではクリック)。
+    ドラッグ中は、チップの上に 1 行の文を出す (落とすとどうなるか、落とせない理由、ルートの数と上限。PS-002 R18)。 */
 class ModSourceBar final : public juce::Component
 {
 public:
     explicit ModSourceBar (PolyBriskAudioProcessor&);
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void refresh();
+
+    /** ドラッグ中の文 (空 = ドラッグしていない)。 */
+    void setDragStatus (const juce::String& text);
+    const juce::String& dragStatus() const noexcept { return status; }
+
+    /** チップと ALL のクリック (テスト用。マウスの操作と同じ経路)。 */
+    void clickSource (mod::Source source);
+    void clickAll();
+    juce::Component* chipFor (mod::Source source);
+    juce::Component& allChip() noexcept { return all; }
 
     static constexpr int height = 34;
 
@@ -44,23 +59,31 @@ public:
     juce::PopupMenu buildDestinationMenu (mod::Source source);
 
 private:
-    class Chip final : public juce::Component
+    class Chip final : public juce::Component, public juce::SettableTooltipClient
     {
     public:
-        Chip (ModSourceBar& o, mod::Source s) : owner (o), source (s) {}
+        Chip (ModSourceBar& o, mod::Source s);   // s = none: 左端の ALL
 
         void paint (juce::Graphics&) override;
+        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { repaint(); }
+        void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
 
         ModSourceBar& owner;
         mod::Source source;
         float live = 0.0f;
-        bool used = false, dragging = false;
+        bool used = false, dragging = false, menuClick = false;
     };
 
+    ModHost* findHost();
+    void showDestinationMenu (Chip&);
+
     PolyBriskAudioProcessor& processor;
+    Chip all;
     std::vector<std::unique_ptr<Chip>> chips;
+    juce::String status;
 };
 
 /** Matrix の一覧: 16 行。Source・Destination・Amount・Polarity・On・削除と、効き方 (または効かない理由)。 */
@@ -82,6 +105,8 @@ public:
 
     /** 足したばかりの行 (短い間だけ明るくする。なければ -1)。 */
     int highlightedRow() const noexcept { return highlightRow; }
+    /** その行を短い間だけ明るくする (ノブのポップアップの Matrix のボタンから)。 */
+    void highlight (int row);
 
     /** 行の部品 (テスト用)。 */
     struct Row

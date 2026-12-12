@@ -386,16 +386,16 @@ public:
             auto& manager = processor.getPresetManager();
             const auto countIn = [&] (const char* category) { return static_cast<int> (manager.filter ({}, category, false).size()); };
 
-            expectEquals (manager.getNumFactoryPresets(), 128);
-            expectEquals (countIn ("SuperSAW"), 18);
-            expectEquals (countIn ("Synth Brass"), 18);
-            expectEquals (countIn ("Stab / Chord Hit"), 18);
-            expectEquals (countIn ("Bright Poly"), 12);
-            expectEquals (countIn ("Synth Pluck"), 10);
-            expectEquals (countIn ("Lead / Hook"), 12);
+            expectEquals (manager.getNumFactoryPresets(), 152);     // 0.1.x の 128 + 0.2.0 で足した 24 (D-098)
+            expectEquals (countIn ("SuperSAW"), 22);
+            expectEquals (countIn ("Synth Brass"), 23);
+            expectEquals (countIn ("Stab / Chord Hit"), 22);
+            expectEquals (countIn ("Bright Poly"), 15);
+            expectEquals (countIn ("Synth Pluck"), 13);
+            expectEquals (countIn ("Lead / Hook"), 15);
             expectEquals (countIn ("Bass"), 8);
             expectEquals (countIn ("Pad / Strings"), 10);
-            expectEquals (countIn ("Octave / Layered"), 4);
+            expectEquals (countIn ("Octave / Layered"), 6);
             expectEquals (countIn ("Trance Gate"), 18);
 
             // Factory はカテゴリ内で収録順に並ぶ (D-043)。Trance Gate の先頭は代表の音色
@@ -1150,7 +1150,7 @@ public:
             expect (! processor.getMetaState().getPresetInfo().factory);
             expect (! processor.getMetaState().isDirty());
             expectEquals (manager.getCurrentIndex(), -1);
-            expectEquals (manager.getNumFactoryPresets(), 128);      // 一覧には載らない
+            expectEquals (manager.getNumFactoryPresets(), 152);      // 一覧には載らない
 
             // 音が出る (OSC A のソー 1 本)
             juce::AudioBuffer<float> buffer (2, 4800);

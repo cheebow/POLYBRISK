@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "id": "ed49d42d-4894-5895-ad26-7c6acde00501",
+  "name": "Wheel Phase Poly",
+  "category": "Bright Poly",
+  "tags": [
+    "Bright",
+    "Classic",
+    "FX",
+    "Motion",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "A clean poly synth with a rhythmic filter pulse in eighth notes. The mod wheel blends in a deep phaser and widens the chorus, taking the same part from a tight verse to a swirling breakdown.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Saw",
+    "osc.a.unisonVoices": 3,
+    "osc.a.detune": 14,
+    "osc.a.spread": 55,
+    "osc.a.phaseMode": "Free",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Square",
+    "osc.b.octave": 1,
+    "osc.b.level": 28,
+    "osc.b.phaseMode": "Free",
+    "filter.character": "Analog",
+    "filter.mode": "LP24",
+    "filter.cutoff": 1900,
+    "filter.resonance": 16,
+    "filter.envAmount": 20,
+    "filter.keyTrack": 45,
+    "filter.velocity": 35,
+    "filterEnv.attack": 1,
+    "filterEnv.decay": 400,
+    "filterEnv.sustain": 45,
+    "filterEnv.release": 260,
+    "amp.attack": 2,
+    "amp.decay": 700,
+    "amp.sustain": 80,
+    "amp.release": 300,
+    "lfo2.wave": "Saw",
+    "lfo2.sync": true,
+    "lfo2.division": "1/8",
+    "lfo2.scope": "Global",
+    "lfo2.trigger": "Free",
+    "performance.vibratoDepth": 0,
+    "fx.phaser.enabled": true,
+    "fx.phaser.type": "Phaser",
+    "fx.phaser.rate": 0.25,
+    "fx.phaser.depth": 70,
+    "fx.phaser.feedback": 55,
+    "fx.phaser.mix": 0,
+    "fx.chorus.enabled": true,
+    "fx.chorus.type": "Wide",
+    "fx.chorus.rate": 0.5,
+    "fx.chorus.depth": 20,
+    "fx.chorus.mix": 16,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -2,
+    "fx.eq.highGain": 2,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Plate",
+    "fx.reverb.decay": 1.6,
+    "fx.reverb.mix": 14,
+    "preset.level": 0.0
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.3,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Pulse",
+      "mappings": [
+        {
+          "target": "filter.resonance",
+          "deltaMin": -0.1,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Release",
+      "mappings": [
+        {
+          "target": "amp.release",
+          "deltaMin": -0.1,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Space",
+      "mappings": [
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.15,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "lfo2",
+      "dest": "filter.cutoff",
+      "amount": 0.1,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.phaser.mix",
+      "amount": 0.6,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.chorus.depth",
+      "amount": 0.4,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.reverb.mix",
+      "amount": 0.14,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

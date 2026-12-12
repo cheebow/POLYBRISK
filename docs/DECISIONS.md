@@ -1384,3 +1384,35 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
   - テスト: `tests/ui/ModUiTests.cpp`「Live dot」。
 - (25) **モジュレーションの画面の部品を、シリーズ共通の部品に置き換えた（2026-12-12、シリーズ共通モジュレーション M4）**: 3 製品で同じ形になった部品を共通基盤の `ui/Modulation.h` と `ValueSlider::onContextMenu` に移し、この製品の重複（つまみの層、リングの幾何、つまみ・点の描画、今の値の点の時計、ドラッグの中身の読み書き、右クリックを受ける `ModSlider`）を消した。見た目・操作の量・文面・ルートのデータと編集（`ModHost`・`MetaState`）・パラメーター・状態とプリセットの形式・DSP は変えていない。増えたこと: 重なったつまみは、動かさずにクリックすると次を選ぶ。共通基盤は Shared 0.15.0 の候補（未公開。固定の確定は M6。公開前のビルドは `-DPOLYBRISK_KIT_SDK_REPOSITORY=file://<候補の Shared>`）。
   - テスト: 既存の `tests/ui/ModUiTests.cpp`（Ring handles・Live dot ほか）がそのまま合格。部品の単体のテストは共通基盤の側。
+- (26) **ソースのフォーカス、ルートの数の印、ノブごとのルートの編集（2026-12-12、シリーズ共通モジュレーションの操作性の改善。PS-002 R32・R33）**: 利用者の DAW での試用から。1 つのノブに複数のルートがあると、重なったつまみのどれがどのソースか分かりにくかった。
+  - チップのクリックで、そのソースを選ぶ・解除する。左端に ALL のチップ（選んでいないときに点く）。Escape でも解除する（選んでいるときだけ Escape を受ける。ほかのキーはこれまでどおりホストのもの。D-076）。
+  - 選んでいないとき: ルートが 1 つのノブにだけ直接のつまみ。複数のノブには、つまみを重ねずに、リングの右上にルートの数の印。
+  - 選んだとき: そのソースのルートのあるノブの名前を水色に、そのソースの範囲を太く、全体の範囲を薄く。ないノブのリングは薄く。つまみは、そのソースのルートだけ。
+  - 数の印を押すと、そのノブの全部のルート（Off も。フォーカスに関係なく）のポップアップ。Amount、Polarity、On、削除、Matrix で表示。操作はルートの位置で行い、同じ Source と Destination の組が複数あっても（Matrix では作れる）、押した行のルートだけが変わる。その位置がこのノブへのルートでなくなっていたら書かない。
+  - **チップの行き先のメニューは、クリックから右クリックへ移した**（クリックを「選ぶ」に使うため。操作は失わない。全体の音程 Pitch のようにノブのない行き先は、このメニューか Matrix から）。
+  - フォーカスは画面だけの状態（エディターが持つ）。プリセット、DAW の状態、Dirty の印に関わらない。Simple に切り替えると解除する。音・パラメーター・保存の形式は変えていない。
+  - 部品は共通基盤の `ui/Modulation.h`（`ModFocus`・`visibleHandles`・件数の印・`ModRoutePopup`）。ルートのデータと文面はこの製品のもの。
+- (27) **ドラッグ中の、落とせる・落とせないの印と理由（2026-12-12。PS-002 R18。M4 で利用者の判断に回していたもの）**: ほかの 2 製品と同じ共通の部品（`DropHintSet`・`drawDropHint`）で、ドラッグ中、落とせるノブに枠、落とせないノブを暗くする。状態の行は足さず（配置を変えない）、ドラッグ中だけチップの列を 1 行の文にする: 落とすとどうなるか、落とせない理由（行き先でない、Macro → Macro、同じルートが既にある、16 個を使い切った）、ルートの数と上限。既にある組と、一杯のときは、ドロップを受けない（前は受けて何も足さなかった。結果は同じ）。
+  - テスト: `tests/ui/ModUiTests.cpp` に「Source focus」「Route popup」「Drag hints」を足し、「Ring handles」「Drag and drop」を新しい規則に合わせた。
+
+## D-097 About の画面と、手動のアップデートの確認（2026-12-12、ユーザーの指示。シリーズ共通）
+
+- 上部のバーのロゴと製品名をクリックすると、エディターの中に About の画面を重ねる（別のウィンドウもモーダルも使わない）。ポインターを乗せると薄く明るくなり、ツールチップ「About POLYBRISK」が出る。Escape、外側のクリック、Close で閉じる。
+- 出すもの: 版、ビルドの種別（Release / Trial / Dev）とコミット（Trial・Dev）、形式、アーキテクチャー、macOS の版、ライセンス（GNU AGPL v3.0）、著作権、製品サイトとユーザーガイドへのリンク、第三者のライブラリー（`THIRD_PARTY_NOTICES.md` と同じ内容）、Check for Updates、Copy Version Info。
+- **版と種別は CMake から**（共通基盤の `cheebow_product_build_info` が作る `CheebowBuildInfo.h`）。`project(VERSION)` の版を使い、手で二重に書かない。種別は `-DCHEEBOW_BUILD_KIND`（空なら、配布用ビルドは Release、ほかは Dev）。Release は配布用ビルドでしか名乗れない。`scripts/package.sh` は `BUILD_KIND`（既定 Release。試用版は `BUILD_KIND=Trial`）を渡す。
+- **試用版**は、About の「Trial build」と、上部のバーの TRIAL の印（DEV の印と同じ場所）で、正式版と見分けられる。
+- **アップデートの確認は、Check for Updates を押したときだけ**。起動時・画面を開いたときには通信しない。シリーズ共通の公開情報（https）を別スレッドで取得し、手元で版を比べる。製品の情報も利用者の情報も送らない。ダウンロードもインストールもしない。通信に失敗したときに「最新」と出さない。オフラインでも演奏・編集・保存に影響しない。オーディオスレッドには関わらない。
+- 部品は共通基盤の `ui/About.h`・`ui/UpdateCheck.h`（この製品は自分でヘッダーを描くので、ロゴの上に `AboutButton` を置く）。製品の中に通信や JSON の処理を作らない。
+- テスト: `tests/ui/ModUiTests.cpp` の「About」（版が CMake の版、開発ビルドは Release と名乗らない、開いただけ・描いただけでは通信しない、公開情報の判定、確認中に閉じても安全、状態を変えない）。実際の URL の取得は、公開情報が未公開なので確かめていない（自動テストは取得の関数を差し替える）。
+
+## D-098 Factory に、Mod Matrix を使う 24 音色を足す（152 音色。2026-12-12、ユーザーの指示。シリーズ共通モジュレーション M5）
+
+- **足したもの（129〜152 番）**: SuperSAW 4（Wheel Riser Saw、Breathing Saw、Touch Layer Saw、Offbeat Duck Saw）、Synth Brass 5（Crescendo Wheel Brass、Scoop Horns、Dynamic Section Brass、Idol Fanfare Brass、Auto Wah Brass）、Stab / Chord Hit 4（Keyboard Spread Stab、Hard Soft Rave Stab、Random Colour Stab、Wheel Echo Stab）、Octave / Layered 2（パワーコード: Power Fifth Stack、Arena Power Chord）、Lead / Hook 3（Festival Lead、Sparkle Hook Lead、Pulse Motion Lead）、Synth Pluck 3（Sweep Sequence Pluck、Accent Pluck、Left Right Pluck）、Bright Poly 3（Drift Poly、Morph Keys、Wheel Phase Poly）。
+- **考え方**: ルートは、音色の役割のために使う。「弾き方で変わる」（Velocity・Aftertouch・Key Track でレイヤー・歪み・残響・定位が変わる）、「時間で動く」（LFO 2 のテンポ同期、Mod Envelope のしゃくり・きらめき・モーフ）、「ホイールで場面を作る」（ホイールで開く・クレッシェンド・エコーへ投げる）のどれか。ルートを使うこと自体を目的にしない。1 音色ずつ役割を決めて書き、既存の音色の数値をずらしたものは作らない（ルール 7）。
+- **既存の 128 音色は変えない**: ファイル（バイト）、番号、ID、音量の補正値のどれも同じ（Git の差分がないことで確かめた）。足した音色は 129 番から。カテゴリーとタグの語彙（24 種類）は変えない。ルートのある音色には、LFO のルートで `Motion`、Velocity・Mod Wheel・Aftertouch のルートで `Dynamic` が付く。
+- **ホイールを使う音色**（名前に Wheel、ほかに Idol Fanfare Brass、Arena Power Chord、Auto Wah Brass、Sparkle Hook Lead）は、固定のビブラート（ホイール → ビブラート）を 0 にして、ホイールをルートに空けるものがある。
+- **音量**: 既存の補正値（`tools/preset_levels.json`）は測り直さず、足した 24 音色だけを同じ規則（最大 RMS −17 dBFS、ピーク −3 dBFS 以下）で測って足した。
+- **生成スクリプト**: `tools/make_factory_presets.py` に `route()` と `preset(..., routes=…)` を足した（行き先の ID は `src/synth/ModMatrix.h` から読む）。ルートのない音色の出力は変わらない。
+- **テストの読み替え**（基準のファイルは書き換えない）: 音色の数とカテゴリーの配分（152）。0.1.2 の操作の記録との比較は、Factory の数の行だけを読み替える。「Factory にルートがなく、新しいパラメーターが既定値」は 0.1.x の 128 音色について確かめ、足した音色はルートを持つことを確かめる。音色の切り替えのテストの「鍵で始め直さない LFO」の分類に、Free の LFO 2 をソースにする音色を入れた（位相は「いつ鳴らしたか」で決まる。仕様）。
+- **互換性**: 0.2.0 より前の版は、これらの音色を持たない。プロジェクトに保存された音色は、どの版でもプロジェクトだけで再現される（ルートは 0.2.0 から）。
+

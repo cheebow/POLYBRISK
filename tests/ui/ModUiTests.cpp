@@ -54,6 +54,20 @@ ui::ParamKnob* knobFor (juce::Component& root, Dest dest)
         if (knob->modDest() == dest && knob->isShowing())
             return knob;
 
+    // ウィンドウに載っていないエディター: 親をたどって、見えているタブの中のノブ
+    const auto visible = [] (const juce::Component& component)
+    {
+        for (auto* c = &component; c != nullptr && c->getParentComponent() != nullptr; c = c->getParentComponent())
+            if (! c->isVisible())
+                return false;
+
+        return true;
+    };
+
+    for (auto* knob : knobs)
+        if (knob->modDest() == dest && visible (*knob))
+            return knob;
+
     for (auto* knob : knobs)
         if (knob->modDest() == dest)
             return knob;
@@ -214,18 +228,25 @@ public:
             meta.addModRoute ({ Source::aftertouch, Dest::cutoff, 0.9f, false, false }); // Off: つまみなし
             editor.refreshModKnobs();
 
-            const auto ring = cutoff->ring();
-            expect (ring.handles.size() == 2);
+            // All (ソースを選んでいない): ルートが複数のノブは、つまみを重ねず、件数の印を出す (PS-002 R32)
+            expect (cutoff->ring().handles.empty() && cutoff->ring().routeCount == 3 && cutoff->routeBadgeShown());
 
-            if (ring.handles.size() != 2)
+            // ソースを選ぶと、そのソースのルートのつまみだけが出る
+            editor.modFocus().set (mod::info (Source::velocity).id);
+            expect (cutoff->ring().handles.size() == 1 && cutoff->ring().handles[0].route == 1);
+            expectWithinAbsoluteError (cutoff->ring().handles[0].amount, -0.2f, 1.0e-6f);
+            editor.modFocus().set (mod::info (Source::lfo2).id);
+            const auto ring = cutoff->ring();
+            expect (ring.handles.size() == 1);
+
+            if (ring.handles.size() != 1)
                 return;
 
-            expect (ring.handles[0].route == 0 && ring.handles[1].route == 1);
-            expectWithinAbsoluteError (ring.handles[1].amount, -0.2f, 1.0e-6f);
+            expect (ring.handles[0].route == 0);
 
             // 描いた場所でつまみが見つかり、そこへのマウスはスライダーではなく、つまみの層が受ける
             const auto at = cutoff->handlePoint (0);
-            expect (cutoff->handleAt (at) == 0 && cutoff->handleAt (cutoff->handlePoint (1)) == 1);
+            expect (cutoff->handleAt (at) == 0);
             auto* hit = cutoff->getComponentAt (at.roundToInt());
             expect (hit != nullptr && hit != &cutoff->slider && hit->getParentComponent() == cutoff);
             const auto centre = cutoff->slider.getBounds().getCentre();
@@ -258,12 +279,14 @@ public:
             expect (cutoff->handleText (0).contains ("+51 %"));
 
             // -100 % .. +100 % で止まる
+            editor.modFocus().set (mod::info (Source::velocity).id);
             cutoff->beginHandleDrag (1);
             cutoff->handleDragged (1000.0f, false);
             cutoff->endHandleDrag();
             expectWithinAbsoluteError (meta.getModRoutes()[1].amount, -1.0f, 1.0e-6f);
 
             // 同じ位置が別のルートになっていたら書かない
+            editor.modFocus().set (mod::info (Source::lfo2).id);
             cutoff->beginHandleDrag (0);
             meta.removeModRoute (0);
             const auto before = meta.getModRoutes();
@@ -375,7 +398,8 @@ public:
             expect (routes[0] == mod::Route { Source::lfo2, Dest::cutoff, ui::defaultRouteAmount, true, true }, "bipolar, as an LFO naturally is");
             expect (cutoff->ring().shown, "the ring appears at once");
 
-            // 同じ組をもう一度落としても、増えない。別のソースは増える (単極)
+            // 同じ組をもう一度落としても、増えない (受けない)。別のソースは増える (単極)
+            expect (! cutoff->isInterestedInDragSource (dragOf (Source::lfo2, chips)));
             cutoff->itemDropped (dragOf (Source::lfo2, chips));
             cutoff->itemDropped (dragOf (Source::velocity, chips));
             routes = meta.getModRoutes();
@@ -415,6 +439,356 @@ public:
             PolyBriskAudioProcessorEditor simple (processor);
             auto* simpleMacro = knobFor (simple.getSimpleView(), Dest::macro1);
             expect (simpleMacro != nullptr && ! simpleMacro->isInterestedInDragSource (dragOf (Source::lfo1, chips)));
+        }
+
+        beginTest ("Source focus (M4.5-B): a clicked chip shows and edits only its routes; ALL, the same chip again and Escape release it; nothing is saved");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (1);
+            auto& meta = processor.getMetaState();
+            auto& bar = editor.getAdvancedView().modSourceBar();
+            meta.addModRoute ({ Source::lfo2, Dest::cutoff, 0.3f, true, true });
+            meta.addModRoute ({ Source::velocity, Dest::cutoff, -0.2f, false, true });
+            meta.addModRoute ({ Source::velocity, Dest::resonance, 0.4f, false, true });
+            editor.refreshModKnobs();
+            auto* cutoff = knobFor (editor, Dest::cutoff);
+            auto* resonance = knobFor (editor, Dest::resonance);
+            expect (cutoff != nullptr && resonance != nullptr);
+
+            if (cutoff == nullptr || resonance == nullptr)
+                return;
+
+            juce::MemoryBlock stateBefore;
+            processor.getStateInformation (stateBefore);
+            const bool dirtyBefore = meta.isDirty();
+
+            // All: 範囲は出る。1 ルートのノブは直接のつまみ、複数のノブは件数の印
+            expect (! editor.modFocus().active());
+            expect (resonance->ring().handles.size() == 1 && ! resonance->routeBadgeShown() && ! resonance->ring().dimmed);
+            expect (cutoff->ring().shown && cutoff->ring().handles.empty() && cutoff->routeBadgeShown());
+
+            // LFO 2 を選ぶ: Cutoff は強く (そのルートの範囲とつまみ)、Resonance は薄く (つまみなし)
+            bar.clickSource (Source::lfo2);
+            expect (editor.modFocus().isSource ("lfo2") || editor.modFocusSource() == Source::lfo2);
+            expect (cutoff->ring().focused && ! cutoff->ring().dimmed && cutoff->ring().handles.size() == 1 && cutoff->ring().handles[0].route == 0);
+            expectWithinAbsoluteError (cutoff->ring().focusHigh, 0.3f, 1.0e-6f);
+            expectWithinAbsoluteError (cutoff->ring().focusLow, -0.3f, 1.0e-6f);
+            expectWithinAbsoluteError (cutoff->ring().low, -0.5f, 1.0e-6f, "the whole range is still known (drawn dim)");
+            expect (resonance->ring().dimmed && ! resonance->ring().focused && resonance->ring().handles.empty());
+            expect (cutoff->routeBadgeShown(), "the count stays: the popup shows every route whatever is selected");
+
+            // つまみは、選んだソースのルートの Amount だけを変える
+            cutoff->beginHandleDrag (0);
+            cutoff->handleDragged (-20.0f, false);
+            cutoff->endHandleDrag();
+            expectWithinAbsoluteError (meta.getModRoutes()[0].amount, 0.4f, 1.0e-4f);
+            expectWithinAbsoluteError (meta.getModRoutes()[1].amount, -0.2f, 1.0e-6f);
+            meta.setModRoute (0, { Source::lfo2, Dest::cutoff, 0.3f, true, true });
+
+            // 別のソース、同じソースをもう一度 (解除)、ALL、Escape
+            bar.clickSource (Source::velocity);
+            expect (editor.modFocusSource() == Source::velocity && resonance->ring().focused && cutoff->ring().handles.size() == 1
+                    && cutoff->ring().handles[0].route == 1);
+            bar.clickSource (Source::velocity);
+            expect (! editor.modFocus().active() && ! resonance->ring().focused && cutoff->ring().handles.empty());
+            bar.clickSource (Source::lfo2);
+            bar.clickAll();
+            expect (! editor.modFocus().active());
+            expect (! editor.releaseModFocus(), "Escape is the host's while nothing is selected");
+            bar.clickSource (Source::lfo2);
+            expect (editor.releaseModFocus() && ! editor.modFocus().active());
+
+            // チップの本物のクリック: 選ぶ。右クリック: 行き先のメニュー (選ばない)
+            int menus = 0;
+            editor.onModMenuForTests = [&menus] (juce::PopupMenu&) { ++menus; };
+            auto* chip = bar.chipFor (Source::lfo2);
+            expect (chip != nullptr);
+
+            if (chip != nullptr)
+            {
+                const auto at = chip->getLocalBounds().toFloat().getCentre();
+                const auto event = [chip, at] (juce::ModifierKeys mods)
+                {
+                    const auto now = juce::Time::getCurrentTime();
+                    return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure,
+                                             juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                             juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, chip, chip, now, at, now, 1, false);
+                };
+                const juce::ModifierKeys left (juce::ModifierKeys::leftButtonModifier), right (juce::ModifierKeys::rightButtonModifier);
+                chip->mouseDown (event (left));
+                chip->mouseUp (event (left));
+                expect (editor.modFocusSource() == Source::lfo2 && menus == 0);
+                chip->mouseDown (event (right));
+                chip->mouseUp (event (right));
+                expect (menus == 1 && editor.modFocusSource() == Source::lfo2, "the right-click menu does not change the selection");
+            }
+
+            // 画面だけの状態: 保存する状態も Dirty も変わらない。Simple へ切り替えると解除
+            juce::MemoryBlock stateAfter;
+            processor.getStateInformation (stateAfter);
+            expect (stateBefore == stateAfter && meta.isDirty() == dirtyBefore, "the focus is not part of the state or the preset");
+            juce::Image image (juce::Image::ARGB, editor.getWidth(), editor.getHeight(), true);
+            {
+                juce::Graphics g (image);
+                editor.paintEntireComponent (g, true);
+            }
+            PolyBriskAudioProcessorEditor second (processor);
+            expect (! second.modFocus().active(), "another editor of the same instance starts at ALL");
+        }
+
+        beginTest ("Route popup (M4.5-B): the count badge opens every route of the knob; each row edits its own route, also with the same pair twice");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (1);
+            auto& meta = processor.getMetaState();
+            meta.addModRoute ({ Source::lfo2, Dest::cutoff, 0.3f, true, true });
+            meta.addModRoute ({ Source::velocity, Dest::resonance, 0.4f, false, true });
+            meta.addModRoute ({ Source::lfo2, Dest::cutoff, 0.1f, true, false });    // 同じ組がもう 1 つ (Off)。Matrix では作れる
+            meta.addModRoute ({ Source::modWheel, Dest::cutoff, -0.5f, false, true });
+            editor.refreshModKnobs();
+            auto* cutoff = knobFor (editor, Dest::cutoff);
+            expect (cutoff != nullptr && cutoff->routeBadgeShown() && cutoff->ring().routeCount == 3);
+
+            if (cutoff == nullptr)
+                return;
+
+            // 印の場所は、つまみの層が受ける。押して離すと、ポップアップが出る
+            const auto badge = cutoff->routeBadgeCentre();
+            auto* hit = cutoff->getComponentAt (badge.roundToInt());
+            expect (hit != nullptr && hit != &cutoff->slider);
+
+            if (hit == nullptr)
+                return;
+
+            const auto event = [&] (juce::ModifierKeys mods)
+            {
+                const auto now = juce::Time::getCurrentTime();
+                const auto pos = hit->getLocalPoint (cutoff, badge);
+                return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), pos, mods, juce::MouseInputSource::defaultPressure,
+                                         juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                         juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, hit, hit, now, pos, now, 1, false);
+            };
+            const auto before = meta.getModRoutes();
+            hit->mouseDown (event (juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+            hit->mouseUp (event (juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+            expect (meta.getModRoutes() == before, "opening the popup changes nothing");
+            auto* popup = editor.modRoutePopup().get();
+            expect (popup != nullptr);
+
+            if (popup == nullptr)
+                return;
+
+            // ソースを選んでいても、このノブの全部のルート (Off も) が並ぶ
+            editor.modFocus().set (mod::info (Source::modWheel).id);
+            popup->refresh();
+            expectEquals (popup->numRows(), 3);
+            expect (popup->routeOfRow (0) == 0 && popup->routeOfRow (1) == 2 && popup->routeOfRow (2) == 3);
+            expect (popup->cardBounds().getWidth() > 0 && juce::Rectangle<int> (0, 0, 1040, 700).contains (popup->cardBounds()), "inside the editor: nothing scrolls");
+            expect (popup->onButton (1)->getButtonText() == "Off" && popup->polarityButton (0)->getButtonText() == "Bi");
+
+            // 2 行目 (2 つ目の LFO 2 > Cutoff) の Amount: そのルートだけ
+            popup->amountSlider (1)->setValue (-35.0, juce::sendNotificationSync);
+            expectWithinAbsoluteError (meta.getModRoutes()[2].amount, -0.35f, 1.0e-6f);
+            expectWithinAbsoluteError (meta.getModRoutes()[0].amount, 0.3f, 1.0e-6f, "the first route of the same pair is untouched");
+            expectWithinAbsoluteError (meta.getModRoutes()[1].amount, 0.4f, 1.0e-6f, "a route to another knob is untouched");
+
+            // On と Polarity
+            popup->onButton (1)->onClick();
+            popup->polarityButton (2)->onClick();
+            expect (meta.getModRoutes()[2].enabled && meta.getModRoutes()[3].bipolar && ! meta.getModRoutes()[0].bipolar == false);
+
+            // 削除: 1 行目を消すと、残りは詰まる。次の操作は新しい位置で行う
+            popup->removeButton (0)->onClick();
+            popup->refresh();
+            auto routes = meta.getModRoutes();
+            expectEquals (static_cast<int> (routes.size()), 3);
+            expect (routes[0].dest == Dest::resonance && routes[1].source == Source::lfo2 && routes[2].source == Source::modWheel);
+            expectEquals (popup->numRows(), 2);
+            expect (popup->routeOfRow (0) == 1 && popup->routeOfRow (1) == 2);
+            popup->amountSlider (1)->setValue (20.0, juce::sendNotificationSync);
+            expectWithinAbsoluteError (meta.getModRoutes()[2].amount, 0.2f, 1.0e-6f);
+            expectWithinAbsoluteError (meta.getModRoutes()[0].amount, 0.4f, 1.0e-6f);
+
+            // Matrix で表示: 閉じて、Modulation タブの Matrix のその行を明るくする
+            popup->matrixButton (1)->onClick();
+            expect (! editor.modRoutePopup().isOpen());
+            expect (editor.getAdvancedView().modulationView().shown() == ui::ModulationTab::Sub::matrix
+                    && editor.getAdvancedView().matrixEditor().highlightedRow() == 2);
+
+            // Escape と Simple への切り替えで閉じる
+            editor.showAdvancedTab (1);
+            editor.refreshModKnobs();
+            cutoff = knobFor (editor, Dest::cutoff);
+            editor.showModRoutes (*cutoff);
+            popup = editor.modRoutePopup().get();
+            expect (popup != nullptr && popup->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ! editor.modRoutePopup().isOpen());
+            expect (popup == nullptr || true);
+            editor.showModRoutes (*cutoff);
+            expect (editor.modRoutePopup().isOpen());
+            juce::Image image (juce::Image::ARGB, editor.getWidth(), editor.getHeight(), true);
+            {
+                juce::Graphics g (image);
+                editor.paintEntireComponent (g, true);
+            }
+        }
+
+        beginTest ("Drag hints (R18): while a chip is dragged, knobs that take it are marked, the others dimmed; the bar says why and how many routes are in use");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (1);
+            auto& meta = processor.getMetaState();
+            meta.addModRoute ({ Source::lfo2, Dest::cutoff, 0.3f, true, true });
+            editor.refreshModKnobs();
+            auto* cutoff = knobFor (editor, Dest::cutoff);
+            auto* resonance = knobFor (editor, Dest::resonance);
+            std::vector<ui::ParamKnob*> knobs;
+            collect (editor, knobs);
+            ui::ParamKnob* attack = nullptr;
+
+            const auto visible = [] (const juce::Component& component)
+            {
+                for (auto* c = &component; c != nullptr && c->getParentComponent() != nullptr; c = c->getParentComponent())
+                    if (! c->isVisible())
+                        return false;
+
+                return true;
+            };
+
+            for (auto* knob : knobs)
+                if (knob->modDest() == Dest::none && visible (*knob))
+                    attack = knob;
+
+            expect (cutoff != nullptr && resonance != nullptr && attack != nullptr);
+
+            if (cutoff == nullptr || resonance == nullptr || attack == nullptr)
+                return;
+
+            using Hint = ui::kit::DropHint;
+            expect (! editor.modDropHints().active() && editor.modDropHints().hintFor (*resonance) == Hint::none);
+            editor.setModDragSource (Source::lfo2);
+            expect (editor.modDragSource() == Source::lfo2);
+            expect (editor.modDropHints().hintFor (*resonance) == Hint::accepts);
+            expect (editor.modDropHints().hintFor (*cutoff) == Hint::refuses && editor.modDropHints().problemFor (*cutoff)->contains ("already exists"));
+            expect (editor.modDropHints().hintFor (*attack) == Hint::refuses && editor.modDropHints().problemFor (*attack)->contains ("not a modulation destination"));
+
+            // ポインターの下のノブで文が変わる。ルートの数と上限も出る
+            const auto over = [&editor] (juce::Component& knob)
+            {
+                auto* content = editor.getChildComponent (0);
+                return editor.modDragStatus (*content, content->getLocalArea (&knob, knob.getLocalBounds()).getCentre());
+            };
+            auto text = editor.modDragStatus (*editor.getChildComponent (0), { 2, 2 });
+            expect (text.contains ("Drop LFO 2 on a highlighted knob") && text.contains ("1 / 16 routes"), text);
+            text = over (*resonance);
+            expect (text.startsWith ("Drop: LFO 2 > ") && text.contains ("+25 %") && text.contains ("1 / 16"), text);
+            text = over (*cutoff);
+            expect (text.startsWith ("Cannot drop LFO 2 on ") && text.contains ("already exists"), text);
+            juce::Image image (juce::Image::ARGB, editor.getWidth(), editor.getHeight(), true);
+            {
+                juce::Graphics g (image);
+                editor.paintEntireComponent (g, true);
+            }
+
+            // 一杯: どのノブも受けない。理由は上限
+            editor.setModDragSource (Source::none);
+            expect (! editor.modDropHints().active() && editor.modDragStatus (*editor.getChildComponent (0), { 2, 2 }).isEmpty());
+            while (meta.addModRoute ({ Source::modWheel, Dest::amp, 0.1f, false, true }) >= 0) {}
+            editor.setModDragSource (Source::velocity);
+            expect (editor.modDropHints().hintFor (*resonance) == Hint::refuses && editor.modDropHints().problemFor (*resonance)->contains ("all 16 routes are in use"));
+            expect (editor.modDragStatus (*editor.getChildComponent (0), { 2, 2 }).startsWith ("All 16 routes are in use"));
+            expect (! resonance->isInterestedInDragSource (dragOf (Source::velocity, editor.getAdvancedView().modSourceBar())));
+            editor.setModDragSource (Source::none);
+
+            // Macro → Macro
+            editor.showAdvancedTab (ui::AdvancedView::macrosTab);
+            meta.clearModRoutes();
+            editor.refreshModKnobs();
+            auto* macro = knobFor (editor, Dest::macro2);
+            editor.setModDragSource (Source::macro1);
+            expect (macro != nullptr && editor.modDropHints().hintFor (*macro) == Hint::refuses && editor.modDropHints().problemFor (*macro)->contains ("macro"));
+            editor.setModDragSource (Source::none);
+        }
+
+        beginTest ("About (M4.6): the logo opens it inside the editor; version and build kind come from the build; update checks only on the button");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            const auto info = PolyBriskAudioProcessorEditor::productInfo (juce::AudioProcessor::wrapperType_VST3);
+            expect (info.id == "polybrisk" && info.name == "POLYBRISK" && info.format == "VST3");
+            expectEquals (info.version, juce::String (POLYBRISK_TEST_VERSION), "the version is the CMake project version");
+            expect (info.kind != ui::kit::BuildKind::release, "a development build never calls itself a release");
+            expect (info.commit.isNotEmpty() && ui::kit::isAllowedLink (info.productUrl) && ui::kit::isAllowedLink (info.guideUrl));
+            expect (ui::kit::versionInfoText (info).contains ("POLYBRISK " + info.version));
+
+            expect (editor.aboutButton().isVisible() && editor.aboutButton().getTooltip() == "About POLYBRISK");
+            expect (editor.aboutButton().getBounds().getY() >= 0 && editor.aboutButton().getBottom() <= 54);
+            expect (! editor.aboutLauncher().isOpen());
+
+            // 通信は、ボタンを押したときだけ (開いただけでは取りに行かない)。非同期の受け渡しは Kit のテストが確かめる
+            auto fetches = std::make_shared<std::atomic<int>> (0);
+            editor.showAbout ([fetches] (const juce::String&, int, int, ui::kit::FetchCancel& cancel)
+            {
+                ++*fetches;
+
+                for (int i = 0; i < 100 && ! cancel.cancelled(); ++i)
+                    juce::Thread::sleep (10);
+
+                return ui::kit::FetchResponse {};
+            });
+            auto* panel = editor.aboutLauncher().get();
+            expect (panel != nullptr && fetches->load() == 0);
+
+            if (panel == nullptr)
+                return;
+
+            expect (panel->updateResult().state == ui::kit::UpdateState::notChecked);
+            juce::Image image (juce::Image::ARGB, editor.getWidth(), editor.getHeight(), true);
+            {
+                juce::Graphics g (image);
+                editor.paintEntireComponent (g, true);
+            }
+            expect (fetches->load() == 0, "drawing does not fetch either");
+
+            // この製品の情報で、versions.json の中身を読める (新しい版、同じ版、この製品のない JSON)
+            const auto json = [] (const juce::String& version)
+            {
+                return juce::String (R"({"schemaVersion":1,"products":{"polybrisk":{"name":"POLYBRISK","version":")") + version
+                     + R"(","releaseDate":"2027-01-01","minimumMacOS":"12.0","architectures":["arm64","x86_64"],)"
+                       R"("productUrl":"https://cheebow.info/AudioPlugins/polybrisk/","downloadUrl":"https://cheebow.info/AudioPlugins/polybrisk/",)"
+                       R"("releaseNotesUrl":"https://github.com/cheebow/POLYBRISK/releases/tag/v1"}}})";
+            };
+            const ui::kit::SystemInfo system { "14.0", "arm64" };
+            expect (ui::kit::evaluateVersions (json ("9.0.0"), info, system).state == ui::kit::UpdateState::updateAvailable);
+            expect (ui::kit::evaluateVersions (json (info.version), info, system).state == ui::kit::UpdateState::releaseOfThisVersion,
+                    "a development or trial build of the released version says so (never 'up to date')");
+            expect (ui::kit::evaluateVersions (R"({"schemaVersion":1,"products":{}})", info, system).state == ui::kit::UpdateState::productMissing);
+
+            // 確認中に閉じても (Escape、エディターを閉じる) 安全。状態には触れない
+            const auto stateBefore = [&processor] { juce::MemoryBlock b; processor.getStateInformation (b); return b; }();
+            panel->checkNow();
+            expect (panel->updateResult().state == ui::kit::UpdateState::checking);
+            expect (panel->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ! editor.aboutLauncher().isOpen());
+            expect (fetches->load() <= 1);
+            {
+                PolyBriskAudioProcessorEditor other (processor);
+                other.showAbout ([] (const juce::String&, int, int, ui::kit::FetchCancel& cancel)
+                {
+                    for (int i = 0; i < 100 && ! cancel.cancelled(); ++i)
+                        juce::Thread::sleep (10);
+
+                    return ui::kit::FetchResponse {};
+                });
+                other.aboutLauncher().get()->checkNow();
+            }
+            const auto stateAfter = [&processor] { juce::MemoryBlock b; processor.getStateInformation (b); return b; }();
+            expect (stateBefore == stateAfter, "About and the update check do not touch the state");
         }
 
         beginTest ("Knob menu: default and value entry stay; routes to the knob can be added, edited and removed; macro assignments are listed");

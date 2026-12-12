@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "id": "59458d14-22c1-552e-8809-72d3dbd4537a",
+  "name": "Sparkle Hook Lead",
+  "category": "Lead / Hook",
+  "tags": [
+    "Bright",
+    "Soft",
+    "Airy",
+    "Layered",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "A sweet, bell-like hook lead for idol pop: a soft triangle body, and every note starts with a sparkle two octaves up that fades away. It decays like a struck bell, so melodies stay light. High notes carry more echo.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Triangle",
+    "osc.a.unisonVoices": 3,
+    "osc.a.detune": 7,
+    "osc.a.spread": 30,
+    "osc.a.phaseMode": "Retrigger",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Sine",
+    "osc.b.octave": 2,
+    "osc.b.level": 0,
+    "osc.b.phaseMode": "Retrigger",
+    "filter.character": "Clean",
+    "filter.mode": "LP12",
+    "filter.cutoff": 3400,
+    "filter.keyTrack": 70,
+    "filter.velocity": 35,
+    "amp.attack": 1,
+    "amp.decay": 380,
+    "amp.sustain": 42,
+    "amp.release": 260,
+    "amp.velocity": 80,
+    "modEnv1.attack": 0.5,
+    "modEnv1.decay": 160,
+    "modEnv1.sustain": 6,
+    "modEnv1.release": 160,
+    "performance.vibratoDepth": 18,
+    "performance.vibratoDelay": 320,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -5,
+    "fx.eq.midFreq": 900,
+    "fx.eq.midGain": -2,
+    "fx.eq.highGain": 5,
+    "fx.delay.enabled": true,
+    "fx.delay.mode": "Ping Pong",
+    "fx.delay.division": "1/16",
+    "fx.delay.feedback": 40,
+    "fx.delay.mix": 14,
+    "fx.delay.ducking": 30,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Hall",
+    "fx.reverb.decay": 2.6,
+    "fx.reverb.mix": 20,
+    "fx.reverb.tone": 75,
+    "preset.level": 8.0
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.3,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Sparkle",
+      "mappings": [
+        {
+          "target": "modEnv1.decay",
+          "deltaMin": -0.1,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Sustain",
+      "mappings": [
+        {
+          "target": "amp.sustain",
+          "deltaMin": -0.3,
+          "deltaMax": 0.4,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Echo",
+      "mappings": [
+        {
+          "target": "fx.delay.mix",
+          "deltaMin": -0.14,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        },
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.1,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "modEnv1",
+      "dest": "osc.b.level",
+      "amount": 0.8,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modEnv1",
+      "dest": "osc.b.pitch",
+      "amount": 0.01,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "keyTrack",
+      "dest": "fx.delay.mix",
+      "amount": 0.12,
+      "polarity": "bipolar",
+      "enabled": true
+    },
+    {
+      "source": "modWheel",
+      "dest": "fx.reverb.mix",
+      "amount": 0.25,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

@@ -81,7 +81,30 @@ def derive_tags(p):
     return tags
 
 
-def preset(name, category, tags, description, macros, *parts, pattern=None):
+def route(source, dest, amount, polarity=None):
+    """Mod Matrix のルート (D-096)。amount は -1〜+1。polarity を省くと、ソースの自然な範囲 (LFO と Key Track は bipolar)。"""
+    assert source in MOD_SOURCES, source
+    assert -1.0 <= amount <= 1.0 and amount != 0, (source, dest, amount)
+    if polarity is None:
+        polarity = "bipolar" if source in ("lfo1", "lfo2", "keyTrack") else "unipolar"
+    assert polarity in ("unipolar", "bipolar")
+    return {"source": source, "dest": dest, "amount": amount, "polarity": polarity, "enabled": True}
+
+
+MOD_SOURCES = ["lfo1", "lfo2", "modEnv1", "modEnv2", "ampEnv", "filterEnv", "velocity", "keyTrack", "modWheel", "aftertouch",
+               "macro1", "macro2", "macro3", "macro4"]
+
+
+def load_mod_dests():
+    """行き先の ID を src/synth/ModMatrix.h から読む (定義を二重に持たない)。"""
+    header = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "synth", "ModMatrix.h")
+    return set(re.findall(r'\{\s*Dest::\w+,\s*"([^"]+)"', open(header).read()))
+
+
+MOD_DESTS = load_mod_dests()
+
+
+def preset(name, category, tags, description, macros, *parts, pattern=None, routes=None):
     parameters = {}
     for part in parts:
         parameters.update(part)
@@ -93,9 +116,17 @@ def preset(name, category, tags, description, macros, *parts, pattern=None):
     derived = derive_tags(parameters)
     if isinstance(pattern, str) and PATTERNS[pattern][1] is not None and "Gate" in derived:
         derived.insert(derived.index("Gate") + 1, "Stereo")   # ステレオの収録パターン (gate.stereo は main() で入る)
+    if routes:
+        # ルートから決まるタグ (0.2.0 で足した音色だけ。それまでの音色にルートはない)
+        assert len(routes) <= 16 and all(r["dest"] in MOD_DESTS for r in routes), f"{name}: ルート"
+        assert len({(r["source"], r["dest"]) for r in routes}) == len(routes), f"{name}: 同じルートが 2 つ"
+        if any(r["source"] in ("lfo1", "lfo2") for r in routes) and "Motion" not in derived:
+            derived.append("Motion")
+        if any(r["source"] in ("aftertouch", "modWheel", "velocity") for r in routes) and "Dynamic" not in derived:
+            derived.append("Dynamic")
     tags = tags + [t for t in derived if t not in tags]
     PRESETS.append({"name": name, "category": category, "tags": tags, "description": description,
-                    "parameters": parameters, "macros": macros, "pattern": pattern})
+                    "parameters": parameters, "macros": macros, "pattern": pattern, "routes": routes or []})
 
 
 def load_factory_patterns():
@@ -2154,6 +2185,510 @@ preset("Octave Lead", "Octave / Layered", ["Bright", "Big", "Classic"],
        fx("delay", division="1/8 D", feedback=30, mix=18, ducking=55),
        fx("reverb", type="Plate", decay=1.5, mix=12))
 
+# ============================================================================= 0.2.0 で足した 24 音色 (D-098)
+# Mod Matrix (D-096) を、音色の役割のために使う音色。既存の 128 音色は変えていない (番号も 001〜128 のまま)。
+# どれも 1 音色ずつ役割を決めて書いた。ルートは「弾き方で変わる」「時間で動く」「ホイールとマクロで場面を作る」のどれかのため。
+
+# ----------------------------------------------------------------------------- SuperSAW
+preset("Wheel Riser Saw", "SuperSAW", ["Bright", "Big", "Wide"],
+       "A supersaw that starts held back and opens with the mod wheel: brighter, more detuned, wider and wetter as you push it. Ride the wheel through a build-up and into the chorus.",
+       [macro("Bright", BRIGHT),
+        macro("Detune", ("osc.a.detune", -0.25, 0.3), ("osc.b.detune", -0.2, 0.25)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3), ("fx.reverb.decay", -0.1, 0.2)),
+        macro("Release", ("amp.release", -0.15, 0.3))],
+       osc("a", "SuperSAW", voices=7, detune=26, spread=70, mix=50, phase="Free"),
+       osc("b", "SuperSAW", octave=1, voices=7, detune=24, spread=100, level=38, mix=55, phase="Free"),
+       group("filter", character="Clean", mode="LP24", cutoff=1500, resonance=8, keyTrack=40),
+       group("amp", attack=4, decay=700, sustain=88, release=320),
+       group("performance", vibratoDepth=0),
+       group("noise", level=0, color=85),
+       fx("chorus", type="Wide", rate=0.6, depth=35, mix=22),
+       fx("eq", lowGain=-3, highGain=2),
+       fx("imager", width=95, monoBass=True),
+       fx("reverb", type="Hall", decay=2.6, mix=14, tone=65),
+       routes=[route("modWheel", "filter.cutoff", 0.34),
+               route("modWheel", "osc.a.detune", 0.26),
+               route("modWheel", "osc.b.level", 0.3),
+               route("modWheel", "fx.imager.width", 0.2),
+               route("modWheel", "fx.reverb.mix", 0.16),
+               route("modWheel", "noise.level", 0.14)])
+
+preset("Breathing Saw", "SuperSAW", ["Warm", "Big", "Wide"],
+       "Sustained supersaw chords that breathe once per bar: the filter and the stereo width swell and settle in time with the song, so long chords never stand still.",
+       [macro("Bright", BRIGHT),
+        macro("Breath", ("fx.phaser.mix", -0.2, 0.3), ("fx.chorus.depth", -0.2, 0.3)),
+        macro("Detune", ("osc.a.detune", -0.25, 0.3), ("osc.a.unisonMix", -0.2, 0.2)),
+        macro("Space", ("fx.reverb.mix", -0.2, 0.3))],
+       osc("a", "SuperSAW", voices=7, detune=36, spread=90, mix=58, phase="Free"),
+       osc("b", "Saw", octave=-1, voices=3, detune=14, spread=40, level=42, phase="Free"),
+       group("filter", character="Analog", mode="LP12", cutoff=3400, resonance=6, keyTrack=30),
+       group("amp", attack=30, decay=900, sustain=90, release=520),
+       group("lfo2", wave="Sine", sync=True, division="1 Bar", scope="Global", trigger="Free"),
+       fx("chorus", type="Wide", rate=0.35, depth=45, mix=28),
+       fx("eq", lowGain=-2, midFreq=3000, midGain=1),
+       fx("imager", width=105, monoBass=True),
+       fx("reverb", type="Hall", decay=3.0, mix=22, tone=55),
+       routes=[route("lfo2", "filter.cutoff", 0.11),
+               route("lfo2", "fx.imager.width", 0.14),
+               route("lfo2", "osc.a.detune", 0.08),
+               route("lfo2", "fx.reverb.mix", -0.07)])
+
+preset("Touch Layer Saw", "SuperSAW", ["Bright", "Punchy", "Mix Ready"],
+       "Play softly for a single compact saw layer; hit harder and an octave layer, more detune and a breath of air come in. One patch that covers the verse and the chorus by touch alone.",
+       [macro("Bright", BRIGHT),
+        macro("Layer", ("osc.b.level", -0.15, 0.4)),
+        macro("Detune", ("osc.a.detune", -0.2, 0.3)),
+        macro("Room", ("fx.reverb.mix", -0.12, 0.3))],
+       osc("a", "SuperSAW", voices=5, detune=18, spread=60, mix=40, phase="Free"),
+       osc("b", "SuperSAW", octave=1, voices=5, detune=30, spread=100, level=8, mix=60, phase="Free"),
+       group("filter", character="Clean", mode="LP12", cutoff=4200, keyTrack=35, velocity=40),
+       group("amp", attack=2, decay=600, sustain=82, release=220, velocity=70),
+       group("noise", level=0, color=90),
+       fx("eq", lowGain=-3, midFreq=3200, midGain=1.5, highGain=2),
+       fx("imager", width=110, monoBass=True),
+       fx("reverb", type="Plate", decay=1.4, mix=12),
+       routes=[route("velocity", "osc.b.level", 0.5),
+               route("velocity", "osc.a.detune", 0.2),
+               route("velocity", "noise.level", 0.12),
+               route("velocity", "fx.imager.width", 0.12)])
+
+preset("Offbeat Duck Saw", "SuperSAW", ["Bright", "Big", "Tight"],
+       "Supersaw chords that duck on every beat and surge back on the offbeat, like a sidechain to the kick, with no Trance Gate involved. The filter opens as the level returns.",
+       [macro("Bright", BRIGHT),
+        macro("Width", ("fx.imager.width", -0.25, 0.2), ("osc.a.spread", -0.4, 0.1)),
+        macro("Detune", ("osc.a.detune", -0.25, 0.3), ("osc.b.detune", -0.2, 0.25)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "SuperSAW", voices=7, detune=38, spread=90, mix=60, phase="Free"),
+       osc("b", "SuperSAW", octave=1, voices=5, detune=30, spread=100, level=45, mix=60, phase="Free"),
+       group("filter", character="Clean", mode="LP12", cutoff=5200, keyTrack=30),
+       group("amp", attack=3, decay=800, sustain=90, release=240),
+       group("lfo2", wave="Saw", sync=True, division="1/4", scope="Global", trigger="Free"),
+       fx("eq", lowGain=-4, highGain=3),
+       fx("imager", width=120, monoBass=True),
+       fx("reverb", type="Plate", decay=1.8, mix=16),
+       routes=[route("lfo2", "amp", -0.78, "unipolar"),
+               route("lfo2", "filter.cutoff", -0.12, "unipolar")])
+
+# ----------------------------------------------------------------------------- Synth Brass
+preset("Crescendo Wheel Brass", "Synth Brass", ["Warm", "Big", "Classic"],
+       "A brass section with a real crescendo under the mod wheel: it gets louder, brighter and grittier together. Hold a chord, push the wheel into the downbeat, pull it back for the answer.",
+       [macro("Bright", BRASS_BRIGHT),
+        macro("Attack", ("filterEnv.attack", -0.2, 0.3), ("amp.attack", -0.1, 0.2)),
+        macro("Section", ("osc.a.detune", -0.15, 0.3), ("fx.chorus.mix", -0.2, 0.3)),
+        macro("Hall", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "Saw", voices=5, detune=18, spread=60, mix=45, phase="Free"),
+       osc("b", "Saw", octave=-1, fine=6, level=55, phase="Free"),
+       group("filter", character="Analog", mode="LP24", cutoff=420, resonance=10, drive=10, envAmount=30, keyTrack=50, velocity=30),
+       group("filterEnv", attack=60, decay=500, sustain=60, release=260),
+       group("amp", attack=18, decay=500, sustain=92, release=240),
+       group("performance", vibratoDepth=0),
+       fx("chorus", type="Classic", rate=0.5, depth=30, mix=18),
+       fx("eq", midFreq=2200, midGain=2),
+       fx("reverb", type="Hall", decay=1.8, mix=14),
+       routes=[route("modWheel", "amp", 0.55),
+               route("modWheel", "filter.cutoff", 0.26),
+               route("modWheel", "filter.drive", 0.3),
+               route("modWheel", "osc.a.detune", 0.12)])
+
+preset("Scoop Horns", "Synth Brass", ["Bright", "Punchy", "Tight"],
+       "Tight, nasal funk horns that slide up into every note, the way a section bends into a hit. The harder you play, the wider the scoop. Dry and short, for riffs and answer phrases between vocal lines.",
+       [macro("Bright", BRASS_BRIGHT),
+        macro("Scoop", ("modEnv1.decay", -0.1, 0.25)),
+        macro("Bite", ("filter.resonance", -0.15, 0.25), ("filter.drive", -0.15, 0.35)),
+        macro("Room", ("fx.reverb.mix", -0.05, 0.3))],
+       osc("a", "Pulse", pw=30, voices=3, detune=10, spread=35, phase="Free"),
+       osc("b", "Saw", octave=1, level=34, phase="Free"),
+       group("filter", character="Punch", mode="LP12", cutoff=850, resonance=24, drive=22, envAmount=55, keyTrack=55, velocity=40),
+       group("filterEnv", attack=18, decay=200, sustain=35, release=120),
+       group("amp", attack=5, decay=260, sustain=62, release=90),
+       group("modEnv1", attack=0.5, decay=95, sustain=0, release=60),
+       group("performance", vibratoDepth=20, vibratoDelay=300),
+       fx("eq", lowGain=-5, midFreq=1500, midGain=4, highGain=1),
+       fx("reverb", type="Room", decay=0.5, mix=5),
+       routes=[route("modEnv1", "pitch", -0.05),
+               route("velocity", "pitch", -0.03),
+               route("modEnv1", "filter.resonance", 0.12)])
+
+preset("Dynamic Section Brass", "Synth Brass", ["Dark", "Big", "Wide"],
+       "A large, dark section in a hall that changes character with touch: soft notes are low, round and far away; hard notes add the upper octave, edge from the filter drive and a burst of breath. For cinematic pop lines with accents.",
+       [macro("Bright", BRASS_BRIGHT),
+        macro("Octave", ("osc.b.level", -0.1, 0.4)),
+        macro("Attack", ("filterEnv.attack", -0.2, 0.3), ("amp.attack", -0.1, 0.2)),
+        macro("Hall", ("fx.reverb.mix", -0.18, 0.3), ("fx.reverb.decay", -0.08, 0.2))],
+       osc("a", "SuperSAW", voices=7, detune=16, spread=85, mix=48, phase="Free"),
+       osc("b", "Saw", octave=1, voices=3, detune=12, spread=80, level=4, phase="Free"),
+       group("sub", level=38, octave="-1 Oct", wave="Square"),
+       group("filter", character="Analog", mode="LP24", cutoff=330, resonance=6, drive=6, envAmount=34, keyTrack=45, velocity=55),
+       group("filterEnv", attack=70, decay=520, sustain=50, release=320),
+       group("amp", attack=30, decay=600, sustain=90, release=320, velocity=80),
+       group("noise", level=0, color=70),
+       group("modEnv1", attack=35, decay=240, sustain=0, release=120),
+       fx("eq", lowGain=2, midFreq=1600, midGain=1.5),
+       fx("imager", width=125, monoBass=True),
+       fx("reverb", type="Hall", decay=2.8, mix=20, tone=50),
+       routes=[route("velocity", "osc.b.level", 0.42),
+               route("velocity", "filter.drive", 0.4),
+               route("modEnv1", "noise.level", 0.4),
+               route("velocity", "fx.reverb.mix", -0.1)])
+
+preset("Idol Fanfare Brass", "Synth Brass", ["Bright", "Big", "Airy"],
+       "A shiny, wide fanfare brass for idol-pop intros: an octave blip at the start of each note, aftertouch for extra shine, and the wheel throws the phrase into a long echo and hall.",
+       [macro("Bright", BRASS_BRIGHT, ("fx.eq.highGain", -0.1, 0.15)),
+        macro("Blip", ("modEnv1.decay", -0.08, 0.2)),
+        macro("Wide", ("fx.imager.width", -0.2, 0.2), ("fx.chorus.mix", -0.2, 0.25)),
+        macro("Hall", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "SuperSAW", voices=5, detune=20, spread=75, mix=45, phase="Free"),
+       osc("b", "Saw", octave=1, level=45, phase="Free"),
+       group("filter", character="Clean", mode="LP24", cutoff=900, resonance=6, envAmount=44, keyTrack=45, velocity=35),
+       group("filterEnv", attack=14, decay=320, sustain=62, release=240),
+       group("amp", attack=4, decay=500, sustain=90, release=260),
+       group("modEnv1", attack=0.5, decay=45, sustain=0, release=40),
+       group("performance", vibratoDepth=0),
+       fx("chorus", type="Wide", rate=0.7, depth=30, mix=20),
+       fx("eq", lowGain=-3, midFreq=3200, midGain=2, highGain=4),
+       fx("imager", width=120, monoBass=True),
+       fx("delay", mode="Ping Pong", division="1/8 D", feedback=38, mix=4, ducking=40),
+       fx("reverb", type="Plate", decay=2.0, mix=15, tone=70),
+       routes=[route("modEnv1", "osc.b.pitch", 0.5),
+               route("aftertouch", "filter.cutoff", 0.2),
+               route("modWheel", "fx.delay.mix", 0.3),
+               route("modWheel", "fx.reverb.mix", 0.2),
+               route("keyTrack", "pan", 0.25)])
+
+preset("Auto Wah Brass", "Synth Brass", ["Warm", "Aggressive", "Punchy"],
+       "Growling brass whose filter talks in eighth notes on its own. The wah moves the Bright macro itself, so turning Macro 1 shifts the whole sweep; the wheel adds more bite.",
+       [macro("Bright", ("filter.cutoff", -0.22, 0.22), ("filter.resonance", -0.05, 0.1)),
+        macro("Growl", ("fx.drive.drive", -0.25, 0.4), ("filter.drive", -0.15, 0.3)),
+        macro("Attack", ("filterEnv.attack", -0.15, 0.3)),
+        macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
+       osc("a", "Saw", voices=3, detune=14, spread=40, phase="Free"),
+       osc("b", "Square", octave=-1, level=40, phase="Free"),
+       group("filter", character="Punch", mode="LP24", cutoff=700, resonance=26, drive=25, envAmount=26, keyTrack=50, velocity=35),
+       group("filterEnv", attack=20, decay=300, sustain=55, release=200),
+       group("amp", attack=6, decay=400, sustain=90, release=170),
+       group("lfo2", wave="Triangle", sync=True, division="1/8", scope="Global", trigger="Free"),
+       group("performance", vibratoDepth=0),
+       fx("drive", type="Tube Saturation", drive=35, tone=70, mix=70),
+       fx("eq", lowGain=-1, midFreq=1800, midGain=2),
+       fx("reverb", type="Room", decay=0.7, mix=9),
+       routes=[route("lfo2", "macro.1", 0.3),
+               route("modWheel", "filter.resonance", 0.25),
+               route("modWheel", "fx.drive.drive", 0.3)])
+
+# ----------------------------------------------------------------------------- Stab / Chord Hit
+preset("Keyboard Spread Stab", "Stab / Chord Hit", ["Bright", "Punchy", "Wide"],
+       "A tight chord stab laid out across the stereo field like a piano: low notes to the left, high notes to the right, each with a tiny downward chirp. Chords sound wide with no chorus smear.",
+       [macro("Bright", ("filter.cutoff", -0.25, 0.25)),
+        macro("Length", ("amp.decay", -0.2, 0.3), ("filterEnv.decay", -0.15, 0.25)),
+        macro("Chirp", ("modEnv1.decay", -0.06, 0.2)),
+        macro("Room", ("fx.reverb.mix", -0.12, 0.3))],
+       osc("a", "SuperSAW", voices=5, detune=22, spread=30, mix=45, phase="Retrigger"),
+       osc("b", "Square", octave=1, level=30, phase="Retrigger"),
+       group("filter", character="Punch", mode="LP24", cutoff=1100, resonance=10, envAmount=50, keyTrack=50, velocity=45),
+       group("filterEnv", attack=0.5, decay=180, sustain=10, release=140),
+       group("amp", attack=0.5, decay=300, sustain=0, release=160),
+       group("modEnv1", attack=0.5, decay=30, sustain=0, release=30),
+       fx("eq", lowGain=-3, midFreq=2600, midGain=2),
+       fx("reverb", type="Room", decay=0.7, mix=11),
+       routes=[route("keyTrack", "pan", 0.7),
+               route("modEnv1", "pitch", 0.08),
+               route("velocity", "filter.resonance", 0.15)])
+
+preset("Hard Soft Rave Stab", "Stab / Chord Hit", ["Dark", "Aggressive", "Punchy"],
+       "Two stabs in one: soft hits are dull and soaked in reverb, like a rave heard from the next room; hard hits are dry, distorted and in your face. Program the accents and it arranges itself.",
+       [macro("Bright", ("filter.cutoff", -0.25, 0.25)),
+        macro("Dirt", ("fx.drive.drive", -0.2, 0.4)),
+        macro("Length", ("amp.decay", -0.2, 0.3)),
+        macro("Room", ("fx.reverb.mix", -0.2, 0.3), ("fx.reverb.decay", -0.1, 0.2))],
+       osc("a", "Saw", voices=5, detune=30, spread=70, mix=55, phase="Retrigger"),
+       osc("b", "Saw", semitone=7, voices=3, detune=20, spread=60, level=50, phase="Retrigger"),
+       group("filter", character="Punch", mode="LP24", cutoff=600, resonance=16, drive=20, envAmount=40, keyTrack=40, velocity=30),
+       group("filterEnv", attack=0.5, decay=220, sustain=15, release=160),
+       group("amp", attack=0.5, decay=340, sustain=0, release=180, velocity=60),
+       fx("drive", type="Hard Clip", drive=8, tone=75, mix=80),
+       fx("eq", lowGain=-2, midFreq=1500, midGain=2),
+       fx("reverb", type="Hall", decay=2.4, mix=34, tone=45),
+       routes=[route("velocity", "fx.reverb.mix", -0.3),
+               route("velocity", "fx.drive.drive", 0.5),
+               route("velocity", "filter.cutoff", 0.16)])
+
+preset("Random Colour Stab", "Stab / Chord Hit", ["Bright", "Hollow", "Tight"],
+       "A thin, nasal band-pass stab whose colour changes on every eighth note: a different vowel and a different place in the stereo field each time, so a repeated chord never sounds copied and pasted. For funky comping and house chords.",
+       [macro("Bright", ("filter.cutoff", -0.2, 0.2)),
+        macro("Vowel", ("filter.resonance", -0.15, 0.25)),
+        macro("Length", ("amp.decay", -0.2, 0.3), ("amp.release", -0.1, 0.2)),
+        macro("Echo", ("fx.delay.mix", -0.12, 0.3))],
+       osc("a", "Pulse", pw=24, voices=3, detune=10, spread=40, phase="Retrigger"),
+       osc("b", "Saw", octave=1, level=45, phase="Retrigger"),
+       group("filter", character="Clean", mode="BP12", cutoff=1500, resonance=34, envAmount=18, keyTrack=60, velocity=30),
+       group("filterEnv", attack=0.5, decay=140, sustain=20, release=120),
+       group("amp", attack=0.5, decay=230, sustain=0, release=120),
+       group("lfo2", wave="S&H", sync=True, division="1/8", scope="Global", trigger="Free"),
+       fx("eq", lowGain=-6, midFreq=2400, midGain=2, highGain=2),
+       fx("delay", mode="Ping Pong", division="1/16", feedback=25, mix=12, ducking=30),
+       fx("reverb", type="Room", decay=0.6, mix=8),
+       routes=[route("lfo2", "filter.cutoff", 0.16),
+               route("lfo2", "pan", 0.45),
+               route("lfo2", "osc.a.pulseWidth", 0.22)])
+
+preset("Wheel Echo Stab", "Stab / Chord Hit", ["Warm", "Classic", "FX"],
+       "A dry chord stab with a dub echo waiting on the mod wheel: push the wheel on the last hit of a phrase and it is thrown into a darkening, regenerating echo; let go and the next hit is dry again.",
+       [macro("Bright", ("filter.cutoff", -0.25, 0.25)),
+        macro("Length", ("amp.decay", -0.2, 0.3)),
+        macro("Echo Tone", ("fx.delay.tone", -0.3, 0.3)),
+        macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
+       osc("a", "Saw", voices=3, detune=18, spread=50, phase="Retrigger"),
+       osc("b", "Triangle", octave=-1, level=45, phase="Retrigger"),
+       group("filter", character="Analog", mode="LP24", cutoff=800, resonance=14, envAmount=42, keyTrack=40, velocity=40),
+       group("filterEnv", attack=0.5, decay=200, sustain=10, release=150),
+       group("amp", attack=0.5, decay=320, sustain=0, release=170),
+       group("performance", vibratoDepth=0),
+       fx("eq", lowGain=-2, midFreq=1200, midGain=1.5),
+       fx("delay", mode="Stereo", division="1/8 D", feedback=45, tone=45, mix=3),
+       fx("reverb", type="Plate", decay=1.2, mix=9),
+       routes=[route("modWheel", "fx.delay.mix", 0.42),
+               route("modWheel", "fx.delay.feedback", 0.3),
+               route("modWheel", "fx.delay.tone", -0.2)])
+
+# ----------------------------------------------------------------------------- Octave / Layered (パワーコード)
+preset("Power Fifth Stack", "Octave / Layered", ["Warm", "Big", "Aggressive"],
+       "One key plays a power chord: root, fifth and a sub octave through tube drive. Harder hits drive it more, and each note bites and settles like a palm-muted guitar chord. For rock-flavoured dance pop.",
+       [macro("Bright", ("filter.cutoff", -0.25, 0.25)),
+        macro("Drive", ("fx.drive.drive", -0.25, 0.4)),
+        macro("Fifth", ("osc.b.level", -0.5, 0.3)),
+        macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
+       osc("a", "Saw", voices=3, detune=14, spread=50, phase="Retrigger"),
+       osc("b", "Saw", semitone=7, voices=3, detune=12, spread=70, level=62, phase="Retrigger"),
+       group("sub", level=45, octave="-1 Oct", wave="Square"),
+       group("filter", character="Punch", mode="LP24", cutoff=900, resonance=8, drive=20, envAmount=20, keyTrack=45, velocity=30),
+       group("filterEnv", attack=1, decay=260, sustain=40, release=180),
+       group("amp", attack=1, decay=500, sustain=80, release=160),
+       group("modEnv1", attack=0.5, decay=140, sustain=0, release=100),
+       fx("drive", type="Tube Saturation", drive=38, tone=65, mix=85),
+       fx("eq", lowGain=1, midFreq=1800, midGain=2, highGain=-1),
+       fx("imager", width=110, monoBass=True),
+       fx("reverb", type="Room", decay=0.8, mix=9),
+       routes=[route("modEnv1", "filter.cutoff", 0.2),
+               route("velocity", "fx.drive.drive", 0.35),
+               route("velocity", "filter.drive", 0.25),
+               route("aftertouch", "osc.b.level", 0.3)])
+
+preset("Arena Power Chord", "Octave / Layered", ["Bright", "Big", "Wide"],
+       "A huge supersaw power chord: root and fifth with an octave of sub, wide and sustained. The mod wheel pushes it over the top with more drive, detune and brightness for the last chorus.",
+       [macro("Bright", BRIGHT),
+        macro("Fifth", ("osc.b.level", -0.5, 0.3)),
+        macro("Detune", ("osc.a.detune", -0.25, 0.3), ("osc.b.detune", -0.2, 0.25)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "SuperSAW", voices=7, detune=34, spread=85, mix=58, phase="Free"),
+       osc("b", "SuperSAW", semitone=7, voices=7, detune=28, spread=100, level=58, mix=58, phase="Free"),
+       group("sub", level=35, octave="-1 Oct", wave="Sine"),
+       group("filter", character="Clean", mode="LP12", cutoff=4800, keyTrack=30, drive=8),
+       group("amp", attack=3, decay=800, sustain=88, release=300),
+       group("performance", vibratoDepth=0),
+       fx("drive", type="Warm Saturation", drive=14, tone=80, mix=60),
+       fx("chorus", type="Wide", rate=0.5, depth=30, mix=18),
+       fx("eq", lowGain=-1, highGain=2),
+       fx("imager", width=125, monoBass=True),
+       fx("reverb", type="Hall", decay=2.2, mix=16),
+       routes=[route("modWheel", "fx.drive.drive", 0.35),
+               route("modWheel", "osc.a.detune", 0.18),
+               route("modWheel", "filter.cutoff", 0.14),
+               route("velocity", "sub.level", 0.2)])
+
+# ----------------------------------------------------------------------------- Lead / Hook (ダンス系のリード)
+preset("Festival Lead", "Lead / Hook", ["Warm", "Aggressive", "Big"],
+       "The big-room drop lead: a clipped narrow pulse and a thick supersaw an octave below, with a filter bite on every attack, snapping down into each note and gliding between tied ones. Aftertouch opens the filter and spreads the detune; quarter-note echoes fill the gaps.",
+       [macro("Bright", ("filter.cutoff", -0.3, 0.2)),
+        macro("Snap", ("modEnv1.decay", -0.06, 0.2)),
+        macro("Dirt", ("fx.drive.drive", -0.25, 0.4)),
+        macro("Echo", ("fx.delay.mix", -0.15, 0.25), ("fx.reverb.mix", -0.1, 0.2))],
+       osc("a", "Pulse", pw=24, voices=3, detune=12, spread=40, phase="Retrigger"),
+       osc("b", "SuperSAW", octave=-1, voices=7, detune=30, spread=80, level=75, mix=60, phase="Free"),
+       group("filter", character="Punch", mode="LP24", cutoff=1300, resonance=24, drive=25, envAmount=46, keyTrack=50, velocity=25),
+       group("filterEnv", attack=1, decay=170, sustain=38, release=160),
+       group("amp", attack=1, decay=500, sustain=88, release=150),
+       group("voice", mode="Legato", glide=45),
+       group("modEnv1", attack=0.5, decay=40, sustain=0, release=40),
+       group("performance", vibratoDepth=30, vibratoDelay=250),
+       fx("drive", type="Hard Clip", drive=30, tone=70, mix=75),
+       fx("eq", lowGain=1, midFreq=1400, midGain=3, highGain=-1),
+       fx("imager", width=110, monoBass=True),
+       fx("delay", mode="Stereo", division="1/4", feedback=28, mix=16, ducking=60),
+       fx("reverb", type="Hall", decay=1.8, mix=10),
+       routes=[route("modEnv1", "pitch", 0.12),
+               route("aftertouch", "filter.cutoff", 0.16),
+               route("aftertouch", "osc.b.detune", 0.2),
+               route("velocity", "filter.resonance", 0.15)])
+
+preset("Sparkle Hook Lead", "Lead / Hook", ["Bright", "Soft", "Airy"],
+       "A sweet, bell-like hook lead for idol pop: a soft triangle body, and every note starts with a sparkle two octaves up that fades away. It decays like a struck bell, so melodies stay light. High notes carry more echo.",
+       [macro("Bright", ("filter.cutoff", -0.3, 0.2)),
+        macro("Sparkle", ("modEnv1.decay", -0.1, 0.3)),
+        macro("Sustain", ("amp.sustain", -0.3, 0.4)),
+        macro("Echo", ("fx.delay.mix", -0.14, 0.25), ("fx.reverb.mix", -0.1, 0.2))],
+       osc("a", "Triangle", voices=3, detune=7, spread=30, phase="Retrigger"),
+       osc("b", "Sine", octave=2, level=0, phase="Retrigger"),
+       group("filter", character="Clean", mode="LP12", cutoff=3400, keyTrack=70, velocity=35),
+       group("amp", attack=1, decay=380, sustain=42, release=260, velocity=80),
+       group("modEnv1", attack=0.5, decay=160, sustain=6, release=160),
+       group("performance", vibratoDepth=18, vibratoDelay=320),
+       fx("eq", lowGain=-5, midFreq=900, midGain=-2, highGain=5),
+       fx("delay", mode="Ping Pong", division="1/16", feedback=40, mix=14, ducking=30),
+       fx("reverb", type="Hall", decay=2.6, mix=20, tone=75),
+       routes=[route("modEnv1", "osc.b.level", 0.8),
+               route("modEnv1", "osc.b.pitch", 0.01),
+               route("keyTrack", "fx.delay.mix", 0.12),
+               route("modWheel", "fx.reverb.mix", 0.25)])
+
+preset("Pulse Motion Lead", "Lead / Hook", ["Bright", "Hollow", "Tight"],
+       "A thin, moving pulse lead: the width closes through each note, from full to a nasal sliver, while a second pulse an octave up shimmers on its own. Cuts through a dense track like a classic chip-flavoured dance riff.",
+       [macro("Bright", ("filter.cutoff", -0.3, 0.2)),
+        macro("Sweep", ("modEnv2.decay", -0.15, 0.3)),
+        macro("Drive", ("fx.drive.drive", -0.2, 0.4)),
+        macro("Echo", ("fx.delay.mix", -0.15, 0.25))],
+       osc("a", "Pulse", pw=50, voices=1, phase="Retrigger"),
+       osc("b", "Pulse", pw=30, octave=1, level=42, phase="Retrigger"),
+       group("filter", character="Clean", mode="HP12", cutoff=320, resonance=10, keyTrack=40),
+       group("amp", attack=1, decay=400, sustain=80, release=110),
+       group("voice", mode="Mono", glide=15),
+       group("modEnv2", attack=0.5, decay=380, sustain=0, release=200),
+       group("lfo2", wave="Triangle", sync=False, rate=3.2, scope="Voice", trigger="Free"),
+       group("performance", vibratoDepth=25, vibratoDelay=250),
+       fx("drive", type="Soft Clip", drive=18, tone=85, mix=60),
+       fx("eq", lowGain=-4, midFreq=2600, midGain=2, highGain=2),
+       fx("delay", mode="Ping Pong", division="1/16", feedback=35, mix=14, ducking=50),
+       fx("reverb", type="Room", decay=0.8, mix=8),
+       routes=[route("modEnv2", "osc.a.pulseWidth", 0.46),
+               route("lfo2", "osc.b.pulseWidth", 0.25),
+               route("velocity", "osc.b.level", 0.25)])
+
+# ----------------------------------------------------------------------------- Synth Pluck (リズミックなプラック)
+preset("Sweep Sequence Pluck", "Synth Pluck", ["Bright", "Tight", "Clean"],
+       "A sixteenth-note arpeggio that opens and closes over two bars on its own, and its echoes grow as it opens. Hold a chord and it becomes a moving sequence line for verses and build-ups.",
+       [macro("Bright", ("filter.cutoff", -0.2, 0.3)),
+        macro("Arp Gate", ("arp.gate", -0.3, 0.4)),
+        macro("Pluck", ("filterEnv.decay", -0.15, 0.25), ("amp.decay", -0.15, 0.25)),
+        macro("Echo", ("fx.delay.mix", -0.18, 0.3))],
+       osc("a", "Saw", voices=3, detune=12, spread=45, phase="Retrigger"),
+       osc("b", "Pulse", pw=35, octave=1, level=30, phase="Retrigger"),
+       group("filter", character="Clean", mode="LP24", cutoff=700, resonance=20, envAmount=45, keyTrack=50, velocity=35),
+       group("filterEnv", attack=0.5, decay=150, sustain=0, release=120),
+       group("amp", attack=0.5, decay=280, sustain=0, release=150),
+       group("arp", enabled=True, mode="Up-Down", rate="1/16", octaves=2, gate=55),
+       group("lfo2", wave="Triangle", sync=True, division="2 Bars", scope="Global", trigger="Free"),
+       fx("eq", lowGain=-3, highGain=2),
+       fx("delay", mode="Ping Pong", division="1/8 D", feedback=38, mix=18, ducking=30),
+       fx("reverb", type="Plate", decay=1.4, mix=12),
+       routes=[route("lfo2", "filter.cutoff", 0.16),
+               route("lfo2", "fx.delay.feedback", 0.15),
+               route("lfo2", "filter.resonance", -0.1)])
+
+preset("Accent Pluck", "Synth Pluck", ["Warm", "Punchy", "Tight"],
+       "A pluck made for accents: soft notes are short, round and muted; hard notes ring longer in the filter with a click of noise and more resonance. Program a groove with velocities and it plays like a real part.",
+       [macro("Bright", ("filter.cutoff", -0.2, 0.3)),
+        macro("Pluck", ("filter.envAmount", -0.2, 0.25), ("filterEnv.decay", -0.15, 0.25)),
+        macro("Length", ("amp.decay", -0.2, 0.3)),
+        macro("Echo", ("fx.delay.mix", -0.16, 0.3))],
+       osc("a", "Saw", voices=1, phase="Retrigger"),
+       osc("b", "Square", octave=-1, level=35, phase="Retrigger"),
+       group("filter", character="Analog", mode="LP24", cutoff=260, resonance=14, envAmount=50, keyTrack=55, velocity=30),
+       group("filterEnv", attack=0.5, decay=140, sustain=0, release=110),
+       group("amp", attack=0.5, decay=320, sustain=0, release=160, velocity=85),
+       group("noise", level=0, color=75),
+       group("modEnv1", attack=0.5, decay=18, sustain=0, release=20),
+       fx("eq", lowGain=-1, midFreq=2000, midGain=1.5),
+       fx("delay", mode="Stereo", division="1/16 D", feedback=26, mix=16),
+       fx("reverb", type="Room", decay=0.7, mix=9),
+       routes=[route("velocity", "filter.cutoff", 0.2),
+               route("velocity", "filter.resonance", 0.25),
+               route("modEnv1", "noise.level", 0.28),
+               route("velocity", "fx.delay.mix", 0.1)])
+
+preset("Left Right Pluck", "Synth Pluck", ["Bright", "Clean", "Wide"],
+       "A glassy pluck that jumps from left to right on every eighth note, in time with the song. Simple repeated notes turn into a wide rhythmic pattern; the higher you play, the more it rings.",
+       [macro("Bright", ("filter.cutoff", -0.2, 0.3)),
+        macro("Length", ("amp.decay", -0.2, 0.3), ("filterEnv.decay", -0.15, 0.25)),
+        macro("Shine", ("osc.b.level", -0.3, 0.3)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "Triangle", voices=1, phase="Retrigger"),
+       osc("b", "Pulse", pw=22, octave=1, level=40, phase="Retrigger"),
+       group("filter", character="Clean", mode="LP12", cutoff=2400, resonance=10, envAmount=36, keyTrack=60, velocity=35),
+       group("filterEnv", attack=0.5, decay=200, sustain=0, release=160),
+       group("amp", attack=0.5, decay=380, sustain=0, release=220),
+       group("lfo2", wave="Square", sync=True, division="1/4", scope="Global", trigger="Free"),
+       fx("eq", lowGain=-3, highGain=3),
+       fx("delay", mode="Stereo", division="1/8 D", feedback=30, mix=12),
+       fx("reverb", type="Plate", decay=1.6, mix=16, tone=70),
+       routes=[route("lfo2", "pan", 0.6),
+               route("keyTrack", "fx.reverb.mix", 0.12),
+               route("velocity", "osc.b.level", 0.25)])
+
+# ----------------------------------------------------------------------------- Bright Poly (動きのあるポリシンセ)
+preset("Drift Poly", "Bright Poly", ["Warm", "Classic", "Soft"],
+       "A mellow vintage poly where every voice drifts on its own: slightly different tuning, pulse width and position for each note of a chord, with a slow brassy filter. Alive without sounding like an effect; no chorus needed.",
+       [macro("Bright", ("filter.cutoff", -0.3, 0.3)),
+        macro("Drift", ("lfo2.rate", -0.05, 0.2)),
+        macro("Attack", ("amp.attack", -0.02, 0.3), ("filterEnv.attack", -0.05, 0.3)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "Saw", voices=1, level=85, phase="Free"),
+       osc("b", "Pulse", pw=45, octave=-1, fine=4, level=60, phase="Free"),
+       group("sub", level=18, octave="-1 Oct", wave="Sine"),
+       group("filter", character="Analog", mode="LP24", cutoff=620, resonance=14, envAmount=32, keyTrack=40, velocity=40),
+       group("filterEnv", attack=90, decay=900, sustain=40, release=450),
+       group("amp", attack=14, decay=1000, sustain=78, release=480),
+       group("lfo2", wave="Sine", sync=False, rate=0.33, scope="Voice", trigger="Free"),
+       fx("eq", lowGain=1, highGain=-1),
+       fx("reverb", type="Hall", decay=2.2, mix=16, tone=50),
+       routes=[route("lfo2", "osc.a.pitch", 0.006),
+               route("lfo2", "osc.b.pitch", -0.005),
+               route("lfo2", "osc.b.pulseWidth", 0.3),
+               route("lfo2", "pan", 0.35),
+               route("keyTrack", "filter.resonance", -0.12)])
+
+preset("Morph Keys", "Bright Poly", ["Bright", "Clean", "Airy"],
+       "Keys that change while you hold them: a bright pulse attack hands over to a warm saw body, and a soft octave shimmer rises behind it. Short notes and long chords sound like two different patches.",
+       [macro("Bright", ("filter.cutoff", -0.3, 0.25)),
+        macro("Morph Time", ("modEnv1.attack", -0.1, 0.3)),
+        macro("Shimmer", ("noise.level", 0.0, 0.2), ("fx.chorus.mix", -0.2, 0.25)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "Pulse", pw=28, voices=3, detune=10, spread=50, level=90, phase="Retrigger"),
+       osc("b", "SuperSAW", voices=5, detune=22, spread=90, level=0, mix=50, phase="Free"),
+       group("filter", character="Clean", mode="LP12", cutoff=3000, resonance=6, envAmount=22, keyTrack=50, velocity=35),
+       group("filterEnv", attack=1, decay=500, sustain=40, release=300),
+       group("amp", attack=1, decay=1200, sustain=85, release=420),
+       group("modEnv1", attack=900, decay=2000, sustain=100, release=400),
+       group("modEnv2", attack=1800, decay=2000, sustain=100, release=400),
+       fx("chorus", type="Wide", rate=0.4, depth=35, mix=20),
+       fx("eq", lowGain=-2, highGain=2),
+       fx("imager", width=110, monoBass=True),
+       fx("reverb", type="Hall", decay=2.4, mix=18),
+       routes=[route("modEnv1", "osc.b.level", 0.6),
+               route("modEnv1", "osc.a.level", -0.45),
+               route("modEnv2", "fx.imager.width", 0.12),
+               route("velocity", "osc.a.pulseWidth", 0.2)])
+
+preset("Wheel Phase Poly", "Bright Poly", ["Bright", "Classic", "FX"],
+       "A clean poly synth with a rhythmic filter pulse in eighth notes. The mod wheel blends in a deep phaser and widens the chorus, taking the same part from a tight verse to a swirling breakdown.",
+       [macro("Bright", ("filter.cutoff", -0.3, 0.25)),
+        macro("Pulse", ("filter.resonance", -0.1, 0.3)),
+        macro("Release", ("amp.release", -0.1, 0.3)),
+        macro("Space", ("fx.reverb.mix", -0.15, 0.3))],
+       osc("a", "Saw", voices=3, detune=14, spread=55, phase="Free"),
+       osc("b", "Square", octave=1, level=28, phase="Free"),
+       group("filter", character="Analog", mode="LP24", cutoff=1900, resonance=16, envAmount=20, keyTrack=45, velocity=35),
+       group("filterEnv", attack=1, decay=400, sustain=45, release=260),
+       group("amp", attack=2, decay=700, sustain=80, release=300),
+       group("lfo2", wave="Saw", sync=True, division="1/8", scope="Global", trigger="Free"),
+       group("performance", vibratoDepth=0),
+       fx("phaser", type="Phaser", rate=0.25, depth=70, feedback=55, mix=0),
+       fx("chorus", type="Wide", rate=0.5, depth=20, mix=16),
+       fx("eq", lowGain=-2, highGain=2),
+       fx("reverb", type="Plate", decay=1.6, mix=14),
+       routes=[route("lfo2", "filter.cutoff", 0.1, "unipolar"),
+               route("modWheel", "fx.phaser.mix", 0.6),
+               route("modWheel", "fx.chorus.depth", 0.4),
+               route("modWheel", "fx.reverb.mix", 0.14)])
+
 
 def main():
     os.makedirs(ROOT, exist_ok=True)
@@ -2194,6 +2729,9 @@ def main():
             name, values = p["pattern"]
             repeated = (list(values) * (32 // len(values) + 1))[:32]
             data["rhythm"] = {"gatePatternName": name, "gatePatternEdited": True, "gatePattern": repeated}
+
+        if p["routes"]:
+            data["modMatrix"] = p["routes"]
 
         slug = "".join(c if c.isalnum() else "_" for c in p["name"]).strip("_")
         files[f"{number:03d}_{slug}.json"] = json.dumps(data, indent=2, ensure_ascii=False) + "\n"

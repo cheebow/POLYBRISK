@@ -96,6 +96,89 @@ juce::String describeModRoute (const mod::Route& route)
     return sign + juce::String (magnitude * 100.0, 0) + " % of range";
 }
 
+juce::String modDropProblem (const std::vector<mod::Route>& routes, mod::Source source, mod::Dest dest)
+{
+    if (source == mod::Source::none)
+        return "this is not a modulation source";
+
+    if (dest == mod::Dest::none)
+        return "this knob is not a modulation destination";
+
+    if (! mod::canRoute (source, dest))
+        return "a macro cannot modulate a macro";
+
+    for (const auto& route : routes)
+        if (route.source == source && route.dest == dest)
+            return "this route already exists (change its amount on the ring)";
+
+    if (static_cast<int> (routes.size()) >= mod::maxRoutes)
+        return "all " + juce::String (mod::maxRoutes) + " routes are in use";
+
+    return {};
+}
+
+namespace
+{
+/** エディターの中で見えているか (親をたどる。ウィンドウに載っていないエディターでも分かる)。 */
+bool visibleInEditor (const juce::Component& component)
+{
+    // いちばん上 (エディター) は数えない: ウィンドウに載る前は、まだ visible でない
+    for (auto* c = &component; c != nullptr && c->getParentComponent() != nullptr; c = c->getParentComponent())
+        if (! c->isVisible())
+            return false;
+
+    return true;
+}
+} // namespace
+
+void ModHost::setModDragSource (mod::Source source)
+{
+    const auto key = source != mod::Source::none ? juce::String (mod::info (source).id) : juce::String();
+
+    if (key == dropHints.source())
+        return;
+
+    if (key.isEmpty())
+        dropHints.clear();
+    else
+    {
+        const auto current = modMeta().getModRoutes();
+        std::vector<kit::DropHintSet::Target> targets;
+
+        for (auto* knob : knobs)
+            if (visibleInEditor (*knob))
+                targets.push_back ({ knob, ! modEditable() ? juce::String ("routes are edited in the Advanced view")
+                                           : ! knob->slider.isEnabled() ? juce::String ("this knob is not in use in this sound")
+                                                                        : modDropProblem (current, source, knob->modDest()) });
+
+        dropHints.set (key, std::move (targets));
+    }
+
+    for (auto* knob : knobs)
+        knob->repaint();
+}
+
+juce::String ModHost::modDragStatus (juce::Component& container, juce::Point<int> pos)
+{
+    if (! dropHints.active())
+        return {};
+
+    const auto source = modDragSource();
+    const juce::String name = mod::info (source).name;
+    const int used = static_cast<int> (modMeta().getModRoutes().size());
+    const auto count = juce::String (used) + " / " + juce::String (mod::maxRoutes) + " routes";
+    dropHints.updateHovered (container, pos);
+    auto* over = dynamic_cast<ParamKnob*> (dropHints.hovered());
+
+    if (over == nullptr)
+        return used >= mod::maxRoutes ? "All " + juce::String (mod::maxRoutes) + " routes are in use: remove one to add " + name
+                                      : "Drop " + name + " on a highlighted knob   (" + count + ")";
+
+    const auto problem = dropHints.problemFor (*over).value_or (juce::String());
+    return problem.isEmpty() ? "Drop: " + name + " > " + over->modTitle() + "  +" + juce::String (juce::roundToInt (defaultRouteAmount * 100.0f)) + " %   (" + count + ")"
+                             : "Cannot drop " + name + " on " + over->modTitle() + ": " + problem;
+}
+
 void ModHost::registerKnob (ParamKnob& knob)
 {
     if (std::find (knobs.begin(), knobs.end(), &knob) == knobs.end())
@@ -181,7 +264,15 @@ ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* par
     addChildComponent (handleLayer);
     handleLayer.callbacks.geometry = [this] { return ringGeometry(); };
     handleLayer.callbacks.storedProportion = [this] { return storedProportion(); };
-    handleLayer.callbacks.enabled = [this] { return shownRing.shown && host != nullptr && host->modEditable() && slider.isEnabled(); };
+    handleLayer.callbacks.enabled = [this]
+    {
+        return (shownRing.shown || shownRing.routeCount >= 2) && host != nullptr && host->modEditable() && slider.isEnabled();
+    };
+    handleLayer.callbacks.showRoutes = [this]
+    {
+        if (host != nullptr)
+            host->showModRoutes (*this);
+    };
     handleLayer.callbacks.beginDrag = [this] (int route)
     {
         if (host != nullptr)
@@ -270,29 +361,46 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
     if (dest != mod::Dest::none)
     {
         const auto& routes = modHost.modRoutes();
+        const auto& focus = modHost.modFocus();
+        const bool editable = modHost.modEditable();
+        std::vector<kit::ModKnobRoute> effective;
 
         for (size_t i = 0; i < routes.size(); ++i)
         {
             const auto& route = routes[i];
 
-            if (route.dest != dest || ! mod::isEffective (route))
+            if (route.dest != dest)
+                continue;
+
+            if (editable)
+                ++next.routeCount;
+
+            if (! mod::isEffective (route))
                 continue;
 
             next.shown = true;
+            const juce::String sourceKey (mod::info (route.source).id);
+            effective.push_back ({ static_cast<int> (i), sourceKey, route.amount });
+            const bool inFocus = focus.isSource (sourceKey);
+            next.focused = next.focused || inFocus;
+            const float down = route.bipolar ? -std::abs (route.amount) : juce::jmin (0.0f, route.amount);
+            const float up = route.bipolar ? std::abs (route.amount) : juce::jmax (0.0f, route.amount);
+            next.low += down;
+            next.high += up;
 
-            if (modHost.modEditable())
-                next.handles.push_back ({ static_cast<int> (i), route.amount });
-
-            if (route.bipolar)
+            if (inFocus)
             {
-                next.low -= std::abs (route.amount);
-                next.high += std::abs (route.amount);
+                next.focusLow += down;
+                next.focusHigh += up;
             }
-            else if (route.amount > 0.0f)
-                next.high += route.amount;
-            else
-                next.low += route.amount;
         }
+
+        // つまみ: All ではルートが 1 つのノブだけ (複数なら件数の印)。ソースを選んでいれば、そのソースのルートだけ (PS-002 R32)
+        if (editable)
+            for (const auto& h : kit::visibleHandles (effective, focus))
+                next.handles.push_back ({ h.route, h.amount });
+
+        next.dimmed = next.shown && focus.active() && ! next.focused;
 
         if (next.shown)
         {
@@ -307,10 +415,15 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
         handlesChanged = next.handles[i].route != shownRing.handles[i].route || std::abs (next.handles[i].amount - shownRing.handles[i].amount) > 1.0e-5f;
 
     const bool changed = handlesChanged || next.liveShown != shownRing.liveShown || next.shown != shownRing.shown || std::abs (next.low - shownRing.low) > 1.0e-4f
-                      || std::abs (next.high - shownRing.high) > 1.0e-4f || std::abs (next.live - shownRing.live) > 2.0e-3f;
+                      || std::abs (next.high - shownRing.high) > 1.0e-4f || std::abs (next.live - shownRing.live) > 2.0e-3f
+                      || next.routeCount != shownRing.routeCount || next.focused != shownRing.focused || next.dimmed != shownRing.dimmed
+                      || std::abs (next.focusLow - shownRing.focusLow) > 1.0e-4f || std::abs (next.focusHigh - shownRing.focusHigh) > 1.0e-4f;
 
     if (changed)
     {
+        if (next.focused != shownRing.focused)
+            label.setColour (juce::Label::textColourId, next.focused ? colours::cyan : colours::textDim);   // 選んだソースが効いているノブ
+
         shownRing = next;
         std::vector<kit::ModHandle> handles;
 
@@ -318,8 +431,81 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
             handles.push_back ({ h.route, h.amount });
 
         handleLayer.setHandles (std::move (handles));
+        handleLayer.setRouteCount (shownRing.routeCount);
         repaint();
     }
+}
+
+juce::String ParamKnob::modTitle() const
+{
+    const auto* definition = params::find (parameterId);
+    return definition != nullptr ? juce::String (definition->name) : parameterId;
+}
+
+kit::ModRoutePopup::Callbacks ParamKnob::routePopupCallbacks()
+{
+    using Safe = juce::Component::SafePointer<ParamKnob>;
+    const Safe safe (this);
+    kit::ModRoutePopup::Callbacks c;
+
+    // このノブへの全部のルート (Off も、効かない組も。ソースのフォーカスには関係しない)
+    c.rows = [safe]
+    {
+        std::vector<kit::ModRouteRow> rows;
+
+        if (safe == nullptr || safe->host == nullptr)
+            return rows;
+
+        const auto routes = safe->host->modMeta().getModRoutes();
+
+        for (size_t i = 0; i < routes.size(); ++i)
+            if (routes[i].dest == safe->dest)
+                rows.push_back ({ static_cast<int> (i), mod::info (routes[i].source).name, routes[i].amount, routes[i].enabled, true, routes[i].bipolar, colours::cyan });
+
+        return rows;
+    };
+
+    // どの操作も、ルートの位置で行う。その位置がこのノブへのルートでなくなっていたら (ほかの入口が変えた)、書かない
+    const auto edit = [safe] (int route, const std::function<void (mod::Route&)>& change)
+    {
+        if (safe == nullptr || safe->host == nullptr)
+            return;
+
+        auto& meta = safe->host->modMeta();
+        const auto routes = meta.getModRoutes();
+
+        if (route < 0 || route >= static_cast<int> (routes.size()) || routes[static_cast<size_t> (route)].dest != safe->dest)
+            return;
+
+        auto changed = routes[static_cast<size_t> (route)];
+        change (changed);
+        meta.setModRoute (route, changed);
+        safe->host->refreshModKnobs();
+    };
+
+    c.setAmount = [edit] (int route, float amount) { edit (route, [amount] (mod::Route& r) { r.amount = juce::jlimit (-1.0f, 1.0f, amount); }); };
+    c.setBipolar = [edit] (int route, bool bipolar) { edit (route, [bipolar] (mod::Route& r) { r.bipolar = bipolar; }); };
+    c.setOn = [edit] (int route, bool on) { edit (route, [on] (mod::Route& r) { r.enabled = on; }); };
+    c.remove = [safe] (int route)
+    {
+        if (safe == nullptr || safe->host == nullptr)
+            return;
+
+        auto& meta = safe->host->modMeta();
+        const auto routes = meta.getModRoutes();
+
+        if (route >= 0 && route < static_cast<int> (routes.size()) && routes[static_cast<size_t> (route)].dest == safe->dest)
+        {
+            meta.removeModRoute (route);
+            safe->host->refreshModKnobs();
+        }
+    };
+    c.showInMatrix = [safe] (int route)
+    {
+        if (safe != nullptr && safe->host != nullptr)
+            safe->host->showModRouteInMatrix (route);
+    };
+    return c;
 }
 
 kit::ModRingGeometry ParamKnob::ringGeometry() const
@@ -373,7 +559,11 @@ void ParamKnob::setRouteAmount (int route, float amount)
 
 void ParamKnob::paintOverChildren (juce::Graphics& g)
 {
-    if (! shownRing.shown && ! dropHover)
+    // ドラッグ中: 置けるノブに細い枠、置けないノブは暗く (シリーズ共通の部品。PS-002 R18)
+    if (host != nullptr && host->modDropHints().active())
+        kit::drawDropHint (g, slider.getBounds().toFloat().reduced (2.0f), host->modDropHints().hintFor (*this), colours::cyan, colours::background);
+
+    if (! shownRing.shown && ! dropHover && ! handleLayer.badgeShown())
         return;
 
     // ノブの弧のすぐ外側に描く (シリーズ共通の部品)
@@ -382,19 +572,28 @@ void ParamKnob::paintOverChildren (juce::Graphics& g)
     if (dropHover)
         kit::drawDropRing (g, geometry, colours::cyan.withAlpha (0.55f));
 
-    if (! shownRing.shown)
-        return;
+    if (shownRing.shown)
+    {
+        const auto position = storedProportion();
 
-    const auto position = storedProportion();
-    kit::drawModRange (g, geometry, position + shownRing.low, position + shownRing.high, colours::cyan, 2.2f);
+        // ソースを選んでいる間 (PS-002 R32): そのソースのルートの範囲を太く、ほかを薄く
+        if (shownRing.focused)
+        {
+            kit::drawModRange (g, geometry, position + shownRing.low, position + shownRing.high, colours::cyan.withAlpha (kit::modRing::focusDimAlpha), 2.2f);
+            kit::drawModRange (g, geometry, position + shownRing.focusLow, position + shownRing.focusHigh, colours::cyan, 2.2f * kit::modRing::focusThickness);
+        }
+        else
+            kit::drawModRange (g, geometry, position + shownRing.low, position + shownRing.high,
+                               colours::cyan.withAlpha (shownRing.dimmed ? kit::modRing::focusDimAlpha : 1.0f), 2.2f);
+    }
 
-    // ルートごとのつまみ (量の端)。つかめる輪 (マウスが乗っている・ドラッグ中は塗る)
+    // つまみ (量の端。つかめる輪) と、ルートが 2 つ以上のときの件数の印
     handleLayer.paintHandles (g, colours::cyan, colours::text, colours::background);
 
     // 今の実効値 (基準値 + 今の変調): 背景色の縁を付けた小さく塗った点 (つまみではない)。オーディオが動いていて、
     // 値が動いているときだけ (PS-002 R20)
-    if (shownRing.liveShown)
-        kit::drawLiveDot (g, geometry.pointAt (position + shownRing.live), colours::text, colours::background);
+    if (shownRing.shown && shownRing.liveShown)
+        kit::drawLiveDot (g, geometry.pointAt (storedProportion() + shownRing.live), colours::text, colours::background);
 }
 
 juce::PopupMenu ParamKnob::buildContextMenu()
@@ -521,7 +720,8 @@ bool ParamKnob::isInterestedInDragSource (const SourceDetails& details)
     if (dest == mod::Dest::none || host == nullptr || ! host->modEditable() || ! key.has_value())
         return false;
 
-    return mod::canRoute (mod::sourceFromId (key->toRawUTF8()), dest);
+    // 落としてもルートが増えない組 (Macro → Macro、既にある組、一杯) は受けない
+    return modDropProblem (host->modMeta().getModRoutes(), mod::sourceFromId (key->toRawUTF8()), dest).isEmpty();
 }
 
 void ParamKnob::setDropHover (bool shouldShow)

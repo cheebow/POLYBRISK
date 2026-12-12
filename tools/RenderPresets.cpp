@@ -239,7 +239,8 @@ juce::StringArray screenshotNames()
     names.addArray ({ "polybrisk_osc_pulse.png", "polybrisk_rhythm_stereo.png", "polybrisk_browser.png",
                       "polybrisk_modulation_sources.png", "polybrisk_modulation_matrix.png", "polybrisk_modulation_fixed.png",
                       "polybrisk_modulation_matrix16.png", "polybrisk_modulation_matrix16_70.png", "polybrisk_modulation_matrix16_200.png",
-                      "polybrisk_modulation_rings.png", "polybrisk_modulation_simple.png" });
+                      "polybrisk_modulation_rings.png", "polybrisk_modulation_focus.png", "polybrisk_modulation_popup.png",
+                      "polybrisk_modulation_drag.png", "polybrisk_about.png", "polybrisk_modulation_simple.png" });
     return names;
 }
 
@@ -434,6 +435,56 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
             PolyBriskAudioProcessorEditor editor (processor);
             editor.showAdvancedTab (1);     // Filter & Mod: Cutoff と Resonance にリング
             ok = ok && save (editor, "polybrisk_modulation_rings.png");
+
+            // ソースを選んだ (LFO 2): そのソースのルートのあるノブが強く、ほかのリングが薄く (PS-002 R32)
+            editor.modFocus().set (mod::info (mod::Source::lfo2).id);
+            ok = ok && save (editor, "polybrisk_modulation_focus.png");
+            editor.modFocus().clear();
+
+            // 16 ルートのうち、後から足した 8 本を外す (上限でない状態を撮る)
+            for (int i = static_cast<int> (meta.getModRoutes().size()) - 1; i >= 8; --i)
+                meta.removeModRoute (i);
+
+            meta.dispatchPendingMessages();
+            editor.refreshModKnobs();
+
+            // ドラッグ中 (Velocity): 置けるノブの枠、置けないノブ、チップの列の文 (PS-002 R18)
+            editor.setModDragSource (mod::Source::velocity);
+            editor.getAdvancedView().modSourceBar().setDragStatus (editor.modDragStatus (editor, { 2, 2 }));
+            ok = ok && save (editor, "polybrisk_modulation_drag.png");
+            editor.setModDragSource (mod::Source::none);
+            editor.getAdvancedView().modSourceBar().setDragStatus ({});
+
+            // 件数の印から開く、ノブごとのルートの編集 (PS-002 R33)。Cutoff へのルートを 3 つにする (1 つは Off)
+            meta.addModRoute ({ mod::Source::velocity, mod::Dest::cutoff, 0.2f, false, true });
+            meta.addModRoute ({ mod::Source::modWheel, mod::Dest::cutoff, -0.15f, false, false });
+            meta.dispatchPendingMessages();
+            editor.refreshModKnobs();
+            std::vector<polybrisk::ui::ParamKnob*> knobs;
+            const std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+            {
+                if (auto* knob = dynamic_cast<polybrisk::ui::ParamKnob*> (&c))
+                    knobs.push_back (knob);
+
+                for (auto* child : c.getChildren())
+                    if (child->isVisible())
+                        collect (*child);
+            };
+            collect (editor);
+
+            for (auto* knob : knobs)
+                if (knob->modDest() == mod::Dest::cutoff && knob->routeBadgeShown())
+                {
+                    editor.showModRoutes (*knob);
+                    break;
+                }
+
+            ok = ok && save (editor, "polybrisk_modulation_popup.png");
+            editor.modRoutePopup().close();
+
+            // About (ロゴと製品名をクリック)。通信はしない (ボタンを押したときだけ)
+            editor.showAbout ([] (const juce::String&, int, int, cheebow::audio::ui::FetchCancel&) { return cheebow::audio::ui::FetchResponse {}; });
+            ok = ok && save (editor, "polybrisk_about.png");
         }
 
         processor.getMetaState().setAdvancedView (false);

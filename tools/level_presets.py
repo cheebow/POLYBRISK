@@ -23,7 +23,7 @@ MAX_PEAK = -3.0
 
 # 補正値の上限を個別に決める音色。試聴フレーズが単音のカテゴリ (Lead / Hook) にある、和音でも弾く Poly の音色は、
 # 単音で目標に合わせると和音で安全用リミッターにかかる。全音色を 5 声の和音で鳴らすテストが通る値にする。
-GAIN_CEILING = {"Staccato Hook": 7.0}
+GAIN_CEILING = {"Staccato Hook": 7.0, "Sparkle Hook Lead": 8.0}
 
 
 def find_binary():

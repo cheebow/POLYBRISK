@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "id": "46cdd73a-1bda-5b02-a105-5369c5db1387",
+  "name": "Pulse Motion Lead",
+  "category": "Lead / Hook",
+  "tags": [
+    "Bright",
+    "Hollow",
+    "Tight",
+    "Mono",
+    "Motion",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "A thin, moving pulse lead: the width closes through each note, from full to a nasal sliver, while a second pulse an octave up shimmers on its own. Cuts through a dense track like a classic chip-flavoured dance riff.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Pulse",
+    "osc.a.pulseWidth": 50,
+    "osc.a.unisonVoices": 1,
+    "osc.a.phaseMode": "Retrigger",
+    "osc.b.enabled": true,
+    "osc.b.wave": "Pulse",
+    "osc.b.pulseWidth": 30,
+    "osc.b.octave": 1,
+    "osc.b.level": 42,
+    "osc.b.phaseMode": "Retrigger",
+    "filter.character": "Clean",
+    "filter.mode": "HP12",
+    "filter.cutoff": 320,
+    "filter.resonance": 10,
+    "filter.keyTrack": 40,
+    "amp.attack": 1,
+    "amp.decay": 400,
+    "amp.sustain": 80,
+    "amp.release": 110,
+    "voice.mode": "Mono",
+    "voice.glide": 15,
+    "modEnv2.attack": 0.5,
+    "modEnv2.decay": 380,
+    "modEnv2.sustain": 0,
+    "modEnv2.release": 200,
+    "lfo2.wave": "Triangle",
+    "lfo2.sync": false,
+    "lfo2.rate": 3.2,
+    "lfo2.scope": "Voice",
+    "lfo2.trigger": "Free",
+    "performance.vibratoDepth": 25,
+    "performance.vibratoDelay": 250,
+    "fx.drive.enabled": true,
+    "fx.drive.type": "Soft Clip",
+    "fx.drive.drive": 18,
+    "fx.drive.tone": 85,
+    "fx.drive.mix": 60,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -4,
+    "fx.eq.midFreq": 2600,
+    "fx.eq.midGain": 2,
+    "fx.eq.highGain": 2,
+    "fx.delay.enabled": true,
+    "fx.delay.mode": "Ping Pong",
+    "fx.delay.division": "1/16",
+    "fx.delay.feedback": 35,
+    "fx.delay.mix": 14,
+    "fx.delay.ducking": 50,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Room",
+    "fx.reverb.decay": 0.8,
+    "fx.reverb.mix": 8,
+    "preset.level": -0.5
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.3,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Sweep",
+      "mappings": [
+        {
+          "target": "modEnv2.decay",
+          "deltaMin": -0.15,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Drive",
+      "mappings": [
+        {
+          "target": "fx.drive.drive",
+          "deltaMin": -0.2,
+          "deltaMax": 0.4,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Echo",
+      "mappings": [
+        {
+          "target": "fx.delay.mix",
+          "deltaMin": -0.15,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "modEnv2",
+      "dest": "osc.a.pulseWidth",
+      "amount": 0.46,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "lfo2",
+      "dest": "osc.b.pulseWidth",
+      "amount": 0.25,
+      "polarity": "bipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "osc.b.level",
+      "amount": 0.25,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}

@@ -4,6 +4,8 @@
 
 #include "PluginProcessor.h"
 #include "ui/Theme.h"
+
+#include <cheebow/audio/ui/About.h>
 #include "ui/Views.h"
 
 /** POLYBRISK のエディター (SPEC §9 / §13)。
@@ -46,6 +48,19 @@ public:
     /** テスト用: ノブとチップのメニューを、画面に出さずに受け取る。 */
     std::function<void (juce::PopupMenu&)> onModMenuForTests;
 
+    // ノブごとのルートの編集のポップアップ (件数の印から。PS-002 R33) と、Matrix の行への移動
+    void showModRoutes (polybrisk::ui::ParamKnob&) override;
+    void showModRouteInMatrix (int route) override;
+    polybrisk::ui::kit::ModRoutePopupLauncher& modRoutePopup() noexcept { return routePopup; }
+
+    /** About (ロゴと製品名をクリック。Kit D-119): 版、ビルドの種別、形式、ライセンス、アップデートの確認 (押したときだけ)。 */
+    static polybrisk::ui::kit::ProductInfo productInfo (juce::AudioProcessor::WrapperType);
+    void showAbout (polybrisk::ui::kit::FetchFunction fetch = polybrisk::ui::kit::fetchHttps);
+    polybrisk::ui::kit::AboutLauncher& aboutLauncher() noexcept { return about; }
+    juce::Button& aboutButton() noexcept { return logoButton; }
+    /** Escape: ソースのフォーカスを解除する (選んでいるときだけ受ける。ほかのキーはホストのもの)。 */
+    bool releaseModFocus();
+
     /** focused がキーボードフォーカスを受け取ったとき、フォーカスの移し先を返す (移さなくてよければ nullptr)。
         この画面の中の、文字の入力欄でも受け皿でもない部品なら、受け皿を返す (D-076)。 */
     juce::Component* focusTargetFor (juce::Component* focused);
@@ -58,6 +73,7 @@ private:
         explicit Content (PolyBriskAudioProcessorEditor& e) : owner (e) {}
         void paint (juce::Graphics&) override;
         void resized() override;
+        bool keyPressed (const juce::KeyPress& key) override { return key == juce::KeyPress::escapeKey && owner.releaseModFocus(); }
 
     private:
         PolyBriskAudioProcessorEditor& owner;
@@ -92,6 +108,9 @@ private:
     juce::MidiKeyboardComponent keyboard;
     polybrisk::ui::PerformanceWheel bendWheel { polybrisk::ui::PerformanceWheel::Kind::pitchBend, "BEND" };
     polybrisk::ui::PerformanceWheel modWheel { polybrisk::ui::PerformanceWheel::Kind::modulation, "MOD" };
+    polybrisk::ui::kit::AboutButton logoButton { "POLYBRISK" };
+    polybrisk::ui::kit::AboutLauncher about;
+    polybrisk::ui::kit::ModRoutePopupLauncher routePopup;
     juce::String shownPresetName;
     juce::String saveArmedId, saveArmedRevision;    // Save の確認待ち: 対象の音色と、置き換えることになる版
     bool shownAdvanced = false;

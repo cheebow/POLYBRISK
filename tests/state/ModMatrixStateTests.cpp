@@ -289,12 +289,28 @@ public:
             const polybrisk::test::TempFolder root;
             PolyBriskAudioProcessor processor (root.folder);
             auto& presets = processor.getPresetManager();
-            int checked = 0;
+            int checked = 0, added = 0;
 
             for (int i = 0; i < presets.getNumPresets(); ++i)
             {
                 processor.getMetaState().addModRoute ({ Source::lfo2, Dest::pan, 0.4f, true, true });
                 presets.load (i);
+
+                // 0.2.0 で足した Factory 音色 (D-098) はルートを持つ。ここで確かめるのは、0.1.x からの 128 音色
+                static const juce::StringArray addedIn020 {
+                    "Wheel Riser Saw", "Breathing Saw", "Touch Layer Saw", "Offbeat Duck Saw", "Crescendo Wheel Brass", "Scoop Horns",
+                    "Dynamic Section Brass", "Idol Fanfare Brass", "Auto Wah Brass", "Keyboard Spread Stab", "Hard Soft Rave Stab",
+                    "Random Colour Stab", "Wheel Echo Stab", "Power Fifth Stack", "Arena Power Chord", "Festival Lead",
+                    "Sparkle Hook Lead", "Pulse Motion Lead", "Sweep Sequence Pluck", "Accent Pluck", "Left Right Pluck",
+                    "Drift Poly", "Morph Keys", "Wheel Phase Poly" };
+
+                if (i < presets.getNumFactoryPresets() && addedIn020.contains (presets.getEntry (i).info.name))
+                {
+                    ++added;
+                    expect (! processor.getMetaState().getModRoutes().empty(), "preset " + juce::String (i));
+                    continue;
+                }
+
                 expect (processor.getMetaState().getModRoutes().empty(), "preset " + juce::String (i));
 
                 for (const auto& d : polybrisk::params::all())
@@ -304,7 +320,71 @@ public:
                 ++checked;
             }
 
-            expect (checked >= 128);
+            expectEquals (checked, 128);
+            expectEquals (added, 24);
+        }
+
+        beginTest ("The Factory presets added in 0.2.0: every route changes the sound (none is decoration), and the output stays finite and below full scale");
+        {
+            polybrisk::test::TempFolder root ("mod-factory");
+            PolyBriskAudioProcessor probe (root.folder);
+            int tested = 0, routesTested = 0;
+
+            for (int i = 0; i < probe.getPresetManager().getNumFactoryPresets(); ++i)
+            {
+                // 強く弾く和音、ホイールを上げる、アフタータッチ、再生中のホスト (128 BPM): どのソースも値を持つ弾き方
+                const auto render = [&] (int routeToDrop) -> juce::AudioBuffer<float>
+                {
+                    PolyBriskAudioProcessor processor (root.folder);
+                    expect (processor.getPresetManager().load (i).wasOk());
+                    if (routeToDrop >= 0) processor.getMetaState().removeModRoute (routeToDrop);
+
+                    std::vector<polybrisk::test::TimedMidi> events;
+                    events.push_back ({ 0, juce::MidiMessage::controllerEvent (1, 1, 110) });
+                    for (const int note : { 48, 60, 67, 76 })
+                    {
+                        events.push_back ({ 64, juce::MidiMessage::noteOn (1, note, 1.0f) });
+                        events.push_back ({ 60000, juce::MidiMessage::noteOff (1, note) });
+                    }
+                    events.push_back ({ 4800, juce::MidiMessage::channelPressureChange (1, 110) });
+                    return polybrisk::test::renderProcessor (processor, 48000.0, { 256 }, 72000, events, 128.0);
+                };
+
+                PolyBriskAudioProcessor processor (root.folder);
+                expect (processor.getPresetManager().load (i).wasOk());
+                const auto name = processor.getPresetManager().getEntry (i).info.name;
+                const auto routes = processor.getMetaState().getModRoutes();
+                if (routes.empty()) continue;
+
+                const auto full = render (-1);
+                float peak = 0.0f;
+                bool finite = true;
+                for (int ch = 0; ch < full.getNumChannels(); ++ch)
+                    for (int n = 0; n < full.getNumSamples(); ++n)
+                    {
+                        const float v = full.getSample (ch, n);
+                        finite = finite && std::isfinite (v);
+                        peak = std::max (peak, std::abs (v));
+                    }
+                expect (finite && peak > 0.01f && peak < 1.0f, name + " peak " + juce::String (peak));
+
+                for (int r = 0; r < static_cast<int> (routes.size()); ++r)
+                {
+                    const auto without = render (r);
+                    float difference = 0.0f;
+                    for (int ch = 0; ch < full.getNumChannels(); ++ch)
+                        for (int n = 0; n < full.getNumSamples(); ++n)
+                            difference = std::max (difference, std::abs (full.getSample (ch, n) - without.getSample (ch, n)));
+                    expect (difference > 1.0e-3f, name + ": route " + juce::String (r + 1) + " (" + mod::info (routes[static_cast<std::size_t> (r)].source).name
+                                                    + " > " + mod::info (routes[static_cast<std::size_t> (r)].dest).name + ") changes nothing");
+                    ++routesTested;
+                }
+
+                ++tested;
+            }
+
+            expectEquals (tested, 24);
+            expect (routesTested >= 24 * 3 - 4);
         }
     }
 };

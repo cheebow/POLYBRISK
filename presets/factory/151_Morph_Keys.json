@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "id": "5bd5f2b0-f449-5751-9924-14f5ffd2bae8",
+  "name": "Morph Keys",
+  "category": "Bright Poly",
+  "tags": [
+    "Bright",
+    "Clean",
+    "Airy",
+    "Dynamic"
+  ],
+  "author": "POLYBRISK",
+  "description": "Keys that change while you hold them: a bright pulse attack hands over to a warm saw body, and a soft octave shimmer rises behind it. Short notes and long chords sound like two different patches.",
+  "parameters": {
+    "osc.a.enabled": true,
+    "osc.a.wave": "Pulse",
+    "osc.a.pulseWidth": 28,
+    "osc.a.unisonVoices": 3,
+    "osc.a.detune": 10,
+    "osc.a.spread": 50,
+    "osc.a.level": 90,
+    "osc.a.phaseMode": "Retrigger",
+    "osc.b.enabled": true,
+    "osc.b.wave": "SuperSAW",
+    "osc.b.unisonVoices": 5,
+    "osc.b.detune": 22,
+    "osc.b.spread": 90,
+    "osc.b.level": 0,
+    "osc.b.unisonMix": 50,
+    "osc.b.phaseMode": "Free",
+    "filter.character": "Clean",
+    "filter.mode": "LP12",
+    "filter.cutoff": 3000,
+    "filter.resonance": 6,
+    "filter.envAmount": 22,
+    "filter.keyTrack": 50,
+    "filter.velocity": 35,
+    "filterEnv.attack": 1,
+    "filterEnv.decay": 500,
+    "filterEnv.sustain": 40,
+    "filterEnv.release": 300,
+    "amp.attack": 1,
+    "amp.decay": 1200,
+    "amp.sustain": 85,
+    "amp.release": 420,
+    "modEnv1.attack": 900,
+    "modEnv1.decay": 2000,
+    "modEnv1.sustain": 100,
+    "modEnv1.release": 400,
+    "modEnv2.attack": 1800,
+    "modEnv2.decay": 2000,
+    "modEnv2.sustain": 100,
+    "modEnv2.release": 400,
+    "fx.chorus.enabled": true,
+    "fx.chorus.type": "Wide",
+    "fx.chorus.rate": 0.4,
+    "fx.chorus.depth": 35,
+    "fx.chorus.mix": 20,
+    "fx.eq.enabled": true,
+    "fx.eq.lowGain": -2,
+    "fx.eq.highGain": 2,
+    "fx.imager.enabled": true,
+    "fx.imager.width": 110,
+    "fx.imager.monoBass": true,
+    "fx.reverb.enabled": true,
+    "fx.reverb.type": "Hall",
+    "fx.reverb.decay": 2.4,
+    "fx.reverb.mix": 18,
+    "preset.level": 0.0
+  },
+  "macros": [
+    {
+      "index": 1,
+      "name": "Bright",
+      "mappings": [
+        {
+          "target": "filter.cutoff",
+          "deltaMin": -0.3,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Morph Time",
+      "mappings": [
+        {
+          "target": "modEnv1.attack",
+          "deltaMin": -0.1,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Shimmer",
+      "mappings": [
+        {
+          "target": "noise.level",
+          "deltaMin": 0.0,
+          "deltaMax": 0.2,
+          "curve": "linear"
+        },
+        {
+          "target": "fx.chorus.mix",
+          "deltaMin": -0.2,
+          "deltaMax": 0.25,
+          "curve": "linear"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Space",
+      "mappings": [
+        {
+          "target": "fx.reverb.mix",
+          "deltaMin": -0.15,
+          "deltaMax": 0.3,
+          "curve": "linear"
+        }
+      ]
+    }
+  ],
+  "modMatrix": [
+    {
+      "source": "modEnv1",
+      "dest": "osc.b.level",
+      "amount": 0.6,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modEnv1",
+      "dest": "osc.a.level",
+      "amount": -0.45,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "modEnv2",
+      "dest": "fx.imager.width",
+      "amount": 0.12,
+      "polarity": "unipolar",
+      "enabled": true
+    },
+    {
+      "source": "velocity",
+      "dest": "osc.a.pulseWidth",
+      "amount": 0.2,
+      "polarity": "unipolar",
+      "enabled": true
+    }
+  ]
+}
