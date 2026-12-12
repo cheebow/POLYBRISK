@@ -280,6 +280,79 @@ public:
             expect (macro != nullptr && macro->ring().shown && macro->ring().handles.empty());
         }
 
+        beginTest ("Live dot: only while the audio runs and something moves the value (a note, or the value off the knob's); held 0.3 s");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            processor.prepareToPlay (48000.0, 512);
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (ui::AdvancedView::fxTab);
+            auto* cutoff = knobFor (editor, Dest::delayMix); // a Global destination: moved also without a note
+            expect (cutoff != nullptr);
+
+            if (cutoff == nullptr)
+                return;
+
+            processor.getMetaState().addModRoute ({ Source::modWheel, Dest::delayMix, 0.5f, false, true });
+            const auto block = [&] (juce::MidiBuffer midi = {})
+            {
+                juce::AudioBuffer<float> buffer (2, 512);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+            };
+            juce::uint32 now = 1000;
+            editor.refreshModKnobs (now);
+            expect (cutoff->ring().shown && ! cutoff->ring().liveShown, "no audio: a ring, no dot");
+            block();
+            now += 40;
+            editor.refreshModKnobs (now);
+            expect (! cutoff->ring().liveShown, "the audio runs, but nothing moves the value");
+            {
+                juce::MidiBuffer on;
+                on.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+                block (on);
+            }
+            now += 40;
+            editor.refreshModKnobs (now);
+            expect (cutoff->ring().liveShown, "a note sounds");
+            now += 600;
+            editor.refreshModKnobs (now);
+            expect (! cutoff->ring().liveShown, "the audio stopped");
+            {
+                juce::MidiBuffer off;
+                off.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+                off.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 1);
+                block (off);
+            }
+
+            for (int i = 0; i < 400 && processor.getModNoteSounds(); ++i)
+                block();
+
+            for (int i = 0; i < 20; ++i)
+                block();
+
+            expect (! processor.getModNoteSounds());
+            now += 40;
+            editor.refreshModKnobs (now);
+            expect (cutoff->ring().liveShown && cutoff->ring().live > 0.1f, "no note, the wheel up: the value is off the knob's");
+            {
+                juce::MidiBuffer wheel;
+                wheel.addEvent (juce::MidiMessage::controllerEvent (1, 1, 0), 0);
+                block (wheel);
+            }
+
+            for (int i = 0; i < 40; ++i)
+                block();
+
+            now += 40;
+            editor.refreshModKnobs (now);
+            expect (cutoff->ring().liveShown, "held 0.3 s");
+            block();
+            now += 400;
+            editor.refreshModKnobs (now);
+            expect (! cutoff->ring().liveShown, "then gone");
+        }
+
         beginTest ("Drag and drop: a source chip dropped on a knob makes one route; knobs that cannot be a destination refuse it");
         {
             TempFolder root;

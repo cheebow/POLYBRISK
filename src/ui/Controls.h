@@ -83,6 +83,10 @@ public:
     /** 行き先への今の変調の合計 (Σ Amount × ソース)。オーディオスレッドが書いた値を読むだけ。 */
     virtual float modLiveSum (mod::Dest dest) const = 0;
 
+    /** オーディオスレッドの処理の回数と、鳴っている音があるか (今の値の点を出すか決める。PS-002 R20)。 */
+    virtual std::uint32_t modUiTicks() const { return 0; }
+    virtual bool modNoteSounds() const { return false; }
+
     /** ルートを編集できる画面か (Advanced)。Simple では、リングと一覧の表示だけ。 */
     virtual bool modEditable() const = 0;
 
@@ -92,12 +96,21 @@ public:
     void registerKnob (ParamKnob& knob);
     void unregisterKnob (ParamKnob& knob);
     void refreshModKnobs();
+    /** nowMs: 今の時刻 (テストは時刻を渡す)。点は、オーディオが動いていて (0.5 秒以内に処理があった)、値が動いている
+        (音が鳴っている、または値がノブの値からずれている) ときだけ出す。ゼロを横切るときに点滅しないよう 0.3 秒残す。 */
+    void refreshModKnobs (juce::uint32 nowMs);
 
     const std::vector<mod::Route>& modRoutes() const noexcept { return routes; }
+    bool modLiveRunning() const noexcept { return liveRunning; }
+    bool modLiveNote() const noexcept { return liveNote; }
+    juce::uint32 modLiveNow() const noexcept { return liveNow; }
 
 private:
     std::vector<ParamKnob*> knobs;
     std::vector<mod::Route> routes;     // refreshModKnobs のときの写し
+    std::uint32_t seenTicks = 0;
+    juce::uint32 ticksChangedAt = 0, liveNow = 0;
+    bool ticksSeen = false, liveRunning = false, liveNote = false;
 };
 
 /** ノブのスライダー: 右クリック (Control クリック) で onContextMenu を呼ぶ。true が返れば、その押下はメニューに使った
@@ -146,6 +159,7 @@ public:
     {
         bool shown = false;
         float low = 0.0f, high = 0.0f, live = 0.0f;
+        bool liveShown = false;      // 今の値の点を出すか (オーディオが動いていて、値が動いているときだけ)
         std::vector<Handle> handles; // ルートを編集できる画面だけ
     };
 
@@ -196,6 +210,7 @@ private:
     friend struct HandleLayer;
     std::unique_ptr<HandleLayer> handleLayer;
     int hoverRoute = -1, dragRoute = -1;
+    juce::uint32 liveMovedAt = 0;  // 今の値が最後に動いた時刻 (0: まだ)
     float dragAmount = 0.0f, dragLastDy = 0.0f;
     mod::Route dragged; // ドラッグ中のルート (同じ位置が別のルートになっていたら書かない)
 

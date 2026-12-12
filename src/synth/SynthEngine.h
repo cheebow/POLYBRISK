@@ -163,6 +163,9 @@ public:
         効くルートがなければ、どちらも 0。 */
     float getModSourceForUi (mod::Source s) const noexcept { return modSourceForUi[static_cast<std::size_t> (s)].load (std::memory_order_relaxed); }
     float getModSumForUi (mod::Dest d) const noexcept { return modSumForUi[static_cast<std::size_t> (d)].load (std::memory_order_relaxed); }
+    /** 画面の表示用: 処理の回数 (オーディオが動いているか) と、鳴っている音があるか。 */
+    std::uint32_t getUiTicks() const noexcept { return uiTicks.load (std::memory_order_relaxed); }
+    bool getUiNoteSounds() const noexcept { return uiNoteSounds.load (std::memory_order_relaxed); }
 
     void noteOn (int midiNote, float velocity) noexcept;
     void noteOff (int midiNote) noexcept;
@@ -349,6 +352,8 @@ private:
     std::array<float, mod::numSources> heldVoiceSources {};   // Voice のソース → Global の行き先: 最新のボイスの値 (平滑化、無音で保持)
     GlobalModSink* globalModSink = nullptr;
     std::array<std::atomic<float>, mod::numSources> modSourceForUi {};
+    std::atomic<std::uint32_t> uiTicks { 0 };
+    std::atomic<bool> uiNoteSounds { false };
     std::array<std::atomic<float>, mod::numDests> modSumForUi {};
 
     bool controlInitialised = false;

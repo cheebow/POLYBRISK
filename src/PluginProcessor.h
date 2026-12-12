@@ -120,6 +120,8 @@ public:
         getMacroEffective: マクロの実効値 (0..1。基準値 + Matrix)。 */
     float getModSource (polybrisk::mod::Source source) const noexcept { return engine.getModSourceForUi (source); }
     float getModSum (polybrisk::mod::Dest dest) const noexcept { return engine.getModSumForUi (dest); }
+    std::uint32_t getModUiTicks() const noexcept { return engine.getUiTicks(); }
+    bool getModNoteSounds() const noexcept { return engine.getUiNoteSounds(); }
     float getMacroEffective (int macroIndex) const noexcept { return macroEffectiveForUi[static_cast<size_t> (macroIndex & 3)].load (std::memory_order_relaxed); }
 
 private:

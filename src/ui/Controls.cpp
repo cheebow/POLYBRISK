@@ -107,9 +107,25 @@ void ModHost::unregisterKnob (ParamKnob& knob)
     knobs.erase (std::remove (knobs.begin(), knobs.end(), &knob), knobs.end());
 }
 
-void ModHost::refreshModKnobs()
+void ModHost::refreshModKnobs() { refreshModKnobs (juce::Time::getMillisecondCounter()); }
+
+void ModHost::refreshModKnobs (juce::uint32 nowMs)
 {
     routes = modMeta().getModRoutes();
+    liveNow = nowMs == 0 ? 1 : nowMs; // (0 は「まだ」)
+    const auto ticks = modUiTicks();
+
+    if (! ticksSeen || ticks != seenTicks)
+    {
+        if (ticksSeen)
+            ticksChangedAt = liveNow;
+
+        ticksSeen = true;
+        seenTicks = ticks;
+    }
+
+    liveRunning = ticksChangedAt != 0 && liveNow - ticksChangedAt < 500;
+    liveNote = modNoteSounds();
 
     for (auto* knob : knobs)
         knob->refreshModulation (*this);
@@ -350,7 +366,15 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
         }
 
         if (next.shown)
+        {
             next.live = modHost.modLiveSum (dest);
+            const auto now = modHost.modLiveNow();
+
+            if (modHost.modLiveRunning() && (modHost.modLiveNote() || std::abs (next.live) >= 2.0e-3f))
+                liveMovedAt = now;
+
+            next.liveShown = modHost.modLiveRunning() && liveMovedAt != 0 && now - liveMovedAt < 300;
+        }
     }
 
     bool handlesChanged = next.handles.size() != shownRing.handles.size();
@@ -358,7 +382,7 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
     for (size_t i = 0; ! handlesChanged && i < next.handles.size(); ++i)
         handlesChanged = next.handles[i].route != shownRing.handles[i].route || std::abs (next.handles[i].amount - shownRing.handles[i].amount) > 1.0e-5f;
 
-    const bool changed = handlesChanged || next.shown != shownRing.shown || std::abs (next.low - shownRing.low) > 1.0e-4f
+    const bool changed = handlesChanged || next.liveShown != shownRing.liveShown || next.shown != shownRing.shown || std::abs (next.low - shownRing.low) > 1.0e-4f
                       || std::abs (next.high - shownRing.high) > 1.0e-4f || std::abs (next.live - shownRing.live) > 2.0e-3f;
 
     if (changed)
@@ -543,9 +567,16 @@ void ParamKnob::paintOverChildren (juce::Graphics& g)
         g.drawEllipse (box, 1.6f);
     }
 
-    // 今の実効値 (基準値 + 今の変調): 小さく塗った点 (つまみではない)
-    g.setColour (colours::text);
-    g.fillEllipse (juce::Rectangle<float> (4.4f, 4.4f).withCentre (geometry.pointAt (position + shownRing.live)));
+    // 今の実効値 (基準値 + 今の変調): 背景色の縁を付けた小さく塗った点 (つまみではない)。オーディオが動いていて、
+    // 値が動いているときだけ (PS-002 R20)
+    if (shownRing.liveShown)
+    {
+        const auto dot = juce::Rectangle<float> (4.4f, 4.4f).withCentre (geometry.pointAt (position + shownRing.live));
+        g.setColour (colours::background);
+        g.fillEllipse (dot.expanded (1.0f));
+        g.setColour (colours::text);
+        g.fillEllipse (dot);
+    }
     juce::ignoreUnused (angleAt, radius, centre);
 }
 

@@ -32,6 +32,8 @@ public:
     // ModHost: ノブのリングとメニューは、ここからルートと今の変調の値を読む (D-096)
     polybrisk::MetaState& modMeta() override { return polyBrisk.getMetaState(); }
     float modLiveSum (polybrisk::mod::Dest dest) const override { return polyBrisk.getModSum (dest); }
+    std::uint32_t modUiTicks() const override { return polyBrisk.getModUiTicks(); }
+    bool modNoteSounds() const override { return polyBrisk.getModNoteSounds(); }
     bool modEditable() const override { return shownAdvanced; }
     void presentModMenu (juce::PopupMenu menu, juce::Component& target) override
     {

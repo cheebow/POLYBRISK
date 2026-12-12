@@ -819,6 +819,10 @@ void SynthEngine::updateGlobalMod() noexcept
     }
 
     // --- 画面の表示用 ---
+    // 処理の回数と、鳴っている音があるか (リングの今の値の点は、オーディオが動いていて値が動いているときだけ出す。PS-002 R20)
+    uiTicks.fetch_add (1, std::memory_order_relaxed);
+    uiNoteSounds.store (newest != nullptr, std::memory_order_relaxed);
+
     if (m.anyActive)
     {
         for (int i = 1; i < mod::numSources; ++i)
