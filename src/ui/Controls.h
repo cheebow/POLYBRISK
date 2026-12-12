@@ -116,7 +116,10 @@ private:
 };
 
 /** 連続値・整数パラメーター用のノブ。名前を上、値を下に表示する。
-    Mod Matrix の行き先になるノブは、ソースのチップのドロップを受け、変調の範囲と今の値をリングで示す。 */
+    Mod Matrix の行き先になるノブは、ソースのチップのドロップを受け、変調の範囲と今の値をリングで示す。
+    ルートを編集できる画面では、リングの上にルートごとのつまみ (量の端 = 基準値 + Amount) を出す。つまみを上下に
+    ドラッグすると、そのルートの Amount が変わる (Shift で細かく。シリーズ共通の規則 PS-002 R31)。今の値の点は小さく
+    塗りつぶした点、つまみは大きめの輪で、見分けられる。 */
 class ParamKnob final : public juce::Component, public juce::DragAndDropTarget
 {
 public:
@@ -133,13 +136,32 @@ public:
     void refreshModulation (const ModHost& host);
 
     /** リングの今の状態 (テスト用): 表示中か、基準値からの下側・上側の幅 (正規化)、今の変調の合計。 */
+    struct Handle
+    {
+        int route = -1;      // ルートの位置
+        float amount = 0.0f; // 基準値からのつまみの位置 (正規化) = そのルートの Amount
+    };
+
     struct Ring
     {
         bool shown = false;
         float low = 0.0f, high = 0.0f, live = 0.0f;
+        std::vector<Handle> handles; // ルートを編集できる画面だけ
     };
 
     Ring ring() const noexcept { return shownRing; }
+
+    /** pos (このノブの座標) にあるつまみのルート (重なれば上に描いたもの)。なければ -1。 */
+    int handleAt (juce::Point<float> pos) const;
+    juce::Point<float> handlePoint (int route) const;
+    int activeHandle() const noexcept { return dragRoute >= 0 ? dragRoute : hoverRoute; }
+
+    /** つまみのドラッグ (つまみの層とテストから)。dy: 押した位置から下へ動いた量 (px)。 */
+    void beginHandleDrag (int route);
+    void handleDragged (float dy, bool fine);
+    void endHandleDrag();
+    static constexpr float handlePixelsPerUnit = 200.0f; // 上へ 200 px で +100 % (Shift で 1/5)
+    juce::String handleText (int route) const;
 
     /** 右クリックのメニューを組み立てる (表示は ModSlider の onContextMenu から)。ModHost がなければ空。 */
     juce::PopupMenu buildContextMenu();
@@ -159,6 +181,23 @@ public:
 
 private:
     void setDropHover (bool shouldShow);
+    void setRouteAmount (int route, float amount);
+
+    struct RingGeometry
+    {
+        juce::Point<float> centre;
+        float radius = 0.0f, start = 0.0f, end = 0.0f;
+        float angleAt (float proportion) const { return start + juce::jlimit (0.0f, 1.0f, proportion) * (end - start); }
+        juce::Point<float> pointAt (float proportion) const { return centre.getPointOnCircumference (radius, angleAt (proportion)); }
+    };
+    RingGeometry ringGeometry() const;
+    float storedProportion() const;
+    struct HandleLayer;
+    friend struct HandleLayer;
+    std::unique_ptr<HandleLayer> handleLayer;
+    int hoverRoute = -1, dragRoute = -1;
+    float dragAmount = 0.0f, dragLastDy = 0.0f;
+    mod::Route dragged; // ドラッグ中のルート (同じ位置が別のルートになっていたら書かない)
 
     juce::Label label;
     int knobSize;

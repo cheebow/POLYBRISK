@@ -196,6 +196,90 @@ public:
             expect (macro != nullptr && macro->ring().shown && ! simple.modEditable());
         }
 
+        beginTest ("Ring handles: one per route at the end of its amount; dragging it up or down changes only that route (Shift = fine); none in Simple");
+        {
+            TempFolder root;
+            PolyBriskAudioProcessor processor (root.folder);
+            PolyBriskAudioProcessorEditor editor (processor);
+            editor.showAdvancedTab (1);
+            auto* cutoff = knobFor (editor, Dest::cutoff);
+            expect (cutoff != nullptr);
+
+            if (cutoff == nullptr)
+                return;
+
+            auto& meta = processor.getMetaState();
+            meta.addModRoute ({ Source::lfo2, Dest::cutoff, 0.3f, true, true });
+            meta.addModRoute ({ Source::velocity, Dest::cutoff, -0.2f, false, true });
+            meta.addModRoute ({ Source::aftertouch, Dest::cutoff, 0.9f, false, false }); // Off: つまみなし
+            editor.refreshModKnobs();
+
+            const auto ring = cutoff->ring();
+            expect (ring.handles.size() == 2);
+
+            if (ring.handles.size() != 2)
+                return;
+
+            expect (ring.handles[0].route == 0 && ring.handles[1].route == 1);
+            expectWithinAbsoluteError (ring.handles[1].amount, -0.2f, 1.0e-6f);
+
+            // 描いた場所でつまみが見つかり、そこへのマウスはスライダーではなく、つまみの層が受ける
+            const auto at = cutoff->handlePoint (0);
+            expect (cutoff->handleAt (at) == 0 && cutoff->handleAt (cutoff->handlePoint (1)) == 1);
+            auto* hit = cutoff->getComponentAt (at.roundToInt());
+            expect (hit != nullptr && hit != &cutoff->slider && hit->getParentComponent() == cutoff);
+            const auto centre = cutoff->slider.getBounds().getCentre();
+            expect (cutoff->handleAt (centre.toFloat()) == -1); // ノブの中央は、これまでどおりスライダー
+            expect (cutoff->getComponentAt (centre) == &cutoff->slider);
+
+            if (hit == nullptr)
+                return;
+
+            const auto event = [&] (juce::Point<float> pos, juce::ModifierKeys mods)
+            {
+                const auto now = juce::Time::getCurrentTime();
+                return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), hit->getLocalPoint (cutoff, pos), mods,
+                                         juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
+                                         juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
+                                         juce::MouseInputSource::defaultTiltY, hit, hit, now, hit->getLocalPoint (cutoff, at), now, 1, true);
+            };
+            const auto valueBefore = cutoff->slider.getValue();
+            const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+            hit->mouseDown (event (at, left));
+            expect (cutoff->activeHandle() == 0);
+            hit->mouseDrag (event (at.translated (0.0f, -40.0f), left)); // 上へ 40 px = +20 %
+            expectWithinAbsoluteError (meta.getModRoutes()[0].amount, 0.5f, 1.0e-4f);
+            hit->mouseDrag (event (at.translated (0.0f, -50.0f), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier)));
+            expectWithinAbsoluteError (meta.getModRoutes()[0].amount, 0.51f, 1.0e-4f); // Shift: 10 px = +1 %
+            hit->mouseUp (event (at.translated (0.0f, -50.0f), left));
+            expectWithinAbsoluteError (meta.getModRoutes()[1].amount, -0.2f, 1.0e-6f); // ほかのルートはそのまま
+            expect (juce::exactlyEqual (cutoff->slider.getValue(), valueBefore));      // ノブの値もそのまま
+            expectWithinAbsoluteError (cutoff->ring().handles[0].amount, 0.51f, 1.0e-4f); // リングもすぐ追う
+            expect (cutoff->handleText (0).contains ("+51 %"));
+
+            // -100 % .. +100 % で止まる
+            cutoff->beginHandleDrag (1);
+            cutoff->handleDragged (1000.0f, false);
+            cutoff->endHandleDrag();
+            expectWithinAbsoluteError (meta.getModRoutes()[1].amount, -1.0f, 1.0e-6f);
+
+            // 同じ位置が別のルートになっていたら書かない
+            cutoff->beginHandleDrag (0);
+            meta.removeModRoute (0);
+            const auto before = meta.getModRoutes();
+            cutoff->handleDragged (-40.0f, false);
+            cutoff->endHandleDrag();
+            expect (meta.getModRoutes() == before);
+
+            // Simple: リングは出るが、つまみはない (編集できない)
+            processor.getMetaState().setAdvancedView (false);
+            PolyBriskAudioProcessorEditor simple (processor);
+            meta.addModRoute ({ Source::lfo2, Dest::macro1, 0.4f, true, true });
+            simple.refreshModKnobs();
+            auto* macro = knobFor (simple.getSimpleView(), Dest::macro1);
+            expect (macro != nullptr && macro->ring().shown && macro->ring().handles.empty());
+        }
+
         beginTest ("Drag and drop: a source chip dropped on a knob makes one route; knobs that cannot be a destination refuse it");
         {
             TempFolder root;
