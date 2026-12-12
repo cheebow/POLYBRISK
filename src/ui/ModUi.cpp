@@ -317,7 +317,7 @@ void ModSourceBar::Chip::mouseDrag (const juce::MouseEvent& e)
     if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
     {
         dragging = true;
-        container->startDragging (modSourceDragPrefix + mod::info (source).id, this);
+        container->startDragging (kit::modSourceDrag::description (modSourceDragPrefix, mod::info (source).id), this);
     }
 }
 

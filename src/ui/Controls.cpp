@@ -112,45 +112,11 @@ void ModHost::refreshModKnobs() { refreshModKnobs (juce::Time::getMillisecondCou
 void ModHost::refreshModKnobs (juce::uint32 nowMs)
 {
     routes = modMeta().getModRoutes();
-    liveNow = nowMs == 0 ? 1 : nowMs; // (0 は「まだ」)
-    const auto ticks = modUiTicks();
-
-    if (! ticksSeen || ticks != seenTicks)
-    {
-        if (ticksSeen)
-            ticksChangedAt = liveNow;
-
-        ticksSeen = true;
-        seenTicks = ticks;
-    }
-
-    liveRunning = ticksChangedAt != 0 && liveNow - ticksChangedAt < 500;
+    liveClock.observe (modUiTicks(), nowMs);
     liveNote = modNoteSounds();
 
     for (auto* knob : knobs)
         knob->refreshModulation (*this);
-}
-
-void ModSlider::mouseDown (const juce::MouseEvent& e)
-{
-    usedForMenu = e.mods.isPopupMenu() && onContextMenu != nullptr && onContextMenu();
-
-    if (! usedForMenu)
-        kit::ValueSlider::mouseDown (e);
-}
-
-void ModSlider::mouseDrag (const juce::MouseEvent& e)
-{
-    if (! usedForMenu)
-        kit::ValueSlider::mouseDrag (e);
-}
-
-void ModSlider::mouseUp (const juce::MouseEvent& e)
-{
-    if (! usedForMenu)
-        kit::ValueSlider::mouseUp (e);
-
-    usedForMenu = false;
 }
 
 namespace
@@ -209,63 +175,26 @@ private:
 };
 } // namespace
 
-// ---------------------------------------------------------------------------
-// ノブの上に重ね、ルートのつまみの上でだけマウスを受ける (ほかの場所は、これまでどおりスライダーが受ける)。
-struct ParamKnob::HandleLayer final : public juce::Component, public juce::TooltipClient
-{
-    explicit HandleLayer (ParamKnob& o) : owner (o)
-    {
-        setInterceptsMouseClicks (true, false);
-        setAlwaysOnTop (true);
-        setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-    }
-
-    bool hitTest (int x, int y) override
-    {
-        return owner.handleAt (owner.getLocalPoint (this, juce::Point<float> (static_cast<float> (x), static_cast<float> (y)))) >= 0;
-    }
-
-    juce::String getTooltip() override
-    {
-        const int route = owner.activeHandle();
-        return route >= 0 ? owner.handleText (route) + "  (drag up / down to change; Shift = fine)" : juce::String();
-    }
-
-    void mouseMove (const juce::MouseEvent& e) override { setHover (owner.handleAt (e.getEventRelativeTo (&owner).position)); }
-    void mouseExit (const juce::MouseEvent&) override { setHover (-1); }
-
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        if (e.mods.isPopupMenu())
-        {
-            if (owner.slider.onContextMenu != nullptr)
-                owner.slider.onContextMenu();
-            return;
-        }
-
-        owner.beginHandleDrag (owner.handleAt (e.getEventRelativeTo (&owner).position));
-    }
-
-    void mouseDrag (const juce::MouseEvent& e) override { owner.handleDragged (static_cast<float> (e.getDistanceFromDragStartY()), e.mods.isShiftDown()); }
-    void mouseUp (const juce::MouseEvent&) override { owner.endHandleDrag(); }
-
-    void setHover (int route)
-    {
-        if (route != owner.hoverRoute)
-        {
-            owner.hoverRoute = route;
-            owner.repaint();
-        }
-    }
-
-    ParamKnob& owner;
-};
-
 ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* parameterIdToUse, const juce::String& labelText, int size)
     : knobSize (size), parameterId (parameterIdToUse), dest (modDestForParameter (parameterIdToUse))
 {
-    handleLayer = std::make_unique<HandleLayer> (*this);
-    addChildComponent (*handleLayer);
+    addChildComponent (handleLayer);
+    handleLayer.callbacks.geometry = [this] { return ringGeometry(); };
+    handleLayer.callbacks.storedProportion = [this] { return storedProportion(); };
+    handleLayer.callbacks.enabled = [this] { return shownRing.shown && host != nullptr && host->modEditable() && slider.isEnabled(); };
+    handleLayer.callbacks.beginDrag = [this] (int route)
+    {
+        if (host != nullptr)
+            if (const auto routes = host->modMeta().getModRoutes(); route < static_cast<int> (routes.size()))
+                dragged = routes[static_cast<size_t> (route)];
+    };
+    handleLayer.callbacks.setAmount = [this] (int route, float amount) { setRouteAmount (route, amount); };
+    handleLayer.callbacks.describe = [this] (int route) { return handleText (route); };
+    handleLayer.callbacks.showMenu = [this]
+    {
+        if (host != nullptr)
+            host->presentModMenu (buildContextMenu(), slider);
+    };
 
     styleLabel (label, labelText);
     addAndMakeVisible (label);
@@ -296,7 +225,7 @@ ParamKnob::ParamKnob (juce::AudioProcessorValueTreeState& apvts, const char* par
     }
 
     // 右クリック: 既定値・値の入力・このノブへのモジュレーション (ModHost のある画面の中だけ。なければ、これまでどおり)
-    slider.onContextMenu = [this]
+    slider.onContextMenu = [this] (const juce::MouseEvent&)
     {
         if (host == nullptr)
             return false;
@@ -368,12 +297,7 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
         if (next.shown)
         {
             next.live = modHost.modLiveSum (dest);
-            const auto now = modHost.modLiveNow();
-
-            if (modHost.modLiveRunning() && (modHost.modLiveNote() || std::abs (next.live) >= 2.0e-3f))
-                liveMovedAt = now;
-
-            next.liveShown = modHost.modLiveRunning() && liveMovedAt != 0 && now - liveMovedAt < 300;
+            next.liveShown = liveHold.update (modHost.modLiveClock(), kit::LiveDotHold::isMoving (modHost.modLiveNote(), next.live));
         }
     }
 
@@ -388,58 +312,26 @@ void ParamKnob::refreshModulation (const ModHost& modHost)
     if (changed)
     {
         shownRing = next;
-        handleLayer->setVisible (dragRoute >= 0 || ! shownRing.handles.empty());
+        std::vector<kit::ModHandle> handles;
 
-        if (hoverRoute >= 0 && handleAt (getMouseXYRelative().toFloat()) != hoverRoute)
-            hoverRoute = -1;
+        for (const auto& h : shownRing.handles)
+            handles.push_back ({ h.route, h.amount });
 
+        handleLayer.setHandles (std::move (handles));
         repaint();
     }
 }
 
-ParamKnob::RingGeometry ParamKnob::ringGeometry() const
+kit::ModRingGeometry ParamKnob::ringGeometry() const
 {
     // ノブの弧 (LookAndFeel::drawRotarySlider と同じ寸法) のすぐ外側
-    auto& s = const_cast<ModSlider&> (slider); // (JUCE の関数が const でない)
-    const auto layout = s.getLookAndFeel().getSliderLayout (s);
-    const auto bounds = layout.sliderBounds.translated (slider.getX(), slider.getY()).toFloat().reduced (4.0f);
-    const auto rotary = slider.getRotaryParameters();
-    RingGeometry g;
-    g.centre = bounds.getCentre();
-    g.radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f + 2.6f;
-    g.start = rotary.startAngleRadians;
-    g.end = rotary.endAngleRadians;
-    return g;
+    return kit::ModRingGeometry::around (slider, slider.getPosition(), 2.6f);
 }
 
 float ParamKnob::storedProportion() const
 {
-    auto& s = const_cast<ModSlider&> (slider);
+    auto& s = const_cast<kit::ValueSlider&> (slider); // (JUCE の関数が const でない)
     return static_cast<float> (s.valueToProportionOfLength (s.getValue()));
-}
-
-juce::Point<float> ParamKnob::handlePoint (int route) const
-{
-    for (const auto& h : shownRing.handles)
-        if (h.route == route)
-            return ringGeometry().pointAt (storedProportion() + h.amount);
-
-    return {};
-}
-
-int ParamKnob::handleAt (juce::Point<float> pos) const
-{
-    if (! shownRing.shown || host == nullptr || ! host->modEditable() || ! slider.isEnabled())
-        return -1;
-
-    const auto geometry = ringGeometry();
-    const float position = storedProportion();
-
-    for (auto it = shownRing.handles.rbegin(); it != shownRing.handles.rend(); ++it) // 後に描いたものが上
-        if (geometry.pointAt (position + it->amount).getDistanceFrom (pos) <= 7.0f)
-            return it->route;
-
-    return -1;
 }
 
 juce::String ParamKnob::handleText (int route) const
@@ -458,42 +350,6 @@ juce::String ParamKnob::handleText (int route) const
     return "Route " + juce::String (route + 1) + ": " + mod::info (r.source).name + " > "
          + (definition != nullptr ? juce::String (definition->name) : parameterId) + " " + (percent > 0 ? "+" : "") + juce::String (percent)
          + " %   " + describeModRoute (r);
-}
-
-void ParamKnob::beginHandleDrag (int route)
-{
-    if (route < 0 || host == nullptr || ! host->modEditable())
-        return;
-
-    const auto routes = host->modMeta().getModRoutes();
-
-    if (route >= static_cast<int> (routes.size()) || routes[static_cast<size_t> (route)].dest != dest)
-        return;
-
-    dragRoute = route;
-    dragged = routes[static_cast<size_t> (route)];
-    dragAmount = dragged.amount;
-    dragLastDy = 0.0f;
-    repaint();
-}
-
-void ParamKnob::handleDragged (float dy, bool fine)
-{
-    if (dragRoute < 0)
-        return;
-
-    dragAmount = juce::jlimit (-1.0f, 1.0f, dragAmount - (dy - dragLastDy) / handlePixelsPerUnit * (fine ? 0.2f : 1.0f));
-    dragLastDy = dy;
-    setRouteAmount (dragRoute, std::round (dragAmount * 1000.0f) / 1000.0f); // 0.1 % 刻み (メニューの Amount と同じ)
-}
-
-void ParamKnob::endHandleDrag()
-{
-    if (dragRoute < 0)
-        return;
-
-    dragRoute = -1;
-    repaint();
 }
 
 void ParamKnob::setRouteAmount (int route, float amount)
@@ -520,64 +376,25 @@ void ParamKnob::paintOverChildren (juce::Graphics& g)
     if (! shownRing.shown && ! dropHover)
         return;
 
-    // ノブの弧 (LookAndFeel::drawRotarySlider と同じ寸法) のすぐ外側に描く
-    const auto layout = slider.getLookAndFeel().getSliderLayout (slider);
-    const auto bounds = layout.sliderBounds.translated (slider.getX(), slider.getY()).toFloat().reduced (4.0f);
-    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f + 2.6f;
-    const auto centre = bounds.getCentre();
-    const auto rotary = slider.getRotaryParameters();
-    const auto angleAt = [&rotary] (float proportion)
-    {
-        return rotary.startAngleRadians + juce::jlimit (0.0f, 1.0f, proportion) * (rotary.endAngleRadians - rotary.startAngleRadians);
-    };
+    // ノブの弧のすぐ外側に描く (シリーズ共通の部品)
+    const auto geometry = ringGeometry();
 
     if (dropHover)
-    {
-        juce::Path whole;
-        whole.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, rotary.startAngleRadians, rotary.endAngleRadians, true);
-        g.setColour (colours::cyan.withAlpha (0.55f));
-        g.strokePath (whole, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
+        kit::drawDropRing (g, geometry, colours::cyan.withAlpha (0.55f));
 
     if (! shownRing.shown)
         return;
 
-    const auto position = static_cast<float> (slider.valueToProportionOfLength (slider.getValue()));
-    const float from = angleAt (position + shownRing.low), to = angleAt (position + shownRing.high);
-
-    juce::Path range;
-    range.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, juce::jmax (to, from + 0.02f), true);
-    g.setColour (colours::cyan);
-    g.strokePath (range, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const auto position = storedProportion();
+    kit::drawModRange (g, geometry, position + shownRing.low, position + shownRing.high, colours::cyan, 2.2f);
 
     // ルートごとのつまみ (量の端)。つかめる輪 (マウスが乗っている・ドラッグ中は塗る)
-    const auto geometry = ringGeometry();
-
-    for (const auto& h : shownRing.handles)
-    {
-        const auto box = juce::Rectangle<float> (9.0f, 9.0f).withCentre (geometry.pointAt (position + h.amount));
-        const bool active = h.route == activeHandle();
-        g.setColour (colours::background);
-        g.fillEllipse (box);
-        g.setColour (active ? colours::text : colours::cyan);
-
-        if (active)
-            g.fillEllipse (box.reduced (1.5f));
-
-        g.drawEllipse (box, 1.6f);
-    }
+    handleLayer.paintHandles (g, colours::cyan, colours::text, colours::background);
 
     // 今の実効値 (基準値 + 今の変調): 背景色の縁を付けた小さく塗った点 (つまみではない)。オーディオが動いていて、
     // 値が動いているときだけ (PS-002 R20)
     if (shownRing.liveShown)
-    {
-        const auto dot = juce::Rectangle<float> (4.4f, 4.4f).withCentre (geometry.pointAt (position + shownRing.live));
-        g.setColour (colours::background);
-        g.fillEllipse (dot.expanded (1.0f));
-        g.setColour (colours::text);
-        g.fillEllipse (dot);
-    }
-    juce::ignoreUnused (angleAt, radius, centre);
+        kit::drawLiveDot (g, geometry.pointAt (position + shownRing.live), colours::text, colours::background);
 }
 
 juce::PopupMenu ParamKnob::buildContextMenu()
@@ -699,11 +516,12 @@ juce::PopupMenu ParamKnob::buildContextMenu()
 
 bool ParamKnob::isInterestedInDragSource (const SourceDetails& details)
 {
-    if (dest == mod::Dest::none || host == nullptr || ! host->modEditable() || ! details.description.toString().startsWith (modSourceDragPrefix))
+    const auto key = kit::modSourceDrag::sourceKey (details.description, modSourceDragPrefix);
+
+    if (dest == mod::Dest::none || host == nullptr || ! host->modEditable() || ! key.has_value())
         return false;
 
-    const auto source = mod::sourceFromId (details.description.toString().fromFirstOccurrenceOf (modSourceDragPrefix, false, false).toRawUTF8());
-    return mod::canRoute (source, dest);
+    return mod::canRoute (mod::sourceFromId (key->toRawUTF8()), dest);
 }
 
 void ParamKnob::setDropHover (bool shouldShow)
@@ -725,7 +543,7 @@ void ParamKnob::itemDropped (const SourceDetails& details)
     if (host == nullptr || ! isInterestedInDragSource (details))
         return;
 
-    const auto source = mod::sourceFromId (details.description.toString().fromFirstOccurrenceOf (modSourceDragPrefix, false, false).toRawUTF8());
+    const auto source = mod::sourceFromId (kit::modSourceDrag::sourceKey (details.description, modSourceDragPrefix)->toRawUTF8());
     addModRoute (host->modMeta(), source, dest);
     host->refreshModKnobs();
 }
@@ -735,7 +553,7 @@ void ParamKnob::resized()
     auto bounds = getLocalBounds();
     label.setBounds (bounds.removeFromTop (16));
     slider.setBounds (bounds);
-    handleLayer->setBounds (getLocalBounds());
+    handleLayer.setBounds (getLocalBounds());
 }
 
 // ---------------------------------------------------------------------------

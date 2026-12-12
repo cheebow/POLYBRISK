@@ -44,9 +44,10 @@ option(POLYBRISK_BUILD_TESTS "Build the unit test runner" ON)
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-set(POLYBRISK_KIT_SDK_VERSION "0.14.0")
-set(POLYBRISK_KIT_SDK_COMMIT "b7641a0e5bcbcd839fa970344f2ecb364b0e15f0")
-set(POLYBRISK_KIT_SOURCE_COMMIT "1563f91723ba794b161d359cb92977010eaa419a")
+# 0.15.0: not yet published (series modulation M4). Until it is, pass -DPOLYBRISK_KIT_SDK_REPOSITORY=file://<a local copy>.
+set(POLYBRISK_KIT_SDK_VERSION "0.15.0")
+set(POLYBRISK_KIT_SDK_COMMIT "0642a0db2b1b9a78a37918df35990aec12d053e2")
+set(POLYBRISK_KIT_SOURCE_COMMIT "face9856698a1f4785089fb01388e489b3961316")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.

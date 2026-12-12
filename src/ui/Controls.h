@@ -9,6 +9,7 @@
 
 #include <cheebow/audio/ui/Controls.h>
 #include <cheebow/audio/ui/Focus.h>
+#include <cheebow/audio/ui/Modulation.h>
 #include <cheebow/audio/ui/Widgets.h>
 
 #include <array>
@@ -101,38 +102,22 @@ public:
     void refreshModKnobs (juce::uint32 nowMs);
 
     const std::vector<mod::Route>& modRoutes() const noexcept { return routes; }
-    bool modLiveRunning() const noexcept { return liveRunning; }
+    const kit::LiveValueClock& modLiveClock() const noexcept { return liveClock; }
     bool modLiveNote() const noexcept { return liveNote; }
-    juce::uint32 modLiveNow() const noexcept { return liveNow; }
 
 private:
     std::vector<ParamKnob*> knobs;
     std::vector<mod::Route> routes;     // refreshModKnobs のときの写し
-    std::uint32_t seenTicks = 0;
-    juce::uint32 ticksChangedAt = 0, liveNow = 0;
-    bool ticksSeen = false, liveRunning = false, liveNote = false;
-};
-
-/** ノブのスライダー: 右クリック (Control クリック) で onContextMenu を呼ぶ。true が返れば、その押下はメニューに使った
-    (ドラッグにしない)。未設定か false なら、これまでどおりの操作 (右ボタンでもドラッグできる)。 */
-class ModSlider final : public kit::ValueSlider
-{
-public:
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-
-    std::function<bool()> onContextMenu;
-
-private:
-    bool usedForMenu = false;
+    kit::LiveValueClock liveClock;      // オーディオが動いているか (シリーズ共通の部品。PS-002 R20)
+    bool liveNote = false;
 };
 
 /** 連続値・整数パラメーター用のノブ。名前を上、値を下に表示する。
     Mod Matrix の行き先になるノブは、ソースのチップのドロップを受け、変調の範囲と今の値をリングで示す。
     ルートを編集できる画面では、リングの上にルートごとのつまみ (量の端 = 基準値 + Amount) を出す。つまみを上下に
     ドラッグすると、そのルートの Amount が変わる (Shift で細かく。シリーズ共通の規則 PS-002 R31)。今の値の点は小さく
-    塗りつぶした点、つまみは大きめの輪で、見分けられる。 */
+    塗りつぶした点、つまみは大きめの輪で、見分けられる。リング・つまみ・点・右クリックの口はシリーズ共通の部品
+    (CheebowAudioKit の ui/Modulation.h と ValueSlider::onContextMenu。M4)。ルートのデータと文面はこの製品のもの。 */
 class ParamKnob final : public juce::Component, public juce::DragAndDropTarget
 {
 public:
@@ -166,18 +151,17 @@ public:
     Ring ring() const noexcept { return shownRing; }
 
     /** pos (このノブの座標) にあるつまみのルート (重なれば上に描いたもの)。なければ -1。 */
-    int handleAt (juce::Point<float> pos) const;
-    juce::Point<float> handlePoint (int route) const;
-    int activeHandle() const noexcept { return dragRoute >= 0 ? dragRoute : hoverRoute; }
+    int handleAt (juce::Point<float> pos) const { return handleLayer.handleAt (pos); }
+    juce::Point<float> handlePoint (int route) const { return handleLayer.handlePoint (route); }
+    int activeHandle() const noexcept { return handleLayer.activeHandle(); }
 
     /** つまみのドラッグ (つまみの層とテストから)。dy: 押した位置から下へ動いた量 (px)。 */
-    void beginHandleDrag (int route);
-    void handleDragged (float dy, bool fine);
-    void endHandleDrag();
-    static constexpr float handlePixelsPerUnit = 200.0f; // 上へ 200 px で +100 % (Shift で 1/5)
+    void beginHandleDrag (int route) { handleLayer.beginDrag (route); }
+    void handleDragged (float dy, bool fine) { handleLayer.dragTo (dy, fine); }
+    void endHandleDrag() { handleLayer.endDrag(); }
     juce::String handleText (int route) const;
 
-    /** 右クリックのメニューを組み立てる (表示は ModSlider の onContextMenu から)。ModHost がなければ空。 */
+    /** 右クリックのメニューを組み立てる (表示はスライダーの onContextMenu から)。ModHost がなければ空。 */
     juce::PopupMenu buildContextMenu();
 
     bool isInterestedInDragSource (const SourceDetails&) override;
@@ -191,27 +175,16 @@ public:
     int preferredWidth() const noexcept { return juce::jmax (knobSize + 14, 70); }
     int preferredHeight() const noexcept { return knobSize + 38; }
 
-    ModSlider slider;
+    kit::ValueSlider slider;
 
 private:
     void setDropHover (bool shouldShow);
     void setRouteAmount (int route, float amount);
 
-    struct RingGeometry
-    {
-        juce::Point<float> centre;
-        float radius = 0.0f, start = 0.0f, end = 0.0f;
-        float angleAt (float proportion) const { return start + juce::jlimit (0.0f, 1.0f, proportion) * (end - start); }
-        juce::Point<float> pointAt (float proportion) const { return centre.getPointOnCircumference (radius, angleAt (proportion)); }
-    };
-    RingGeometry ringGeometry() const;
+    kit::ModRingGeometry ringGeometry() const;
     float storedProportion() const;
-    struct HandleLayer;
-    friend struct HandleLayer;
-    std::unique_ptr<HandleLayer> handleLayer;
-    int hoverRoute = -1, dragRoute = -1;
-    juce::uint32 liveMovedAt = 0;  // 今の値が最後に動いた時刻 (0: まだ)
-    float dragAmount = 0.0f, dragLastDy = 0.0f;
+    kit::ModHandleLayer handleLayer;
+    kit::LiveDotHold liveHold;
     mod::Route dragged; // ドラッグ中のルート (同じ位置が別のルートになっていたら書かない)
 
     juce::Label label;
