@@ -27,6 +27,7 @@ public:
 
     // スクリーンショット・テスト用
     void showAdvancedTab (int index);
+    void showSimpleForTests();
     void showBrowser (bool show);
     polybrisk::ui::AdvancedView& getAdvancedView() noexcept { return advancedView; }
     polybrisk::ui::SimpleView& getSimpleView() noexcept { return simpleView; }
@@ -53,6 +54,23 @@ public:
     void showModRouteInMatrix (int route) override;
     polybrisk::ui::kit::ModRoutePopupLauncher& modRoutePopup() noexcept { return routePopup; }
 
+    // ソースの側の一覧 (チップの件数の印から。PS-002 R34) と、行き先のノブへの移動 (R35)
+    void showModSourceRoutes (polybrisk::mod::Source, juce::Component& chip) override;
+    bool closeModRoutes() override;
+    polybrisk::ui::kit::ModRoutePopup::Callbacks sourceRoutePopupCallbacks (polybrisk::mod::Source);
+    /** 行き先のノブのある場所。tab は Advanced のタブ (ノブがなければ -1)。knob は、今その場所に出ているときだけ。 */
+    struct ModDestPlace
+    {
+        int tab = -1;
+        polybrisk::ui::ParamKnob* knob = nullptr;
+        bool shownNow = false;      // そのタブを開けば見える (波形などの条件で隠れていない)
+        juce::String text;          // 一覧に出す場所 ("Filter & Mod - Filter"、"Matrix only" など)
+    };
+    ModDestPlace modDestPlace (polybrisk::mod::Dest);
+    /** そのルートの行き先のタブを開き、ノブを短い間だけ強調する。値は変えない。移動できたら true。 */
+    bool goToModRoute (int route);
+    polybrisk::ui::kit::ModJumpHighlight& modJumpHighlight() noexcept { return jumpHighlight; }
+
     /** About (ロゴと製品名をクリック。Kit D-119): 版、ビルドの種別、形式、ライセンス、アップデートの確認 (押したときだけ)。 */
     static polybrisk::ui::kit::ProductInfo productInfo (juce::AudioProcessor::WrapperType);
     void showAbout (polybrisk::ui::kit::FetchFunction fetch = polybrisk::ui::kit::fetchHttps);
@@ -73,7 +91,8 @@ private:
         explicit Content (PolyBriskAudioProcessorEditor& e) : owner (e) {}
         void paint (juce::Graphics&) override;
         void resized() override;
-        bool keyPressed (const juce::KeyPress& key) override { return key == juce::KeyPress::escapeKey && owner.releaseModFocus(); }
+        // Escape: ルートの一覧が出ていれば閉じる。なければ、ソースのフォーカスを解除する (どちらもなければ受けない)
+        bool keyPressed (const juce::KeyPress& key) override { return key == juce::KeyPress::escapeKey && (owner.closeModRoutes() || owner.releaseModFocus()); }
 
     private:
         PolyBriskAudioProcessorEditor& owner;
@@ -111,6 +130,7 @@ private:
     polybrisk::ui::kit::AboutButton logoButton { "POLYBRISK" };
     polybrisk::ui::kit::AboutLauncher about;
     polybrisk::ui::kit::ModRoutePopupLauncher routePopup;
+    polybrisk::ui::kit::ModJumpHighlight jumpHighlight;
     juce::String shownPresetName;
     juce::String saveArmedId, saveArmedRevision;    // Save の確認待ち: 対象の音色と、置き換えることになる版
     bool shownAdvanced = false;

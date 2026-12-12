@@ -240,7 +240,9 @@ juce::StringArray screenshotNames()
                       "polybrisk_modulation_sources.png", "polybrisk_modulation_matrix.png", "polybrisk_modulation_fixed.png",
                       "polybrisk_modulation_matrix16.png", "polybrisk_modulation_matrix16_70.png", "polybrisk_modulation_matrix16_200.png",
                       "polybrisk_modulation_rings.png", "polybrisk_modulation_focus.png", "polybrisk_modulation_popup.png",
-                      "polybrisk_modulation_drag.png", "polybrisk_about.png", "polybrisk_modulation_simple.png" });
+                      "polybrisk_modulation_drag.png", "polybrisk_modulation_chips.png", "polybrisk_modulation_source_list.png",
+                      "polybrisk_modulation_source_list_70.png", "polybrisk_modulation_jump.png", "polybrisk_header.png",
+                      "polybrisk_about.png", "polybrisk_modulation_simple.png" });
     return names;
 }
 
@@ -254,9 +256,9 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
     processor.getPresetManager().load (0);
 
     // scale: 画像の倍率 (既定は Retina と同じ 2 倍)。ウインドウの大きさを変えた画面は 1 倍 (そのままの画素) で撮る
-    const auto save = [&] (juce::Component& component, const juce::String& name, float scale = 2.0f)
+    const auto save = [&] (juce::Component& component, const juce::String& name, float scale = 2.0f, int topOnly = 0)
     {
-        const auto image = component.createComponentSnapshot (component.getLocalBounds(), true, scale);
+        const auto image = component.createComponentSnapshot (topOnly > 0 ? component.getLocalBounds().removeFromTop (topOnly) : component.getLocalBounds(), true, scale);
         juce::MemoryOutputStream stream;
         juce::PNGImageFormat png;
 
@@ -479,8 +481,41 @@ int writeScreenshots (const juce::File& outputDir, const juce::File& scratch)
                     break;
                 }
 
+            editor.getAdvancedView().modSourceBar().refresh();     // チップの数を、今のルートに合わせる (画面ではタイマーが行う)
             ok = ok && save (editor, "polybrisk_modulation_popup.png");
             editor.modRoutePopup().close();
+
+            // ソースの側の一覧 (PS-002 R34): チップの件数の印から。LFO 2 に、ノブのない行き先 (Pitch) と FX のタブの行き先を足す
+            meta.addModRoute ({ mod::Source::lfo2, mod::Dest::pitch, 0.05f, true, true });
+            meta.addModRoute ({ mod::Source::lfo2, mod::Dest::reverbMix, 0.25f, true, false });      // Off
+            meta.dispatchPendingMessages();
+            editor.showAdvancedTab (0);
+            editor.refreshModKnobs();
+            auto& bar = editor.getAdvancedView().modSourceBar();
+            bar.refresh();
+            ok = ok && save (editor, "polybrisk_modulation_chips.png");
+            bar.clickBadge (mod::Source::lfo2);
+            ok = ok && save (editor, "polybrisk_modulation_source_list.png");
+            {
+                const int width = editor.getWidth(), height = editor.getHeight();
+                editor.setSize (width * 7 / 10, height * 7 / 10);
+                ok = ok && save (editor, "polybrisk_modulation_source_list_70.png", 1.0f);
+                editor.setSize (width, height);
+            }
+
+            // 一覧の Go: 行き先のタブ (FX) を開き、ノブを短い間だけ強調する (PS-002 R35)
+            {
+                const auto routes = meta.getModRoutes();
+
+                for (int i = 0; i < static_cast<int> (routes.size()); ++i)
+                    if (routes[static_cast<size_t> (i)].source == mod::Source::lfo2 && routes[static_cast<size_t> (i)].dest == mod::Dest::reverbMix)
+                        editor.goToModRoute (i);
+            }
+            ok = ok && save (editor, "polybrisk_modulation_jump.png");
+            editor.modJumpHighlight().stop();
+
+            // ヘッダー (上端だけ)
+            ok = ok && save (editor, "polybrisk_header.png", 2.0f, 60);    // ヘッダーの高さ (54) と少し下
 
             // About (ロゴと製品名をクリック)。通信はしない (ボタンを押したときだけ)
             editor.showAbout ([] (const juce::String&, int, int, cheebow::audio::ui::FetchCancel&) { return cheebow::audio::ui::FetchResponse {}; });

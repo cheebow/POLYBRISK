@@ -101,6 +101,10 @@ public:
     virtual void showModRoutes (ParamKnob&) {}
     /** Matrix の一覧で、そのルートの行を見せる (ポップアップの Matrix のボタン)。エディターが実装する。 */
     virtual void showModRouteInMatrix (int /*route*/) {}
+    /** そのソースの全部のルート (行き先) の編集のポップアップを出す (チップの件数の印を押した。PS-002 R34)。エディターが実装する。 */
+    virtual void showModSourceRoutes (mod::Source, juce::Component& /*chip*/) {}
+    /** ルートのポップアップが出ているか、閉じる (Escape)。閉じたら true。 */
+    virtual bool closeModRoutes() { return false; }
 
     /** ソースのフォーカス (画面だけの状態。保存しない。PS-002 R32): 選んだソースのルートだけを編集の対象にする。 */
     kit::ModFocus& modFocus() noexcept { return focus; }

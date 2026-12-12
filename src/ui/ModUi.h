@@ -32,6 +32,8 @@ private:
     クリックすると、そのソースを選ぶ (ソースのフォーカス。PS-002 R32): そのソースのルートのあるノブとリングが強く出て、
     リングのつまみはそのソースのルートだけを変える。左端の ALL、同じチップをもう一度、Escape で解除する。
     右クリックすると、行き先のメニューが出る (0.2.0 の最初の試用版まではクリック)。
+    チップの右上の数は、そのソースの Matrix のルートの数 (Off のルートも数える。固定の変調は数えない。どのタブの行き先も)。
+    数をクリックすると、そのソースの全部のルート (行き先) の一覧が出る (PS-002 R34)。数の上で押してから動かすと、ドラッグになる。
     ドラッグ中は、チップの上に 1 行の文を出す (落とすとどうなるか、落とせない理由、ルートの数と上限。PS-002 R18)。 */
 class ModSourceBar final : public juce::Component
 {
@@ -50,6 +52,12 @@ public:
     /** チップと ALL のクリック (テスト用。マウスの操作と同じ経路)。 */
     void clickSource (mod::Source source);
     void clickAll();
+    /** 件数の印のクリック: そのソースのルートの一覧を出す (ルートがなければ何もしない)。 */
+    void clickBadge (mod::Source source);
+    /** そのソースの Matrix のルートの数 (Off も数える)。チップの印に出している数。 */
+    int routeCount (mod::Source source) const;
+    /** チップの中の、件数の印の押せる場所 (チップの座標。印がなければ空)。 */
+    juce::Rectangle<int> badgeHitArea (mod::Source source);
     juce::Component* chipFor (mod::Source source);
     juce::Component& allChip() noexcept { return all; }
 
@@ -65,8 +73,9 @@ private:
         Chip (ModSourceBar& o, mod::Source s);   // s = none: 左端の ALL
 
         void paint (juce::Graphics&) override;
-        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-        void mouseExit (const juce::MouseEvent&) override { repaint(); }
+        void mouseEnter (const juce::MouseEvent& e) override { mouseMove (e); repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { overBadge = false; repaint(); }
+        void mouseMove (const juce::MouseEvent&) override;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
@@ -74,7 +83,9 @@ private:
         ModSourceBar& owner;
         mod::Source source;
         float live = 0.0f;
+        int count = 0;                 // このソースの Matrix のルートの数 (Off も)
         bool used = false, dragging = false, menuClick = false;
+        bool overBadge = false, badgePress = false;
     };
 
     ModHost* findHost();

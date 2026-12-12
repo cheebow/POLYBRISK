@@ -191,6 +191,7 @@ void PolyBriskAudioProcessorEditor::setAdvanced (bool advanced)
     {
         // Simple では編集しない: ソースのフォーカスとルートのポップアップを片付ける
         routePopup.close();
+        jumpHighlight.stop();
         modFocus().clear();
     }
 
@@ -207,10 +208,206 @@ void PolyBriskAudioProcessorEditor::showAdvancedTab (int index)
     advancedView.refresh();
 }
 
+void PolyBriskAudioProcessorEditor::showSimpleForTests()
+{
+    advancedTab.setToggleState (false, juce::dontSendNotification);
+    simpleTab.setToggleState (true, juce::dontSendNotification);
+    setAdvanced (false);
+    showBrowser (false);
+}
+
 void PolyBriskAudioProcessorEditor::showModRoutes (ParamKnob& knob)
 {
     // 中身 (基準の大きさ) の上に重ねる: ウィンドウを拡大・縮小しても、ほかの部品と同じ倍率になる
     routePopup.show (content, content.getLocalArea (&knob, knob.getLocalBounds()), knob.modTitle(), knob.routePopupCallbacks());
+}
+
+namespace
+{
+ParamKnob* findDestKnob (juce::Component& root, polybrisk::mod::Dest dest)
+{
+    if (auto* knob = dynamic_cast<ParamKnob*> (&root))
+        if (knob->modDest() == dest)
+            return knob;
+
+    for (auto* child : root.getChildren())
+        if (auto* found = findDestKnob (*child, dest))
+            return found;
+
+    return nullptr;
+}
+
+// そのタブを開けば見えるか: タブの中身までの間に、隠れた部品がない (波形に合わないノブは隠れている)
+bool shownInside (const juce::Component& knob, const juce::Component& root)
+{
+    for (const juce::Component* c = &knob; c != nullptr && c != &root; c = c->getParentComponent())
+        if (! c->isVisible())
+            return false;
+
+    return true;
+}
+} // namespace
+
+PolyBriskAudioProcessorEditor::ModDestPlace PolyBriskAudioProcessorEditor::modDestPlace (polybrisk::mod::Dest dest)
+{
+    namespace mod = polybrisk::mod;
+    ModDestPlace place;
+    const auto& info = mod::info (dest);
+
+    if (info.parameterId == nullptr)
+    {
+        place.text = "Matrix only";             // ノブのない行き先 (Pitch・Amp・Pan): 一覧と Matrix で編集する
+        return place;
+    }
+
+    static const char* const tabNames[] = { "OSC", "Filter & Mod", "FX", "Macros" };
+
+    for (int tab = 0; tab < AdvancedView::modulationTab && place.knob == nullptr; ++tab)
+        if (auto* root = advancedView.tabContent (tab))
+            if (auto* knob = findDestKnob (*root, dest))
+            {
+                place.tab = tab;
+                place.knob = knob;
+                place.shownNow = shownInside (*knob, *root);
+                place.text = juce::String (tabNames[tab]) + (tab == AdvancedView::macrosTab ? juce::String() : " - " + juce::String (info.group));
+            }
+
+    if (place.knob == nullptr)
+        place.text = "Matrix only";
+    else if (! place.shownNow)
+        place.text << " (hidden now)";          // 今の設定では出ていないノブ: 設定は変えずに、Matrix へ案内する
+
+    return place;
+}
+
+kit::ModRoutePopup::Callbacks PolyBriskAudioProcessorEditor::sourceRoutePopupCallbacks (polybrisk::mod::Source source)
+{
+    namespace mod = polybrisk::mod;
+    using Safe = juce::Component::SafePointer<PolyBriskAudioProcessorEditor>;
+    const Safe safe (this);
+    kit::ModRoutePopup::Callbacks c;
+
+    // このソースの全部のルート (Off も、効かない組も、どのタブの行き先も、ノブのない行き先も)
+    c.rows = [safe, source]
+    {
+        std::vector<kit::ModRouteRow> rows;
+
+        if (safe == nullptr)
+            return rows;
+
+        const auto routes = safe->modMeta().getModRoutes();
+
+        for (size_t i = 0; i < routes.size(); ++i)
+            if (routes[i].source == source)
+            {
+                const auto place = safe->modDestPlace (routes[i].dest);
+                kit::ModRouteRow row { static_cast<int> (i), mod::info (routes[i].dest).name, routes[i].amount, routes[i].enabled, true, routes[i].bipolar, colours::cyan };
+                row.detail = place.text;
+                row.canGoTo = place.knob != nullptr && place.shownNow;
+                rows.push_back (row);
+            }
+
+        return rows;
+    };
+
+    // どの操作も、ルートの位置で行う (ノブの側の一覧と同じ経路)。その位置がこのソースのルートでなくなっていたら、書かない
+    const auto edit = [safe, source] (int route, const std::function<void (mod::Route&)>& change)
+    {
+        if (safe == nullptr)
+            return;
+
+        auto& meta = safe->modMeta();
+        const auto routes = meta.getModRoutes();
+
+        if (route < 0 || route >= static_cast<int> (routes.size()) || routes[static_cast<size_t> (route)].source != source)
+            return;
+
+        auto changed = routes[static_cast<size_t> (route)];
+        change (changed);
+        meta.setModRoute (route, changed);
+        safe->refreshModKnobs();
+    };
+
+    c.setAmount = [edit] (int route, float amount) { edit (route, [amount] (mod::Route& r) { r.amount = juce::jlimit (-1.0f, 1.0f, amount); }); };
+    c.setBipolar = [edit] (int route, bool bipolar) { edit (route, [bipolar] (mod::Route& r) { r.bipolar = bipolar; }); };
+    c.setOn = [edit] (int route, bool on) { edit (route, [on] (mod::Route& r) { r.enabled = on; }); };
+    c.remove = [safe, source] (int route)
+    {
+        if (safe == nullptr)
+            return;
+
+        auto& meta = safe->modMeta();
+        const auto routes = meta.getModRoutes();
+
+        if (route >= 0 && route < static_cast<int> (routes.size()) && routes[static_cast<size_t> (route)].source == source)
+        {
+            meta.removeModRoute (route);
+            safe->refreshModKnobs();
+        }
+    };
+    c.showInMatrix = [safe] (int route)
+    {
+        if (safe != nullptr)
+            safe->showModRouteInMatrix (route);
+    };
+    c.goTo = [safe, source] (int route)
+    {
+        if (safe == nullptr)
+            return;
+
+        const auto routes = safe->modMeta().getModRoutes();
+
+        if (route >= 0 && route < static_cast<int> (routes.size()) && routes[static_cast<size_t> (route)].source == source)
+            safe->goToModRoute (route);
+    };
+    return c;
+}
+
+void PolyBriskAudioProcessorEditor::showModSourceRoutes (polybrisk::mod::Source source, juce::Component& chip)
+{
+    // チップの上に出る (チップは画面の下端)。ノブの側の一覧と同じ部品 (行の名前が行き先になる)
+    routePopup.show (content, content.getLocalArea (&chip, chip.getLocalBounds()), polybrisk::mod::info (source).name, sourceRoutePopupCallbacks (source));
+}
+
+bool PolyBriskAudioProcessorEditor::closeModRoutes()
+{
+    if (! routePopup.isOpen())
+        return false;
+
+    routePopup.close();
+    return true;
+}
+
+bool PolyBriskAudioProcessorEditor::goToModRoute (int route)
+{
+    const auto routes = modMeta().getModRoutes();
+
+    if (route < 0 || route >= static_cast<int> (routes.size()))
+        return false;
+
+    const auto place = modDestPlace (routes[static_cast<size_t> (route)].dest);
+
+    if (place.knob == nullptr || ! place.shownNow)
+        return false;
+
+    // 画面を切り替えるだけ (パラメーターにもルートにも触れない)。ソースのフォーカスは、そのまま残す
+    routePopup.close();
+    showBrowser (false);
+    showAdvancedTab (place.tab);
+
+    // スクロールする画面 (低いウィンドウ) では、ノブが見える位置まで送る
+    if (auto* viewport = place.knob->findParentComponentOfClass<juce::Viewport>())
+        if (auto* viewed = viewport->getViewedComponent())
+        {
+            const auto area = viewed->getLocalArea (place.knob, place.knob->getLocalBounds());
+
+            if (! viewport->getViewArea().contains (area))
+                viewport->setViewPosition (viewport->getViewPositionX(), juce::jmax (0, area.getCentreY() - viewport->getViewHeight() / 2));
+        }
+
+    refreshModKnobs();
+    jumpHighlight.flash (*place.knob, colours::cyan);
+    return true;
 }
 
 void PolyBriskAudioProcessorEditor::showModRouteInMatrix (int route)

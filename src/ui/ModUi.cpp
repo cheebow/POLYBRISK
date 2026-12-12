@@ -193,7 +193,7 @@ ModSourceBar::Chip::Chip (ModSourceBar& o, mod::Source s) : owner (o), source (s
 {
     setTooltip (s == mod::Source::none ? juce::String ("Show every source's routes (Esc)")
                                        : juce::String (mod::info (s).name) + ": click to show and edit only its routes, drag to a knob to add a route, "
-                                             "right-click for the destinations");
+                                             "right-click for the destinations. The number is its routes: click it to list and edit them");
 }
 
 ModSourceBar::ModSourceBar (PolyBriskAudioProcessor& p) : processor (p), all (*this, mod::Source::none)
@@ -235,6 +235,31 @@ void ModSourceBar::clickAll()
 {
     if (auto* host = findHost())
         host->modFocus().clear();
+}
+
+void ModSourceBar::clickBadge (mod::Source source)
+{
+    auto* chip = chipFor (source);
+
+    if (chip != nullptr && routeCount (source) > 0)
+        if (auto* host = findHost())
+            host->showModSourceRoutes (source, *chip);
+}
+
+int ModSourceBar::routeCount (mod::Source source) const
+{
+    int count = 0;
+
+    for (const auto& route : processor.getMetaState().getModRoutes())
+        count += route.source == source ? 1 : 0;
+
+    return count;
+}
+
+juce::Rectangle<int> ModSourceBar::badgeHitArea (mod::Source source)
+{
+    auto* chip = chipFor (source);
+    return chip != nullptr ? kit::modChipBadge::hitArea (chip->getLocalBounds(), routeCount (source)) : juce::Rectangle<int>();
 }
 
 void ModSourceBar::setDragStatus (const juce::String& text)
@@ -290,16 +315,21 @@ void ModSourceBar::refresh()
     for (auto& chip : chips)
     {
         bool used = false;
+        int count = 0;      // 件数の印: このソースの全部のルート (Off も、どのタブの行き先も)
 
         for (const auto& route : routes)
+        {
             used = used || (route.source == chip->source && mod::isEffective (route));
+            count += route.source == chip->source ? 1 : 0;
+        }
 
         // ソースの今の値 (オーディオスレッドが書いた値)。使われていないソースは 0
         const float live = used ? processor.getModSource (chip->source) : 0.0f;
 
-        if (used != chip->used || std::abs (live - chip->live) > 0.01f)
+        if (used != chip->used || count != chip->count || std::abs (live - chip->live) > 0.01f)
         {
             chip->used = used;
+            chip->count = count;
             chip->live = live;
             chip->repaint();
         }
@@ -370,9 +400,16 @@ void ModSourceBar::Chip::paint (juce::Graphics& g)
     g.setColour (selected ? colours::text : (used ? colours::cyan.withAlpha (over ? 1.0f : 0.75f) : colours::outline.brighter (over ? 0.5f : 0.1f)));
     g.drawRoundedRectangle (selected ? bounds.reduced (0.5f) : bounds, 5.0f, selected ? 2.0f : 1.0f);
 
+    // 件数の印があるチップは、名前を印の左に寄せる (重ねない)
+    const auto badge = kit::modChipBadge::bounds (getLocalBounds(), count);
+    auto nameArea = getLocalBounds().reduced (3, 0).withTrimmedBottom (3);
+
+    if (! badge.isEmpty())
+        nameArea = nameArea.withRight (juce::roundToInt (badge.getX()) - 1);
+
     g.setColour (used || selected ? colours::text : colours::textDim);
     g.setFont (font (10.5f, used || selected));
-    g.drawFittedText (mod::info (source).name, getLocalBounds().reduced (3, 0).withTrimmedBottom (3), juce::Justification::centred, 1, 0.75f);
+    g.drawFittedText (mod::info (source).name, nameArea, juce::Justification::centred, 1, 0.7f);
 
     // 今の値: 下端の細い棒 (両極のソースは中央から)
     if (used)
@@ -385,9 +422,32 @@ void ModSourceBar::Chip::paint (juce::Graphics& g)
         g.setColour (colours::accentWarm);
         g.fillRect (juce::Rectangle<float> (juce::jmin (from, to), track.getY(), juce::jmax (1.5f, std::abs (to - from)), 2.0f));
     }
+
+    // 件数の印 (シリーズ共通の部品): 全部のルートが Off なら薄い色
+    if (count > 0)
+        kit::modChipBadge::paint (g, getLocalBounds(), count, used ? colours::cyan : colours::cyan.withMultipliedSaturation (0.45f).darker (0.25f),
+                                  kit::themeOf (*this), overBadge, badgePress);
 }
 
-void ModSourceBar::Chip::mouseDown (const juce::MouseEvent& e) { menuClick = e.mods.isPopupMenu(); }
+void ModSourceBar::Chip::mouseMove (const juce::MouseEvent& e)
+{
+    const bool over = kit::modChipBadge::hit (getLocalBounds(), count, e.getPosition());
+
+    if (over != overBadge)
+    {
+        overBadge = over;
+        repaint();
+    }
+}
+
+void ModSourceBar::Chip::mouseDown (const juce::MouseEvent& e)
+{
+    menuClick = e.mods.isPopupMenu();
+    badgePress = ! menuClick && kit::modChipBadge::hit (getLocalBounds(), count, e.getPosition());
+
+    if (badgePress)
+        repaint();
+}
 
 void ModSourceBar::Chip::mouseDrag (const juce::MouseEvent& e)
 {
@@ -403,13 +463,20 @@ void ModSourceBar::Chip::mouseDrag (const juce::MouseEvent& e)
 
 void ModSourceBar::Chip::mouseUp (const juce::MouseEvent& e)
 {
+    const bool onBadge = std::exchange (badgePress, false);
+
+    if (onBadge)
+        repaint();
+
     if (std::exchange (dragging, false) || ! e.mouseWasClicked())
-        return;
+        return;                                  // 印の上で押してから動かした: 一覧は出さない (ドラッグ)
 
     if (source == mod::Source::none)
         owner.clickAll();
     else if (menuClick)
         owner.showDestinationMenu (*this);       // 右クリック: 行き先のメニュー
+    else if (onBadge && kit::modChipBadge::isClick (e) && kit::modChipBadge::hit (getLocalBounds(), count, e.getPosition()))
+        owner.clickBadge (source);               // 件数の印: このソースのルートの一覧
     else
         owner.clickSource (source);              // クリック: このソースを選ぶ・解除する
 }
