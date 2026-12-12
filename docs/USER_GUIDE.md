@@ -77,7 +77,7 @@ Cubase は Audio Unit に対応していないため、Cubase では VST3 を使
 
 上部のバーの**ロゴか製品名をクリック**すると、About の画面が出ます（Esc、画面の外のクリック、Close で閉じます）。
 
-- **版とビルドの種類**: `Version 0.2.0` と、正式版（Release）、試用版（Trial build）、開発版（Dev build）の別。試用版と開発版には、ビルドを特定する記号も出ます。試用版は、上部のバーにも `TRIAL` の印が出ます。
+- **版とビルドの種類**: `Version 0.2.0` と、正式版（Release）、試用版（Trial build）、開発版（Dev build）の別。試用版と開発版には、ビルドを特定する記号も出ます。
 - **動作中の形式**（VST3 / AU / Standalone）、Mac の種類（arm64 / x86_64。Rosetta 2 で動いていればそう出ます）、macOS の版。
 - ライセンス、著作権、使っているライブラリー、**Product Site**（製品サイト）と **User Guide**（このガイド）へのリンク。
 - **Copy Version Info**: 上の情報をクリップボードにコピーします（不具合の報告に貼れます）。

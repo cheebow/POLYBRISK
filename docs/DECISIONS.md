@@ -1400,7 +1400,7 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - 上部のバーのロゴと製品名をクリックすると、エディターの中に About の画面を重ねる（別のウィンドウもモーダルも使わない）。ポインターを乗せると薄く明るくなり、ツールチップ「About POLYBRISK」が出る。Escape、外側のクリック、Close で閉じる。
 - 出すもの: 版、ビルドの種別（Release / Trial / Dev）とコミット（Trial・Dev）、形式、アーキテクチャー、macOS の版、ライセンス（GNU AGPL v3.0）、著作権、製品サイトとユーザーガイドへのリンク、第三者のライブラリー（`THIRD_PARTY_NOTICES.md` と同じ内容）、Check for Updates、Copy Version Info。
 - **版と種別は CMake から**（共通基盤の `cheebow_product_build_info` が作る `CheebowBuildInfo.h`）。`project(VERSION)` の版を使い、手で二重に書かない。種別は `-DCHEEBOW_BUILD_KIND`（空なら、配布用ビルドは Release、ほかは Dev）。Release は配布用ビルドでしか名乗れない。`scripts/package.sh` は `BUILD_KIND`（既定 Release。試用版は `BUILD_KIND=Trial`）を渡す。
-- **試用版**は、About の「Trial build」と、上部のバーの TRIAL の印（DEV の印と同じ場所）で、正式版と見分けられる。
+- **試用版**は、About の「Trial build」とコミットの記号で、正式版と見分けられる。**上部のバーの印は DEV（開発版）だけ**（2026-12-12 に変更。最初は試用版に TRIAL の印を出していたが、試用版の画面をそのままサイトやユーザーガイドに使えるように、やめた。試用版と正式版の上部のバーは同じ。ビルドの種別の値と、アップデートの確認の判定は変えていない）。
 - **アップデートの確認は、Check for Updates を押したときだけ**。起動時・画面を開いたときには通信しない。シリーズ共通の公開情報（https）を別スレッドで取得し、手元で版を比べる。製品の情報も利用者の情報も送らない。ダウンロードもインストールもしない。通信に失敗したときに「最新」と出さない。オフラインでも演奏・編集・保存に影響しない。オーディオスレッドには関わらない。
 - 部品は共通基盤の `ui/About.h`・`ui/UpdateCheck.h`（この製品は自分でヘッダーを描くので、ロゴの上に `AboutButton` を置く）。製品の中に通信や JSON の処理を作らない。
 - テスト: `tests/ui/ModUiTests.cpp` の「About」（版が CMake の版、開発ビルドは Release と名乗らない、開いただけ・描いただけでは通信しない、公開情報の判定、確認中に閉じても安全、状態を変えない）。実際の URL の取得は、公開情報が未公開なので確かめていない（自動テストは取得の関数を差し替える）。

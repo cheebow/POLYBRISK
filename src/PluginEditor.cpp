@@ -326,24 +326,18 @@ void PolyBriskAudioProcessorEditor::Content::paint (juce::Graphics& g)
     g.setFont (font (22.0f, true));
     g.drawText ("POLYBRISK", 56, 0, 150, headerHeight, juce::Justification::centredLeft);
 
-    // 開発用のビルド (POLYBRISK Dev) と試用版: 正式版と見分けられるように、ロゴの横に印を出す (D-078、Kit D-119)
-    juce::String mark;
+    // 開発用のビルド (POLYBRISK Dev): 正式版と見分けられるように、ロゴの横に DEV の印を出す (D-078)。
+    // 試用版 (Trial) と正式版は印を出さない (同じ上部のバー。種別は About に出る。D-097 の追記)
    #if defined (POLYBRISK_DEV_IDENTITY) && POLYBRISK_DEV_IDENTITY
-    mark = "DEV";
-   #endif
-
-    if (mark.isEmpty() && kit::buildKindFromString (CHEEBOW_BUILD_KIND) == kit::BuildKind::trial)
-        mark = "TRIAL";
-
-    if (mark.isNotEmpty())
     {
-        const juce::Rectangle<float> badge (166.0f, static_cast<float> (headerHeight) * 0.5f - 8.0f, mark.length() > 3 ? 40.0f : 32.0f, 16.0f);
+        const juce::Rectangle<float> badge (166.0f, static_cast<float> (headerHeight) * 0.5f - 8.0f, 32.0f, 16.0f);
         g.setColour (colours::cyan.withAlpha (0.18f));
         g.fillRoundedRectangle (badge, 4.0f);
         g.setColour (colours::cyan);
         g.setFont (font (10.0f, true));
-        g.drawText (mark, badge, juce::Justification::centred);
+        g.drawText ("DEV", badge, juce::Justification::centred);
     }
+   #endif
 }
 
 void PolyBriskAudioProcessorEditor::Content::resized()
@@ -354,7 +348,7 @@ void PolyBriskAudioProcessorEditor::Content::resized()
 void PolyBriskAudioProcessorEditor::layoutContent()
 {
     auto bounds = content.getLocalBounds();
-    logoButton.setBounds (8, 6, 154, headerHeight - 12);   // ロゴと製品名 (DEV・TRIAL の印の手前まで)
+    logoButton.setBounds (8, 6, 154, headerHeight - 12);   // ロゴと製品名 (DEV の印の手前まで)
     auto header = bounds.removeFromTop (headerHeight).reduced (10, 11);
     header.removeFromLeft (200);
 
