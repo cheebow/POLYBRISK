@@ -4,6 +4,8 @@
 #include "state/SafeFileFaults.h"
 
 #include <cerrno>
+#include <cmath>
+#include <limits>
 #include <map>
 
 /** プリセットの管理の「同じ操作 → 同じ結果」の記録 (互換性の基準)。
@@ -28,6 +30,46 @@ using polybrisk::PresetManager;
 using polybrisk::PresetSaveIntent;
 using polybrisk::PresetSaveResult;
 using polybrisk::test::TempFolder;
+
+/** x86_64 で、0.1.2 の基準 (arm64 で採ったもの) と最後の桁が違い得るパラメーター (D-084 と同じ種類の違い)。
+    arm64 のコンパイラーは範囲の変換 (start + (end - start) * p) に積和演算 (FMA) を使い、x86_64 は使わないため。
+    Rosetta 2 でこの記録に実際に出たものだけ (fx.drive.output: 基準 7.15256e-7、x86_64 は 0.0。D-096 (19))。 */
+bool isKnownX86RoundingId (const juce::String& parameterId) { return parameterId == ids::driveOutput; }
+
+/** 書き出した音色のファイルの 1 行 (    "id": 値,<CR>) を、ID と値に分ける。その形でなければ false。 */
+bool splitParameterLine (const juce::String& line, juce::String& parameterId, juce::String& value)
+{
+    const auto text = line.trimStart();
+    if (! text.startsWithChar ('"'))
+        return false;
+    const int close = text.indexOf (1, "\": ");
+    if (close < 0)
+        return false;
+    parameterId = text.substring (1, close);
+    value = text.substring (close + 3).upToFirstOccurrenceOf ("<CR>", false, false).trimEnd();
+    if (value.endsWithChar (','))
+        value = value.dropLastCharacters (1);
+    return value.isNotEmpty() && value.containsOnly ("0123456789+-.eE") && value.containsAnyOf ("0123456789");
+}
+
+/** 基準の行と今の行の違いが、丸めの差として許せるか: 同じ行の形・同じ ID で、ID が上の一覧にあり、値の差が、
+    そのパラメーターの範囲の端の大きいほうでの float の 1 ULP 以内 (観測した差は 0.4 ULP)。行のほかの部分は同じであること。 */
+bool differsOnlyByKnownRounding (const juce::String& want, const juce::String& got)
+{
+    juce::String wantId, wantValue, gotId, gotValue;
+    if (! splitParameterLine (want, wantId, wantValue) || ! splitParameterLine (got, gotId, gotValue))
+        return false;
+    if (wantId != gotId || ! isKnownX86RoundingId (wantId))
+        return false;
+    if (want.replace (wantValue, "#") != got.replace (gotValue, "#"))
+        return false;
+    const auto* definition = polybrisk::params::find (wantId);
+    if (definition == nullptr)
+        return false;
+    const float magnitude = std::max (std::abs (definition->min), std::abs (definition->max));
+    const double tolerance = static_cast<double> (std::nextafter (magnitude, std::numeric_limits<float>::infinity()) - magnitude);
+    return std::abs (wantValue.getDoubleValue() - gotValue.getDoubleValue()) <= tolerance;
+}
 
 class Recorder
 {
@@ -408,14 +450,35 @@ public:
             }
         }
 
+        // x86_64 だけ: 丸めの差として知られている行 (上の differsOnlyByKnownRounding) は、同じとして扱う。
+        // arm64 (基準を採ったアーキテクチャー) では、これまでどおり 1 バイトの違いも違い。基準は書き換えない。
         for (int i = 0; i < juce::jmax (want.size(), got.size()); ++i)
             if (want[i] != got[i])
             {
+               #if defined (__x86_64__)
+                if (differsOnlyByKnownRounding (want[i], got[i]))
+                    continue;
+               #endif
                 expect (false, "line " + juce::String (i + 1) + "\n  0.1.2: " + want[i] + "\n  now:   " + got[i]);
                 break;
             }
 
         expectEquals (got.size(), want.size());
+
+        beginTest ("The x86_64 rounding allowance accepts only the known parameter, within one ULP, on a line that is otherwise the same");
+        {
+            const juce::String base ("    \"fx.drive.output\": 7.15256e-7,<CR>");
+            expect (differsOnlyByKnownRounding (base, "    \"fx.drive.output\": 0.0,<CR>"), "the observed difference");
+            expect (differsOnlyByKnownRounding (base, "    \"fx.drive.output\": 0.0000019,<CR>"), "inside one ULP (1.9e-6 at 24 dB)");
+            expect (! differsOnlyByKnownRounding (base, "    \"fx.drive.output\": 0.00001,<CR>"), "outside one ULP");
+            expect (! differsOnlyByKnownRounding (base, "    \"fx.drive.output\": 1.0,<CR>"), "a different value");
+            expect (! differsOnlyByKnownRounding (base, "    \"fx.drive.output\": abc,<CR>"), "not a number");
+            expect (! differsOnlyByKnownRounding (base, "    \"fx.drive.tone\": 0.0,<CR>"), "another parameter in the place of this one");
+            expect (! differsOnlyByKnownRounding ("    \"output.gain\": 7.15256e-7,<CR>", "    \"output.gain\": 0.0,<CR>"), "a parameter that is not in the list");
+            expect (! differsOnlyByKnownRounding (base, "    \"fx.drive.output\": 0.0<CR>"), "the comma is missing");
+            expect (! differsOnlyByKnownRounding (base, "  \"fx.drive.output\": 0.0,<CR>"), "the indentation differs");
+            expect (! differsOnlyByKnownRounding ("current: id=[a]", "current: id=[b]"), "a line of another kind");
+        }
     }
 };
 
