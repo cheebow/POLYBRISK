@@ -12,7 +12,7 @@
     "Dynamic"
   ],
   "author": "POLYBRISK",
-  "description": "One key plays a power chord: root, fifth and a sub octave through tube drive. Harder hits drive it more, and each note bites and settles like a palm-muted guitar chord. For rock-flavoured dance pop.",
+  "description": "One key plays a power chord: root, fifth and a sub octave with a touch of tube drive. Each note bites and settles like a palm-muted guitar chord, and the fifth stays clear when you dig in. Turn up Drive for the dirt. For rock-flavoured dance pop.",
   "parameters": {
     "osc.a.enabled": true,
     "osc.a.wave": "Saw",
@@ -33,10 +33,10 @@
     "sub.wave": "Square",
     "filter.character": "Punch",
     "filter.mode": "LP24",
-    "filter.cutoff": 900,
+    "filter.cutoff": 1000,
     "filter.resonance": 8,
-    "filter.drive": 20,
-    "filter.envAmount": 20,
+    "filter.drive": 6,
+    "filter.envAmount": 24,
     "filter.keyTrack": 45,
     "filter.velocity": 30,
     "filterEnv.attack": 1,
@@ -51,11 +51,16 @@
     "modEnv1.decay": 140,
     "modEnv1.sustain": 0,
     "modEnv1.release": 100,
+    "transient.enabled": true,
+    "transient.mode": "Noise Burst",
+    "transient.amount": 22,
+    "transient.duration": 12,
+    "transient.noiseColor": 55,
     "fx.drive.enabled": true,
     "fx.drive.type": "Tube Saturation",
-    "fx.drive.drive": 38,
+    "fx.drive.drive": 16,
     "fx.drive.tone": 65,
-    "fx.drive.mix": 85,
+    "fx.drive.mix": 70,
     "fx.eq.enabled": true,
     "fx.eq.lowGain": 1,
     "fx.eq.midFreq": 1800,
@@ -89,8 +94,14 @@
       "mappings": [
         {
           "target": "fx.drive.drive",
-          "deltaMin": -0.25,
-          "deltaMax": 0.4,
+          "deltaMin": -0.15,
+          "deltaMax": 0.5,
+          "curve": "linear"
+        },
+        {
+          "target": "filter.drive",
+          "deltaMin": 0.0,
+          "deltaMax": 0.2,
           "curve": "linear"
         }
       ]
@@ -124,21 +135,14 @@
     {
       "source": "modEnv1",
       "dest": "filter.cutoff",
-      "amount": 0.2,
+      "amount": 0.24,
       "polarity": "unipolar",
       "enabled": true
     },
     {
       "source": "velocity",
       "dest": "fx.drive.drive",
-      "amount": 0.35,
-      "polarity": "unipolar",
-      "enabled": true
-    },
-    {
-      "source": "velocity",
-      "dest": "filter.drive",
-      "amount": 0.25,
+      "amount": 0.16,
       "polarity": "unipolar",
       "enabled": true
     },

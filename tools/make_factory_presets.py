@@ -2233,25 +2233,19 @@ preset("Breathing Saw", "SuperSAW", ["Warm", "Big", "Wide"],
                route("lfo2", "osc.a.detune", 0.08),
                route("lfo2", "fx.reverb.mix", -0.07)])
 
+# 0.2.0 の試聴: 「前の音 (Breathing Saw) と似てる」。ふつうの強さでもオクターブ上の層が聞こえ、弾いた瞬間の輪郭 (フィルターの
+# エンベロープと短いノイズ) がある、和音を刻む音にした。弱く弾くと狭く丸く、強く弾くと明るく広く (音量の差には頼らない)。
 preset("Touch Layer Saw", "SuperSAW", ["Bright", "Punchy", "Mix Ready"],
-       "Play softly for a single compact saw layer; hit harder and an octave layer, more detune and a breath of air come in. One patch that covers the verse and the chorus by touch alone.",
-       [macro("Bright", BRIGHT),
-        macro("Layer", ("osc.b.level", -0.15, 0.4)),
-        macro("Detune", ("osc.a.detune", -0.2, 0.3)),
-        macro("Room", ("fx.reverb.mix", -0.12, 0.3))],
-       osc("a", "SuperSAW", voices=5, detune=18, spread=60, mix=40, phase="Free"),
-       osc("b", "SuperSAW", octave=1, voices=5, detune=30, spread=100, level=8, mix=60, phase="Free"),
-       group("filter", character="Clean", mode="LP12", cutoff=4200, keyTrack=35, velocity=40),
-       group("amp", attack=2, decay=600, sustain=82, release=220, velocity=70),
-       group("noise", level=0, color=90),
-       fx("eq", lowGain=-3, midFreq=3200, midGain=1.5, highGain=2),
-       fx("imager", width=110, monoBass=True),
-       fx("reverb", type="Plate", decay=1.4, mix=12),
-       routes=[route("velocity", "osc.b.level", 0.5),
-               route("velocity", "osc.a.detune", 0.2),
-               route("velocity", "noise.level", 0.12),
-               route("velocity", "fx.imager.width", 0.12)])
-
+       "A chord saw with a clear front edge and an octave layer on top. Play softly and it is narrow and round; hit harder and it opens up, the octave comes forward and the stereo image widens. Verse and chorus from one patch, by touch alone.",
+       [macro("Bright", BRIGHT), macro("Layer", ("osc.b.level", -0.3, 0.35)), macro("Detune", ("osc.a.detune", -0.2, 0.3)), macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
+       osc("a", "SuperSAW", voices=5, detune=14, spread=40, mix=40, phase="Retrigger"),
+       osc("b", "SuperSAW", octave=1, voices=5, detune=24, spread=100, level=30, mix=60, phase="Free"),
+       group("filter", character="Clean", mode="LP12", cutoff=1700, resonance=10, envAmount=34, keyTrack=40, velocity=60),
+       group("filterEnv", attack=1, decay=190, sustain=32, release=180),
+       group("amp", attack=1, decay=420, sustain=74, release=190, velocity=45),
+       group("transient", enabled=True, mode="Noise Burst", amount=20, duration=9, noiseColor=85),
+       fx("eq", lowGain=-3, midFreq=2600, midGain=2, highGain=2.5), fx("imager", width=82, monoBass=True), fx("reverb", type="Plate", decay=1.1, mix=9),
+       routes=[route("velocity", "osc.b.level", 0.38), route("velocity", "osc.a.detune", 0.22), route("velocity", "fx.imager.width", 0.3), route("velocity", "fx.eq.highGain", 0.12)])
 preset("Offbeat Duck Saw", "SuperSAW", ["Bright", "Big", "Tight"],
        "Supersaw chords that duck on every beat and surge back on the offbeat, like a sidechain to the kick, with no Trance Gate involved. The filter opens as the level returns.",
        [macro("Bright", BRIGHT),
@@ -2451,28 +2445,23 @@ preset("Wheel Echo Stab", "Stab / Chord Hit", ["Warm", "Classic", "FX"],
                route("modWheel", "fx.delay.tone", -0.2)])
 
 # ----------------------------------------------------------------------------- Octave / Layered (パワーコード)
+# 0.2.0 の試聴: 「ちょっと歪みすぎ」。フィルターの Drive と FX の Drive の両方が初めから深く、ベロシティも両方を上げていた
+# (1 つの鍵が根音・5 度・サブの 3 音なので、和音では混変調で濁る)。ふつうに弾いたときは軽い歪みにし、ベロシティが上げるのは
+# FX の Drive だけにした。弾いた瞬間の強さは、フィルターの動きと短いノイズで作る。歪みは Drive のマクロで足す。
 preset("Power Fifth Stack", "Octave / Layered", ["Warm", "Big", "Aggressive"],
-       "One key plays a power chord: root, fifth and a sub octave through tube drive. Harder hits drive it more, and each note bites and settles like a palm-muted guitar chord. For rock-flavoured dance pop.",
-       [macro("Bright", ("filter.cutoff", -0.25, 0.25)),
-        macro("Drive", ("fx.drive.drive", -0.25, 0.4)),
-        macro("Fifth", ("osc.b.level", -0.5, 0.3)),
-        macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
+       "One key plays a power chord: root, fifth and a sub octave with a touch of tube drive. Each note bites and settles like a palm-muted guitar chord, and the fifth stays clear when you dig in. Turn up Drive for the dirt. For rock-flavoured dance pop.",
+       [macro("Bright", ("filter.cutoff", -0.25, 0.25)), macro("Drive", ("fx.drive.drive", -0.15, 0.5), ("filter.drive", 0.0, 0.2)), macro("Fifth", ("osc.b.level", -0.5, 0.3)), macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
        osc("a", "Saw", voices=3, detune=14, spread=50, phase="Retrigger"),
        osc("b", "Saw", semitone=7, voices=3, detune=12, spread=70, level=62, phase="Retrigger"),
        group("sub", level=45, octave="-1 Oct", wave="Square"),
-       group("filter", character="Punch", mode="LP24", cutoff=900, resonance=8, drive=20, envAmount=20, keyTrack=45, velocity=30),
+       group("filter", character="Punch", mode="LP24", cutoff=1000, resonance=8, drive=6, envAmount=24, keyTrack=45, velocity=30),
        group("filterEnv", attack=1, decay=260, sustain=40, release=180),
        group("amp", attack=1, decay=500, sustain=80, release=160),
        group("modEnv1", attack=0.5, decay=140, sustain=0, release=100),
-       fx("drive", type="Tube Saturation", drive=38, tone=65, mix=85),
-       fx("eq", lowGain=1, midFreq=1800, midGain=2, highGain=-1),
-       fx("imager", width=110, monoBass=True),
-       fx("reverb", type="Room", decay=0.8, mix=9),
-       routes=[route("modEnv1", "filter.cutoff", 0.2),
-               route("velocity", "fx.drive.drive", 0.35),
-               route("velocity", "filter.drive", 0.25),
-               route("aftertouch", "osc.b.level", 0.3)])
-
+       group("transient", enabled=True, mode="Noise Burst", amount=22, duration=12, noiseColor=55),
+       fx("drive", type="Tube Saturation", drive=16, tone=65, mix=70),
+       fx("eq", lowGain=1, midFreq=1800, midGain=2, highGain=-1), fx("imager", width=110, monoBass=True), fx("reverb", type="Room", decay=0.8, mix=9),
+       routes=[route("modEnv1", "filter.cutoff", 0.24), route("velocity", "fx.drive.drive", 0.16), route("aftertouch", "osc.b.level", 0.3)])
 preset("Arena Power Chord", "Octave / Layered", ["Bright", "Big", "Wide"],
        "A huge supersaw power chord: root and fifth with an octave of sub, wide and sustained. The mod wheel pushes it over the top with more drive, detune and brightness for the last chorus.",
        [macro("Bright", BRIGHT),
