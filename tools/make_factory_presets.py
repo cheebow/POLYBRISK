@@ -2233,19 +2233,21 @@ preset("Breathing Saw", "SuperSAW", ["Warm", "Big", "Wide"],
                route("lfo2", "osc.a.detune", 0.08),
                route("lfo2", "fx.reverb.mix", -0.07)])
 
-# 0.2.0 の試聴: 「前の音 (Breathing Saw) と似てる」。ふつうの強さでもオクターブ上の層が聞こえ、弾いた瞬間の輪郭 (フィルターの
-# エンベロープと短いノイズ) がある、和音を刻む音にした。弱く弾くと狭く丸く、強く弾くと明るく広く (音量の差には頼らない)。
+# 0.2.0 の試聴: 「前の音 (Breathing Saw) と似てる」。1 回目の修正案は「あまり変化がわからない」(同じ持続する SuperSAW の型のままだった)。
+# 型を変えた: 下の層は細い Saw (狭く、近い)、上の層は 1 オクターブ上の広い SuperSAW。フィルターが弾くたびに大きく開いて閉じるので、
+# 和音を刻むと 1 打ずつ輪郭が立つ。弱く弾くと下の層だけの丸い音、強く弾くと上の層が前に出て、明るく左右に広がる。
 preset("Touch Layer Saw", "SuperSAW", ["Bright", "Punchy", "Mix Ready"],
-       "A chord saw with a clear front edge and an octave layer on top. Play softly and it is narrow and round; hit harder and it opens up, the octave comes forward and the stereo image widens. Verse and chorus from one patch, by touch alone.",
-       [macro("Bright", BRIGHT), macro("Layer", ("osc.b.level", -0.3, 0.35)), macro("Detune", ("osc.a.detune", -0.2, 0.3)), macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
-       osc("a", "SuperSAW", voices=5, detune=14, spread=40, mix=40, phase="Retrigger"),
-       osc("b", "SuperSAW", octave=1, voices=5, detune=24, spread=100, level=30, mix=60, phase="Free"),
-       group("filter", character="Clean", mode="LP12", cutoff=1700, resonance=10, envAmount=34, keyTrack=40, velocity=60),
-       group("filterEnv", attack=1, decay=190, sustain=32, release=180),
-       group("amp", attack=1, decay=420, sustain=74, release=190, velocity=45),
-       group("transient", enabled=True, mode="Noise Burst", amount=20, duration=9, noiseColor=85),
-       fx("eq", lowGain=-3, midFreq=2600, midGain=2, highGain=2.5), fx("imager", width=82, monoBass=True), fx("reverb", type="Plate", decay=1.1, mix=9),
-       routes=[route("velocity", "osc.b.level", 0.38), route("velocity", "osc.a.detune", 0.22), route("velocity", "fx.imager.width", 0.3), route("velocity", "fx.eq.highGain", 0.12)])
+       "A chord saw in two layers that you play with your touch. Soft notes are a narrow, round saw; hit harder and a wide octave layer jumps out on top while the filter snaps open on every note. Verse and chorus from one patch.",
+       [macro("Bright", BRIGHT), macro("Layer", ("osc.b.level", -0.4, 0.15)), macro("Detune", ("osc.b.detune", -0.25, 0.3)), macro("Room", ("fx.reverb.mix", -0.1, 0.3))],
+       osc("a", "Saw", voices=3, detune=8, spread=25, phase="Retrigger"),
+       osc("b", "SuperSAW", octave=1, voices=7, detune=34, spread=100, level=40, mix=70, phase="Free"),
+       group("filter", character="Clean", mode="LP24", cutoff=750, resonance=14, envAmount=55, keyTrack=45, velocity=75),
+       group("filterEnv", attack=1, decay=260, sustain=34, release=200),
+       group("amp", attack=1, decay=380, sustain=66, release=180, velocity=18),
+       group("transient", enabled=True, mode="Noise Burst", amount=14, duration=9, noiseColor=85),
+       fx("chorus", type="Wide", rate=0.5, depth=30, mix=14),
+       fx("eq", lowGain=-3, midFreq=2400, midGain=2.5, highGain=3), fx("imager", width=70, monoBass=True), fx("reverb", type="Plate", decay=1.0, mix=8),
+       routes=[route("velocity", "osc.b.level", 0.45), route("velocity", "osc.b.detune", 0.2), route("velocity", "fx.imager.width", 0.45), route("velocity", "fx.eq.highGain", 0.15)])
 preset("Offbeat Duck Saw", "SuperSAW", ["Bright", "Big", "Tight"],
        "Supersaw chords that duck on every beat and surge back on the offbeat, like a sidechain to the kick, with no Trance Gate involved. The filter opens as the level returns.",
        [macro("Bright", BRIGHT),
