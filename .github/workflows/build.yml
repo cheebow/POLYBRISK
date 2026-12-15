@@ -8,18 +8,24 @@ name: build
 
 # 実行するのは、枝への push と、fork からの pull request (このリポジトリーの枝からの pull request は、その push で既にビルドされる)。
 # ビルドが読まない文書だけの変更では実行しない: docs/ と、最上位の Markdown (テストが読む docs/PARAMETER_IDS.md は除く)。
-# それ以外 (ソース、CMake、スクリプト、ワークフロー、site/ など) の変更では実行する。手動の実行 (workflow_dispatch) は常にできる。
+# site/ (前の URL からの転送のページと、ガイド・README が使う画像。ビルドは読まない。公開は pages.yml) と
+# licenses/ (第三者のライセンスの全文) だけの変更でも実行しない。
+# それ以外 (ソース、CMake、スクリプト、ワークフロー、ビルドが使う画像やリソース) の変更では実行する。タグの push と、手動の実行 (workflow_dispatch) は常に実行する。
 on:
   push:
     paths:
       - "**"
       - "!docs/**"
+      - "!site/**"
+      - "!licenses/**"
       - "!*.md"
       - "docs/PARAMETER_IDS.md"
   pull_request:
     paths:
       - "**"
       - "!docs/**"
+      - "!site/**"
+      - "!licenses/**"
       - "!*.md"
       - "docs/PARAMETER_IDS.md"
   workflow_dispatch:
