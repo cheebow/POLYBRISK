@@ -4,6 +4,7 @@
 #include "state/Parameters.h"
 #include "state/StateSerializer.h"
 
+#include <bit>
 #include <utility>
 
 namespace
@@ -164,7 +165,6 @@ PolyBriskAudioProcessor::PolyBriskAudioProcessor (const juce::File& presetRoot)
     for (size_t m = 0; m < index.macros.size(); ++m)
     {
         index.macros[m] = at (ids::macros[m]);
-        pendingMacroValue[m].store (-1.0f);
         macroEffectiveForUi[m].store (0.5f);
     }
 
@@ -202,7 +202,7 @@ PolyBriskAudioProcessor::PolyBriskAudioProcessor (const juce::File& presetRoot)
     {
         arpResetRequested.store (true);
         parametersTouched.store (false);
-        discardStaleAudioThreadResults();
+        startNewSoundGeneration();
     };
     pushMacroSnapshot();
 
@@ -258,32 +258,23 @@ bool PolyBriskAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts
 // ---------------------------------------------------------------------------
 void PolyBriskAudioProcessor::pushMacroSnapshot()
 {
-    const auto snapshot = meta.buildSnapshot();   // ここで組み立て、ロック中はコピーだけ
-    const auto pattern = meta.getGatePattern();
-    const auto routes = meta.buildRouteTable();
-
-    {
-        const juce::SpinLock::ScopedLockType sl (snapshotLock);
-        pendingSnapshot = snapshot;
-        pendingGatePattern = pattern;
-        pendingRoutes = routes;
-    }
-
-    snapshotDirty.store (true);
+    // 別々のスレッドの変更が、古い内容をあとから渡さないように、組み立てから渡すまでを直列にする
+    const juce::ScopedLock sl (publishLock);
+    settingsForAudio.publish ({ soundGeneration.load(), meta.buildSnapshot(), meta.getGatePattern(), meta.buildRouteTable() });
 }
 
 void PolyBriskAudioProcessor::beginMidiLearn (int macroIndex) noexcept
 {
-    learnTarget.store (macroIndex >= 0 && macroIndex < polybrisk::macro::numMacros ? macroIndex : -1);
+    learnTarget.store (macroIndex >= 0 && macroIndex < polybrisk::macro::numMacros
+                           ? tagged (soundGeneration.load(), static_cast<juce::uint32> (macroIndex)) : nothing);
 }
 
-void PolyBriskAudioProcessor::discardStaleAudioThreadResults() noexcept
+void PolyBriskAudioProcessor::startNewSoundGeneration()
 {
-    for (auto& value : pendingMacroValue)
-        value.store (-1.0f);
-
-    learnResult.store (-1);
-    macroCcResetRequested.store (true);
+    // 前の音色で受けた結果は、これで無効になる。今まさに前の設定で処理しているブロックが、あとから書き込むものも同じ (D-101)。
+    // 新しい世代の設定を受け取ったオーディオスレッドは、CC で動かしたマクロの値より、読み込んだ値を優先する
+    ++soundGeneration;
+    pushMacroSnapshot();
 
     // 音色全体の適用が終わったところで呼ばれる (プリセットの読込、状態の復元。どちらも状態のロックの中):
     // ここで立てるので、オーディオスレッドがこの印を見たブロックは、入れ替えたあとの値を読む (D-082)
@@ -302,13 +293,16 @@ void PolyBriskAudioProcessor::syncFromAudioThread()
     // 入れ替えの前に受けた値を、入れ替えたあとの音色へ書き込まないようにする
     const juce::ScopedLock sl (presets.getStateLock());
 
+    // 世代はこのロックの中でしか進まない。前の音色の設定で処理したブロックの結果は、ここで捨てる (D-101)
+    const auto generation = soundGeneration.load();
+
     for (size_t m = 0; m < pendingMacroValue.size(); ++m)
     {
-        const float value = pendingMacroValue[m].exchange (-1.0f);
+        const auto value = pendingMacroValue[m].exchange (nothing);
 
-        if (value >= 0.0f)
+        if (generationOf (value) == generation)
             if (auto* parameter = apvts.getParameter (polybrisk::params::id::macros[m]))
-                parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 (std::bit_cast<float> (payloadOf (value))));
     }
 
     notifications.valuesEdited();   // このあとに音色全体が入れ替わったら、この通知はホストへ渡さない
@@ -317,10 +311,10 @@ void PolyBriskAudioProcessor::syncFromAudioThread()
     if (parametersTouched.exchange (false))
         meta.setDirty (true);
 
-    const int learned = learnResult.exchange (-1);
+    const auto learned = learnResult.exchange (nothing);
 
-    if (learned >= 0)
-        meta.setMacroCc (learned >> 8, learned & 0xff);
+    if (generationOf (learned) == generation)
+        meta.setMacroCc (static_cast<int> (payloadOf (learned) >> 8), static_cast<int> (payloadOf (learned) & 0xff));
 }
 
 float PolyBriskAudioProcessor::getEffectiveValue (int parameterIndex) const noexcept
@@ -338,19 +332,12 @@ void PolyBriskAudioProcessor::readBaseValues (int numSamples) noexcept
 {
     namespace macro = polybrisk::macro;
 
-    // 新しいマクロ設定があれば取り込む。取れなければ次のブロックに回す (待たない)。
-    if (snapshotDirty.load (std::memory_order_acquire))
-    {
-        const juce::SpinLock::ScopedTryLockType tryLock (snapshotLock);
+    // 新しい設定があれば受け取る (待たない)。音色が入れ替わっていたら、前の音色で CC が動かした値は使わない
+    const auto previousGeneration = active.generation;
 
-        if (tryLock.isLocked())
-        {
-            activeSnapshot = pendingSnapshot;
-            activeGatePattern = pendingGatePattern;
-            activeRoutes = pendingRoutes;
-            snapshotDirty.store (false, std::memory_order_release);
-        }
-    }
+    if (settingsForAudio.take (active) && active.generation != previousGeneration)
+        for (auto& runtime : macroRuntime)
+            runtime.ccActive = false;
 
     // Base 値 (このブロックのあいだ、同じ値を使う)
     for (size_t i = 0; i < rawValues.size(); ++i)
@@ -360,10 +347,6 @@ void PolyBriskAudioProcessor::readBaseValues (int numSamples) noexcept
     const float smoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (std::max (1, numSamples))
                                                                 / (macroSmoothingSeconds * currentSampleRate)));
     auto& macroValues = macroBase;
-
-    if (macroCcResetRequested.exchange (false, std::memory_order_relaxed))
-        for (auto& runtime : macroRuntime)
-            runtime.ccActive = false;   // 音色を入れ替えた: 前の音色で CC が動かした値は使わない
 
     for (size_t m = 0; m < macroValues.size(); ++m)
     {
@@ -410,9 +393,9 @@ void PolyBriskAudioProcessor::computeEffectiveValues (const polybrisk::mod::Glob
     }
 
     // Effective = clamp (Base + Σ delta)。正規化空間で合成してから実値へ戻す (SPEC §10.2)
-    for (int e = 0; e < activeSnapshot.numEntries; ++e)
+    for (int e = 0; e < active.macros.numEntries; ++e)
     {
-        const auto& entry = activeSnapshot.entries[static_cast<size_t> (e)];
+        const auto& entry = active.macros.entries[static_cast<size_t> (e)];
         const int target = entry.parameterIndex;
 
         if (target < 0 || target >= static_cast<int> (rawValues.size()))
@@ -421,15 +404,15 @@ void PolyBriskAudioProcessor::computeEffectiveValues (const polybrisk::mod::Glob
         // 同じパラメーターへの最初の割当のところで、全割当の合計をまとめて計算する
         bool first = true;
         for (int previous = 0; previous < e; ++previous)
-            first = first && activeSnapshot.entries[static_cast<size_t> (previous)].parameterIndex != target;
+            first = first && active.macros.entries[static_cast<size_t> (previous)].parameterIndex != target;
 
         if (! first)
             continue;
 
         float sum = 0.0f;
-        for (int other = e; other < activeSnapshot.numEntries; ++other)
+        for (int other = e; other < active.macros.numEntries; ++other)
         {
-            const auto& o = activeSnapshot.entries[static_cast<size_t> (other)];
+            const auto& o = active.macros.entries[static_cast<size_t> (other)];
             if (o.parameterIndex == target)
                 sum += macro::delta (o, macroValues[static_cast<size_t> (o.macroIndex)]);
         }
@@ -550,7 +533,7 @@ polybrisk::EngineParams PolyBriskAudioProcessor::makeEngineParams() const noexce
     p.lfo.toAmp = v (index.lfoAmp) * 0.01f;
 
     // Mod Matrix (D-096)
-    p.mod.routes = activeRoutes;
+    p.mod.routes = active.routes;
     p.mod.lfo2.wave = static_cast<polybrisk::LfoWave> (asInt (index.lfo2Wave));
     p.mod.lfo2.sync = on (index.lfo2Sync);
     p.mod.lfo2.rateHz = v (index.lfo2Rate);
@@ -630,7 +613,7 @@ polybrisk::EngineParams PolyBriskAudioProcessor::makeEngineParams() const noexce
     p.gate.restartOnNote = asInt (index.gateRestart) == 1;
     p.gate.stereo = on (index.gateStereo);
     p.gate.width = v (index.gateWidth) * 0.01f;
-    p.gate.pattern = activeGatePattern;
+    p.gate.pattern = active.gatePattern;
 
     p.arp.enabled = on (index.arpEnabled);
     p.arp.mode = static_cast<polybrisk::ArpMode> (asInt (index.arpMode));
@@ -699,25 +682,26 @@ void PolyBriskAudioProcessor::handleMidiMessage (const juce::MidiMessage& messag
         else if (polybrisk::macro::isAssignableCc (controller))
         {
             // MIDI Learn 待ちなら、この CC を対象のマクロへ割り当てる (反映はメッセージスレッド)
-            const int target = learnTarget.load (std::memory_order_relaxed);
+            // このブロックの音色より新しい音色で始めた Learn は、次のブロックに任せる。受けるあいだに取り消されたか、
+            // 始め直されたら、それも消さない (D-101)
+            auto target = learnTarget.load();
 
-            if (target >= 0)
+            if (target != nothing && generationOf (target) <= active.generation && learnTarget.compare_exchange_strong (target, nothing))
             {
-                learnResult.store ((target << 8) | controller);
-                learnTarget.store (-1);
-                activeSnapshot.cc[static_cast<size_t> (target)] = controller;   // すぐ効くよう手元の設定にも入れる
+                learnResult.store (tagged (active.generation, (payloadOf (target) << 8) | static_cast<juce::uint32> (controller)));
+                active.macros.cc[payloadOf (target)] = controller;      // すぐ効くよう手元の設定にも入れる
             }
 
-            for (size_t m = 0; m < activeSnapshot.cc.size(); ++m)
+            for (size_t m = 0; m < active.macros.cc.size(); ++m)
             {
-                if (activeSnapshot.cc[m] != controller)
+                if (active.macros.cc[m] != controller)
                     continue;
 
                 auto& runtime = macroRuntime[m];
                 runtime.ccValue = static_cast<float> (value) / 127.0f;
                 runtime.rawAtCc = rawValues[static_cast<size_t> (index.macros[m])]->load (std::memory_order_relaxed);
                 runtime.ccActive = true;
-                pendingMacroValue[m].store (runtime.ccValue * 100.0f);
+                pendingMacroValue[m].store (tagged (active.generation, std::bit_cast<juce::uint32> (runtime.ccValue * 100.0f)));
             }
         }
     }
@@ -1098,7 +1082,7 @@ void PolyBriskAudioProcessor::setStateInformation (const void* data, int sizeInB
         // 復元の前にオーディオスレッドが受けた結果は、復元した音色には適用しない
         parametersTouched.store (false);
         arpResetRequested.store (true);
-        discardStaleAudioThreadResults();
+        startNewSoundGeneration();
 
         // プロジェクトと一緒に来た音色は、いまフォルダーにある同じプリセットのファイルと同じとは限らない:
         // 「このインスタンスが読み込んだ版」としては扱わない (そのファイルへの保存は、確認を取ってから。LEGACY-005)

@@ -286,6 +286,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/state/PresetTests.cpp
         tests/state/SafeFileTests.cpp
         tests/state/StateSafetyTests.cpp
+        tests/state/SoundGenerationTests.cpp
         tests/state/StateTests.cpp
         tests/state/ParameterRegistryTests.cpp
         tests/tools/RenderToolTests.cpp

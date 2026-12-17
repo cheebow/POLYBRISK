@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "state/LatestValue.h"
 #include "state/MacroEngine.h"
 #include "state/MetaState.h"
 #include "state/PresetManager.h"
@@ -95,8 +96,8 @@ public:
 
     /** MIDI Learn: 次に届いた割当可能な CC を、指定したマクロ (0..3) に割り当てる。 */
     void beginMidiLearn (int macroIndex) noexcept;
-    void cancelMidiLearn() noexcept { learnTarget.store (-1); }
-    int getMidiLearnTarget() const noexcept { return learnTarget.load(); }
+    void cancelMidiLearn() noexcept { learnTarget.store (nothing); }
+    int getMidiLearnTarget() const noexcept { const auto t = learnTarget.load(); return t == nothing ? -1 : static_cast<int> (payloadOf (t)); }
 
     /** テスト用: 音色を入れ替えた直後の、無音時のスムージングの始め直し (D-082) を止める。
         止めると、0.1.0 と同じ動作になる (比較のための基準)。 */
@@ -135,7 +136,7 @@ private:
     int takeUiKeys (int numSamples) noexcept;                       // オーディオスレッド: このブロックで処理する分を並べる
     void noteForKeyboardDisplay (const juce::MidiMessageMetadata& metadata) noexcept;   // オーディオスレッド
     void showExternalNotesOnKeyboard();                             // メッセージスレッド
-    void discardStaleAudioThreadResults() noexcept;                 // 音色全体を入れ替えたとき
+    void startNewSoundGeneration();                                // 音色全体を入れ替えたとき
 
     void pushMacroSnapshot();
     void handleMidiMessage (const juce::MidiMessage& message) noexcept;
@@ -178,7 +179,6 @@ private:
     std::atomic<float> midiPitchBend { 0.0f }, midiModWheel { 0.0f };         // 外部 MIDI の値 (表示用)
     std::atomic<bool> midiPitchBendDirty { false }, midiModWheelDirty { false };
     std::atomic<bool> arpResetRequested { false };  // プリセット切替・状態復元の後、オーディオスレッドで処理する
-    std::atomic<bool> macroCcResetRequested { false };  // 同上: CC で動かしたマクロの値より、読み込んだ値を優先する
 
     // 同上 (D-082): 音色全体を入れ替え終えた。次のブロックの先頭で、無音なら、スムージングを新しい音色の値から始め直す。
     // 鳴っていれば、この要求は捨てる (これまでどおりスムージングで移る)
@@ -227,15 +227,27 @@ private:
 
     Index index {};
 
-    // --- マクロ: メッセージスレッド → オーディオスレッドの受け渡し (オーディオ側は try-lock のみ) ---
-    juce::SpinLock snapshotLock;
-    polybrisk::macro::Snapshot pendingSnapshot;     // snapshotLock で保護
-    polybrisk::GatePattern pendingGatePattern;      // snapshotLock で保護
-    polybrisk::mod::RouteTable pendingRoutes;       // snapshotLock で保護
-    polybrisk::mod::RouteTable activeRoutes;        // オーディオスレッド専用
-    std::atomic<bool> snapshotDirty { false };
-    polybrisk::macro::Snapshot activeSnapshot;      // オーディオスレッド専用
-    polybrisk::GatePattern activeGatePattern;       // オーディオスレッド専用
+    // --- 音色の世代 (D-101) ---
+    // 音色全体を入れ替えるたびに 1 つ進む (状態のロックの中)。オーディオスレッドは、設定と一緒に受け取った世代で 1 ブロックを
+    // 処理し、その結果 (CC のマクロの値、MIDI Learn) に世代を付けて返す。今の世代でない結果は、どの音色にも書き込まない
+    std::atomic<juce::uint32> soundGeneration { 1 };
+    static constexpr juce::uint64 nothing = 0;      // 世代は 1 から始まるので、付けた値が 0 になることはない
+    static constexpr juce::uint64 tagged (juce::uint32 generation, juce::uint32 payload) noexcept { return (static_cast<juce::uint64> (generation) << 32) | payload; }
+    static constexpr juce::uint32 generationOf (juce::uint64 value) noexcept { return static_cast<juce::uint32> (value >> 32); }
+    static constexpr juce::uint32 payloadOf (juce::uint64 value) noexcept { return static_cast<juce::uint32> (value & 0xffffffffu); }
+
+    // --- マクロ: メッセージスレッド → オーディオスレッドの受け渡し (オーディオ側は待たず、必ず最新を受け取る) ---
+    struct SoundSettings
+    {
+        juce::uint32 generation = 0;
+        polybrisk::macro::Snapshot macros;
+        polybrisk::GatePattern gatePattern;
+        polybrisk::mod::RouteTable routes;
+    };
+
+    juce::CriticalSection publishLock;              // 設定を組み立ててから渡すまでを直列にする (オーディオスレッドは取らない)
+    polybrisk::LatestValue<SoundSettings> settingsForAudio;
+    SoundSettings active;                           // オーディオスレッド専用
 
     struct MacroRuntime
     {
@@ -251,9 +263,10 @@ private:
     std::array<std::atomic<float>, polybrisk::macro::numMacros> macroEffectiveForUi;
 
     // --- オーディオスレッド → メッセージスレッド ---
-    std::array<std::atomic<float>, polybrisk::macro::numMacros> pendingMacroValue;  // % (負 = なし)
-    std::atomic<int> learnTarget { -1 };
-    std::atomic<int> learnResult { -1 };    // (macro << 8) | cc
+    // どれも世代つき (tagged。nothing = なし)
+    std::array<std::atomic<juce::uint64>, polybrisk::macro::numMacros> pendingMacroValue {};  // % (float のビット)
+    std::atomic<juce::uint64> learnTarget { nothing };      // マクロの番号。世代は、Learn を始めたときのもの
+    std::atomic<juce::uint64> learnResult { nothing };      // (macro << 8) | cc
 
     std::atomic<int> gateStepForUi { -1 };
     std::array<std::atomic<float>, 2> outputPeak {};    // 出力メーター用 (D-071)。画面が読むまでの最大値を持つ
