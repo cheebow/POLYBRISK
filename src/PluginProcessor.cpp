@@ -2,6 +2,7 @@
 
 #include "PluginEditor.h"
 #include "state/Parameters.h"
+#include "state/PeakHold.h"
 #include "state/StateSerializer.h"
 
 #include <bit>
@@ -1033,16 +1034,9 @@ void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
 
     gateStepForUi.store (engine.getGateStep(), std::memory_order_relaxed);
 
-    // 出力メーター: このブロックのピークを、画面が次に読むまでの最大値として残す (確保・ロックなし)。
-    // 書くのはオーディオスレッドだけなので、読んでから書くまでのあいだに画面が値を取り出して 0 に戻しても、
-    // このブロックのピークは失われない (読んだ値より大きければ必ず書く。大きくなければ、画面が取り出した値に含まれている)
+    // 出力メーター: このブロックのピークを、画面が次に読むまでの最大値として残す (確保・ロック・待ちなし。state/PeakHold.h)
     for (size_t ch = 0; ch < 2; ++ch)
-    {
-        const float blockPeak = buffer.getMagnitude (static_cast<int> (ch), 0, numSamples);
-
-        if (blockPeak > outputPeak[ch].load (std::memory_order_relaxed))
-            outputPeak[ch].store (blockPeak, std::memory_order_relaxed);
-    }
+        polybrisk::raisePeak (outputPeak[ch], buffer.getMagnitude (static_cast<int> (ch), 0, numSamples));
 }
 
 juce::AudioProcessorEditor* PolyBriskAudioProcessor::createEditor()

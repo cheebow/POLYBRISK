@@ -282,6 +282,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/state/ModMatrixStateTests.cpp
         tests/state/NumberTextTests.cpp
         tests/state/PresetGuardTests.cpp
+        tests/state/PeakHoldTests.cpp
         tests/state/PresetScenarioTests.cpp
         tests/state/PresetTests.cpp
         tests/state/SafeFileTests.cpp
