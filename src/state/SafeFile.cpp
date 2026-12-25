@@ -4,11 +4,7 @@
  #include "state/SafeFileFaults.h"
 #endif
 
-#include <algorithm>
-#include <mutex>
-#include <thread>
-#include <vector>
-#include <sys/stat.h>
+#include <cstdio>
 
 namespace polybrisk::files
 {
@@ -34,67 +30,14 @@ void beforePublish ([[maybe_unused]] const juce::File& target)
    #endif
 }
 
-/** 持っている FolderLock (フォルダーの装置と inode、取ったスレッド)。協調的な新規作成を許すかの判断に使う。 */
-struct HeldFolder
-{
-    const void* owner;
-    dev_t device;
-    ino_t inode;
-    std::thread::id thread;
-};
-
-std::mutex& heldMutex()                 { static std::mutex m; return m; }
-std::vector<HeldFolder>& heldFolders()  { static std::vector<HeldFolder> v; return v; }
-
-bool identityOf (const juce::File& folder, dev_t& device, ino_t& inode)
-{
-    struct stat st;
-
-    if (::stat (folder.getFullPathName().toRawUTF8(), &st) != 0)
-        return false;
-
-    device = st.st_dev;
-    inode = st.st_ino;
-    return true;
-}
-
-/** target の上のフォルダー (親から根まで) のどれかの FolderLock を、このスレッドが持っているか。
-    POLYBRISK のロックは root (".lock") に掛け、ファイルはその下 (Presets/User) に書くので、親だけでなく上をたどる。 */
-bool lockedAboveByThisThread (const juce::File& target)
-{
-    const auto me = std::this_thread::get_id();
-    const std::lock_guard<std::mutex> guard (heldMutex());
-    bool holdsAny = false;
-
-    for (const auto& held : heldFolders())
-        holdsAny = holdsAny || held.thread == me;
-
-    if (! holdsAny)
-        return false;
-
-    for (auto folder = target.getParentDirectory();;)
-    {
-        dev_t device = 0;
-        ino_t inode = 0;
-
-        if (identityOf (folder, device, inode))
-            for (const auto& held : heldFolders())
-                if (held.thread == me && held.device == device && held.inode == inode)
-                    return true;
-
-        const auto parent = folder.getParentDirectory();
-
-        if (parent.getFullPathName() == folder.getFullPathName())
-            return false;
-
-        folder = parent;
-    }
-}
-
-/** 協調的な方式 (空のファイルで名前を確保して移す) は、ほかの書き手を締め出すロックがあるときだけ (Kit の前提) */
+/** 協調的な方式 (空のファイルで名前を確保して移す) は、ほかの書き手を締め出すロックがあるときだけ (Kit の前提)。
+    target の上のフォルダー (親から根まで) のどれかの FolderLock を、このスレッドが持っているかは、Kit が答える
+    (thisThreadHoldsFolderLockOver。フォルダーはファイルそのもので比べる: POSIX は装置と inode、Windows はボリュームと
+    128 ビットのファイル ID)。POLYBRISK のロックは root (".lock") に掛け、ファイルはその下 (Presets/User) に書く。
+    以前はここで stat(2) を使って同じことを調べていた (POSIX 専用で、Windows では UTF-8 のパスを正しく扱えない。M11.1-4b) */
 kit::NewFileGuarantee guaranteeFor (const juce::File& target)
 {
-    return lockedAboveByThisThread (target) ? kit::NewFileGuarantee::cooperative : kit::NewFileGuarantee::atomic;
+    return kit::thisThreadHoldsFolderLockOver (pathOf (target)) ? kit::NewFileGuarantee::cooperative : kit::NewFileGuarantee::atomic;
 }
 
 PublishResult notWritten()      { return { PublishResult::Status::failed, "The file could not be written." }; }
@@ -244,6 +187,21 @@ PublishResult moveFileAsNew (const juce::File& from, const juce::File& to)
     return toldAsNew (kit::moveFileAsNew (pathOf (from), pathOf (to), guaranteeFor (to)), to);
 }
 
+bool sameFile (const juce::File& a, const juce::File& b)
+{
+    return stampOf (a).sameFileAs (stampOf (b));
+}
+
+bool changeSpelling (const juce::File& from, const juce::File& to)
+{
+   #if JUCE_WINDOWS
+    // UTF-16 のまま渡す (char の rename は、パスを ANSI のコードページとして読む: 日本語の名前が壊れる)
+    return ::_wrename (from.getFullPathName().toWideCharPointer(), to.getFullPathName().toWideCharPointer()) == 0;
+   #else
+    return std::rename (from.getFullPathName().toRawUTF8(), to.getFullPathName().toRawUTF8()) == 0;
+   #endif
+}
+
 //==============================================================================
 FolderLock::FolderLock (const juce::File& folder, const juce::String& what)
 {
@@ -260,17 +218,7 @@ FolderLock::FolderLock (const juce::File& folder, const juce::String& what)
 
     if (lock->held())
     {
-        held = true;
-
-        // フォルダーを調べられなければ登録しない (その下の新規作成は atomic になる: 安全側)
-        dev_t device = 0;
-        ino_t inode = 0;
-
-        if (identityOf (folder, device, inode))
-        {
-            const std::lock_guard<std::mutex> guard (heldMutex());
-            heldFolders().push_back ({ this, device, inode, std::this_thread::get_id() });
-        }
+        held = true;    // 協調的な新規作成の許可 (このフォルダーとスレッドの組) は、Kit のロックが覚えている
 
        #if POLYBRISK_FILE_FAULTS
         if (fileFaults().whileFolderLocked)
@@ -314,18 +262,18 @@ FolderLock::FolderLock (const juce::File& folder, const juce::String& what)
     lock.reset();
 }
 
-FolderLock::~FolderLock()
-{
-    // 協調的な新規作成の許可を先に取り消してから、Kit のロックが flock を放す。".lock" は残る
-    const std::lock_guard<std::mutex> guard (heldMutex());
-    auto& all = heldFolders();
-    all.erase (std::remove_if (all.begin(), all.end(), [this] (const HeldFolder& h) { return h.owner == this; }), all.end());
-}
+FolderLock::~FolderLock() = default;    // Kit のロックが、協調的な新規作成の許可を取り消し、ロックを放す。".lock" は残る
 
 //==============================================================================
 #if POLYBRISK_FILE_FAULTS
 // 製品のバイナリーに注入口がないことの確認 (tests/no_file_faults.sh) が、これを探す
+#if defined (_MSC_VER)
+ // MSVC には __attribute__ ((used)) がない: リンカーに、使われていなくても残すよう頼む
+ extern "C" const char polybriskFileFaultsMarker[] = "polybrisk-file-faults-built-in";
+ #pragma comment (linker, "/include:polybriskFileFaultsMarker")
+#else
 extern "C" __attribute__ ((used)) const char polybriskFileFaultsMarker[] = "polybrisk-file-faults-built-in";
+#endif
 
 FileFaults& fileFaults()
 {

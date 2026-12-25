@@ -67,6 +67,7 @@ struct PresetSaveIntent
 /** プリセットの一覧・読込・保存 (SPEC §11)。メッセージスレッド専用。
     - Factory: バイナリに組み込んだ JSON (読み取り専用)。
     - User: ~/Library/Application Support/POLYBRISK/Presets/User/ の .json
+      (Windows: %APPDATA%\CHEEBOW\POLYBRISK\Presets\User\。フォルダーの中の構成は同じ)
     - お気に入りと Performance Lock はユーザー設定側 (settings.json) に保存し、プリセットファイルには含めない。
 
     User のフォルダーと設定ファイルは、動いているすべての POLYBRISK (1 つのホストの中の複数のインスタンス、
@@ -90,9 +91,10 @@ public:
         juce::String idInFile;      // User のみ: ファイルに書かれている ID (永続的な ID。ないファイルでは空)
     };
 
-    /** userRoot を省略すると既定の場所 (Application Support) を使う。テストでは一時フォルダーを渡す。 */
+    /** userRoot を省略すると既定の場所 (defaultRoot) を使う。テストでは一時フォルダーを渡す。 */
     PresetManager (juce::AudioProcessorValueTreeState& apvts, MetaState& meta, const juce::File& userRoot = {});
 
+    /** macOS: ~/Library/Application Support/POLYBRISK。Windows: %APPDATA%\CHEEBOW\POLYBRISK。 */
     static juce::File defaultRoot();
 
     /** テスト専用: userRoot を省略したときに使う場所を差し替える (ユーザーの実際のフォルダーを読まないようにする)。

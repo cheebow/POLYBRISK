@@ -25,6 +25,20 @@ juce::String safeFileName (const juce::String& name)
         cleaned = cleaned.substring (1);
 
     cleaned = cleaned.substring (0, 60).trim();
+
+   #if JUCE_WINDOWS
+    // Windows で使えない名前 (予約の名前 "CON"・"NUL"・"COM1" など、制御文字) のファイルは作れない (Kit の SafeFile は、
+    // そうした名前を開かずに断る)。プリセットの名前はファイルの中にあるので、ファイル名だけを変える: 頭に "_" を足し、
+    // それでも使えなければ "Untitled" にする。使えるかどうかは Kit が答える (fileNameIsUsableOnWindows)
+    const auto usable = [] (const juce::String& stem)
+    {
+        return cheebow::audio::files::fileNameIsUsableOnWindows ((stem + ".json").toStdString());
+    };
+
+    if (cleaned.isNotEmpty() && ! usable (cleaned))
+        cleaned = usable ("_" + cleaned) ? "_" + cleaned : juce::String();
+   #endif
+
     return cleaned.isNotEmpty() ? cleaned : juce::String ("Untitled");
 }
 
@@ -133,8 +147,15 @@ juce::File PresetManager::defaultRoot()
     if (defaultRootOverride() != juce::File())
         return defaultRootOverride();
 
+   #if JUCE_WINDOWS
+    // Windows: %APPDATA%\CHEEBOW\POLYBRISK (シリーズ共通の置き場所。M11.1-4b)。userApplicationDataDirectory は、システムに
+    // 尋ねた Roaming の AppData (ユーザー名やドライブを決め打ちしない)。"Application Support" は macOS の名前なので作らない
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("CHEEBOW").getChildFile ("POLYBRISK");
+   #else
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                .getChildFile ("Application Support").getChildFile ("POLYBRISK");
+   #endif
 }
 
 int PresetManager::getNumEmbeddedPresets()
@@ -911,11 +932,11 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
     if (const auto check = checkWritable (juce::JSON::toString (json), bytes); check.failed())
         return check;
 
-    // 同じファイルかどうかは、名前ではなくファイルそのもので比べる (大文字小文字を区別しないディスクでは、綴りだけが違う)
+    // 同じファイルかどうかは、名前ではなくファイルそのもので比べる (大文字小文字を区別しないディスクでは、綴りだけが違う)。
+    // 比べるのは Kit (FileStamp::sameFileAs): Windows の 128 ビットのファイル ID の上位も含む
     const auto sourceStamp = files::stampOf (entry.file);
     const auto targetStamp = files::stampOf (target);
-    const bool sameFile = targetStamp.exists && ! targetStamp.unreadable && ! sourceStamp.unreadable
-                          && targetStamp.device == sourceStamp.device && targetStamp.inode == sourceStamp.inode;
+    const bool sameFile = targetStamp.sameFileAs (sourceStamp);
 
     if (targetStamp.exists && ! sameFile)
         return juce::Result::fail ("A preset with that name already exists");
@@ -929,7 +950,7 @@ juce::Result PresetManager::renameUser (int index, const juce::String& newName)
         // 綴りだけの変更。rename(2) は 1 回の操作 (juce::File::moveFileTo は、先に移動先を消す: ここでは同じファイル)。
         // 失敗しても、中身は新しい名前で保存できている
         if (entry.file.getFullPathName() != target.getFullPathName())
-            std::rename (entry.file.getFullPathName().toRawUTF8(), target.getFullPathName().toRawUTF8());
+            files::changeSpelling (entry.file, target);
     }
     else
     {
@@ -1053,11 +1074,9 @@ juce::Result PresetManager::exportToChosenFile (const juce::File& chosenInDialog
     // (juce::File の == は、macOS では大文字小文字を区別しないので使わない)
     bool confirmed = target.getFullPathName() == chosenInDialog.getFullPathName();
 
+    // 同じファイルかは Kit が比べる (FileStamp::sameFileAs: 装置と inode、Windows ではボリュームと 128 ビットのファイル ID)
     if (! confirmed && chosenInDialog.existsAsFile() && target.existsAsFile())
-    {
-        const auto chosenId = chosenInDialog.getFileIdentifier();
-        confirmed = chosenId != 0 && chosenId == target.getFileIdentifier();
-    }
+        confirmed = files::sameFile (chosenInDialog, target);
 
     return exportCurrent (target, confirmed, agreed);
 }

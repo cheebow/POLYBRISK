@@ -120,6 +120,17 @@ PublishResult writeFile (const juce::File& target, const void* data, size_t numB
         締め出せるのはロックがあるから)。持っていなければ Status::unsupported で断る。 */
 PublishResult moveFileAsNew (const juce::File& from, const juce::File& to);
 
+/** 2 つの名前が、ディスクの上で同じ 1 つのファイルを指しているか (どちらもあり、調べられたときだけ true)。
+    大文字小文字を区別しないディスクの "x.JSON" と "x.json" は同じファイル。名前の文字ではなく、ファイルそのもので比べる
+    (Kit の FileStamp::sameFileAs: POSIX は装置と inode、Windows はボリュームと 128 ビットのファイル ID)。
+    シンボリックリンクはたどらない。 */
+bool sameFile (const juce::File& a, const juce::File& b);
+
+/** 同じファイルの名前の綴りだけを変える (大文字小文字を区別しないディスクでの "abc.json" → "ABC.json")。
+    from と to が同じファイルを指すと確かめた呼び出し側だけが使う。1 回の名前の変更で、内容には触れない。
+    成功したら true (失敗しても、ファイルは元の綴りのまま残る)。 */
+bool changeSpelling (const juce::File& from, const juce::File& to);
+
 /** すべてのインスタンスとプロセス (製品版と「POLYBRISK Dev」、Standalone とホスト、0.1.0 / 0.1.1) が、1 つのフォルダーを
     共有する。フォルダーの中身を変えるときは、必ずこの順で行う: フォルダーのロックを取る (ほかは最大 3 秒待つ) →
     フォルダーを読み直す → いまある中身から判断する → 書く → ロックを放す。ロックは、フォルダーの中の ".lock" という
@@ -130,7 +141,12 @@ PublishResult moveFileAsNew (const juce::File& from, const juce::File& to);
     ".lock" はフォルダーに残り続ける (使用中に消すと、2 つの書き手がそれぞれ「その」ロックを持てることになる)。
     1 つのスレッドが同じフォルダーのロックを 2 つ同時に持とうとしてはいけない (2 つ目は待たずに失敗する)。
     ロックは、取ったスレッドと別のスレッドで放してよい (Kit K-1)。持っているあいだ、取ったスレッドの新規作成は、
-    その下のファイルに協調的な方式 (moveFileAsNew の説明) を使える。 */
+    その下のファイルに協調的な方式 (moveFileAsNew の説明) を使える。
+
+    Windows (M11.1-4b): 仕事をするのは同じ Kit の Windows の実装で、保証は同じ。上の説明の flock は LockFileEx
+    (".lock" の先頭の 1 バイト)、rename・renamex_np は開いたハンドルに対する名前の変更、装置と inode はボリュームと
+    128 ビットのファイル ID に当たる。読み取り専用の属性のファイルは置き換えない。Windows で使えない名前
+    (予約の名前、禁止の文字) を含むパスは、何も開かずに断る (Kit の docs/WINDOWS_FILE_CONTRACT.md)。 */
 class FolderLock
 {
 public:
