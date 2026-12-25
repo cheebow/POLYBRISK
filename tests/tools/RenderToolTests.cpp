@@ -22,10 +22,21 @@ ToolRun runTool (const juce::File& workingDirectory, const juce::String& argumen
 {
     ToolRun run;
     juce::ChildProcess process;
+   #if JUCE_WINDOWS
+    // Windows: cmd.exe で同じことをする (フォルダーを移り、道具を実行し、標準エラーも一緒に読む)。/s は、/c の後の全体を囲む
+    // 引用符だけを外す。パスは二重引用符で囲む (Windows のパスに二重引用符は入らない)
+    const auto inQuotes = [] (const juce::String& text) { return "\"" + text + "\""; };
+    const auto command = "cd /d " + inQuotes (workingDirectory.getFullPathName()) + " && "
+                       + inQuotes (juce::File (POLYBRISK_RENDER_TOOL).getFullPathName()) + " " + arguments + " 2>&1";
+
+    if (! process.start ("cmd.exe /d /s /c " + inQuotes (command)))
+        return run;
+   #else
     const auto command = "cd " + quoted (workingDirectory.getFullPathName()) + " && " + quoted (POLYBRISK_RENDER_TOOL) + " " + arguments + " 2>&1";
 
     if (! process.start (juce::StringArray { "/bin/sh", "-c", command }))
         return run;
+   #endif
 
     run.output = process.readAllProcessOutput();
     process.waitForProcessToFinish (300000);

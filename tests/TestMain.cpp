@@ -11,10 +11,28 @@
 // 環境変数 POLYBRISK_TEST_TEMP_DIR: テストの一時フォルダーを作る場所 (既定はシステムの一時フォルダー)。
 // ユーザーの実際のプリセットフォルダー (~/Library/Application Support/POLYBRISK) は、読みも書きもしない:
 // プリセットの場所を省略したプロセッサーは、テスト用の空の一時フォルダーを使う。
+#if JUCE_WINDOWS
+namespace
+{
+/** Windows の JUCE は、ログをデバッガーへだけ送る (OutputDebugString)。テストの経過と失敗の内容が端末とログのファイルに
+    残るように、macOS と同じく標準エラーへ出す。 */
+struct StderrLogger final : juce::Logger
+{
+    void logMessage (const juce::String& message) override    { std::cerr << message.toRawUTF8() << std::endl; }
+};
+}
+#endif
+
 int main (int argc, char** argv)
 {
     // APVTS が Timer / MessageManager を使うため GUI サブシステムを初期化する
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+   #if JUCE_WINDOWS
+    StderrLogger stderrLogger;
+    juce::Logger::setCurrentLogger (&stderrLogger);
+    struct LoggerReset { ~LoggerReset() { juce::Logger::setCurrentLogger (nullptr); } } loggerReset;
+   #endif
 
     juce::StringArray arguments;
     for (int i = 1; i < argc; ++i)

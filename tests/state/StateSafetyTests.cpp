@@ -201,8 +201,9 @@ public:
 
                 // 期待値は、0.1.0 のソースのビルド (arm64) が同じ状態を復元して保存し直したもの
                 const auto actual = stateAsXml (processor);
-               #if defined (__x86_64__)
-                // x86_64 では、knownX86RoundingIds の値の最後の桁だけを許す (ほかは arm64 と同じく厳密)
+               #if defined (__x86_64__) || defined (_M_X64)
+                // x86_64 (MSVC では _M_X64。Windows の x64 も、範囲の変換に積和演算を使わない) では、knownX86RoundingIds の値の
+                // 最後の桁だけを許す (ほかは arm64 と同じく厳密)
                 const auto differences = stateDifferences (actual, expected, knownX86RoundingIds());
                 expect (differences.isEmpty(), juce::String (name) + ": " + differences.joinIntoString ("; "));
                #else

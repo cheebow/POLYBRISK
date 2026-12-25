@@ -7,7 +7,14 @@
 #include <new>
 #include <thread>
 
-#include <pthread.h>
+// 見張るスレッドの識別と、境界をそろえた確保は、OS の呼び出し (POSIX: pthread と posix_memalign。Windows: スレッドの番号と
+// _aligned_malloc。M11.1-4b)。数え方と期待値は同じ
+#if JUCE_WINDOWS
+ #include <malloc.h>
+ extern "C" __declspec (dllimport) unsigned long __stdcall GetCurrentThreadId();
+#else
+ #include <pthread.h>
+#endif
 
 // ---------------------------------------------------------------------------
 // このスレッドが `watching` のあいだにヒープへ対して行ったことを数える。
@@ -30,13 +37,23 @@ namespace
 // 見張るスレッドは、atomic に入れた pthread_t と pthread_self() で比べる。thread_local は使わない: フックはプロセスの全スレッドで
 // 呼ばれ、スレッドが thread_local に初めて触れると、それ自体が確保することがあり、フックの中で再帰する (SONOVEIL の同じ形の
 // テストが CI で 1 回 bus error で止まった。Kit 段階 6H-1。CheebowAudioKit の AllocationWatch と同じ方式)。
-static_assert (std::atomic<pthread_t>::is_always_lock_free, "the watched thread must be read without a lock");
+#if JUCE_WINDOWS
+using WatchedThreadId = unsigned long;
+WatchedThreadId thisThreadId() noexcept                                 { return GetCurrentThreadId(); }
+bool sameThread (WatchedThreadId a, WatchedThreadId b) noexcept         { return a == b; }
+#else
+using WatchedThreadId = pthread_t;
+WatchedThreadId thisThreadId() noexcept                                 { return pthread_self(); }
+bool sameThread (WatchedThreadId a, WatchedThreadId b) noexcept         { return pthread_equal (a, b) != 0; }
+#endif
+
+static_assert (std::atomic<WatchedThreadId>::is_always_lock_free, "the watched thread must be read without a lock");
 std::atomic<bool> watchActive { false };
-std::atomic<pthread_t> watchedThread {};
+std::atomic<WatchedThreadId> watchedThread {};
 
 bool watchingThisThread() noexcept
 {
-    return watchActive.load (std::memory_order_relaxed) && pthread_equal (watchedThread.load (std::memory_order_relaxed), pthread_self()) != 0;
+    return watchActive.load (std::memory_order_relaxed) && sameThread (watchedThread.load (std::memory_order_relaxed), thisThreadId());
 }
 std::atomic<int> watchedAllocations { 0 };
 
@@ -56,12 +73,29 @@ void* allocateAligned (std::size_t size, std::align_val_t alignment)
     if (watchingThisThread())
         ++watchedAllocations;
 
+   #if JUCE_WINDOWS
+    // _aligned_malloc で確保したものは、_aligned_free で返す (下の、境界つきの operator delete)
+    if (void* memory = _aligned_malloc (size > 0 ? size : 1, std::max (sizeof (void*), static_cast<std::size_t> (alignment))))
+        return memory;
+
+    throw std::bad_alloc();
+   #else
     void* memory = nullptr;
 
     if (posix_memalign (&memory, std::max (sizeof (void*), static_cast<std::size_t> (alignment)), size > 0 ? size : 1) != 0)
         throw std::bad_alloc();
 
     return memory;
+   #endif
+}
+
+void freeAligned (void* memory) noexcept
+{
+   #if JUCE_WINDOWS
+    _aligned_free (memory);
+   #else
+    std::free (memory);
+   #endif
 }
 
 #if JUCE_MAC
@@ -77,7 +111,7 @@ struct AllocationWatch
 {
     AllocationWatch()
     {
-        watchedThread.store (pthread_self(), std::memory_order_relaxed);
+        watchedThread.store (thisThreadId(), std::memory_order_relaxed);
         watchedAllocations = 0;
 
        #if JUCE_MAC
@@ -122,10 +156,10 @@ void operator delete (void* memory) noexcept                            { std::f
 void operator delete[] (void* memory) noexcept                          { std::free (memory); }
 void operator delete (void* memory, std::size_t) noexcept               { std::free (memory); }
 void operator delete[] (void* memory, std::size_t) noexcept             { std::free (memory); }
-void operator delete (void* memory, std::align_val_t) noexcept          { std::free (memory); }
-void operator delete[] (void* memory, std::align_val_t) noexcept        { std::free (memory); }
-void operator delete (void* memory, std::size_t, std::align_val_t) noexcept    { std::free (memory); }
-void operator delete[] (void* memory, std::size_t, std::align_val_t) noexcept  { std::free (memory); }
+void operator delete (void* memory, std::align_val_t) noexcept          { freeAligned (memory); }
+void operator delete[] (void* memory, std::align_val_t) noexcept        { freeAligned (memory); }
+void operator delete (void* memory, std::size_t, std::align_val_t) noexcept    { freeAligned (memory); }
+void operator delete[] (void* memory, std::size_t, std::align_val_t) noexcept  { freeAligned (memory); }
 
 namespace
 {

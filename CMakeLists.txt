@@ -264,11 +264,18 @@ target_link_libraries(PolyBrisk
 # ---------------------------------------------------------------------------
 if(POLYBRISK_BUILD_TESTS)
     enable_testing()
+    # ファイルのテストが使う OS の操作 (ロック、権限、ハードリンク) は、OS ごとに 1 ファイル (tests/TestOs.h)
+    if(WIN32)
+        set(POLYBRISK_TEST_OS_SOURCE tests/TestOsWindows.cpp)
+    else()
+        set(POLYBRISK_TEST_OS_SOURCE tests/TestOsPosix.cpp)
+    endif()
     juce_add_console_app(polybrisk_tests PRODUCT_NAME "polybrisk_tests")
     target_sources(polybrisk_tests PRIVATE
         ${POLYBRISK_SHARED_SOURCES}
         tests/TestMain.cpp
         tests/TestHelpers.cpp
+        ${POLYBRISK_TEST_OS_SOURCE}
         tests/dsp/EngineTests.cpp
         tests/dsp/SoundSwitchTests.cpp
         tests/dsp/EnvelopeTests.cpp
@@ -296,6 +303,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/state/PeakHoldTests.cpp
         tests/state/PresetScenarioTests.cpp
         tests/state/PresetTests.cpp
+        tests/state/PresetWindowsTests.cpp
         tests/state/SafeFileTests.cpp
         tests/state/StateSafetyTests.cpp
         tests/state/SoundGenerationTests.cpp
@@ -332,6 +340,12 @@ if(POLYBRISK_BUILD_TESTS)
             juce::juce_dsp
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
+    if(MSVC)
+        # Windows の実行ファイルのメインスレッドのスタックは、既定で 1 MB。テストの関数 (runTest) には、1 つのフレームがそれを
+        # 超えるものがある (MSVC は、関数の中のすべてのブロックの変数を 1 つのフレームに取る)。macOS のメインスレッドと同じ 8 MB にする。
+        # テストのプログラムだけ: プラグインと Standalone のスタックは変えない
+        target_link_options(polybrisk_tests PRIVATE /STACK:8388608)
+    endif()
     add_test(NAME polybrisk_tests COMMAND polybrisk_tests)
 
     # Factory プリセットを WAV に書き出す試聴ツール (音量の計測・UI のスクリーンショットも行う)。
@@ -388,9 +402,17 @@ if(POLYBRISK_BUILD_TESTS)
 
     # プラグインと開発ツールに、ファイルの書き込みの注入口がないこと (テストのプログラムが対照)。プラグインのターゲットも
     # ビルドしたフォルダーで実行する (scripts/test.sh はテストだけをビルドするので、これを除く)
-    add_test(NAME polybrisk_no_file_faults COMMAND "${CMAKE_SOURCE_DIR}/tests/no_file_faults.sh"
-        $<TARGET_FILE:polybrisk_tests> $<TARGET_FILE:PolyBrisk_VST3> $<TARGET_FILE:PolyBrisk_AU> $<TARGET_FILE:PolyBrisk_Standalone>
-        $<TARGET_FILE:polybrisk_render> $<TARGET_FILE:polybrisk_qa>)
+    if(WIN32)
+        # Windows: AU はない。シェルスクリプトの代わりに、同じ確認を CMake のスクリプトで行う (bash を前提にしない)
+        add_test(NAME polybrisk_no_file_faults COMMAND "${CMAKE_COMMAND}"
+            "-DFAULTY=$<TARGET_FILE:polybrisk_tests>"
+            "-DBINARIES=$<TARGET_FILE:PolyBrisk_VST3>|$<TARGET_FILE:PolyBrisk_Standalone>|$<TARGET_FILE:polybrisk_render>|$<TARGET_FILE:polybrisk_qa>"
+            -P "${CMAKE_SOURCE_DIR}/tests/no_file_faults.cmake")
+    else()
+        add_test(NAME polybrisk_no_file_faults COMMAND "${CMAKE_SOURCE_DIR}/tests/no_file_faults.sh"
+            $<TARGET_FILE:polybrisk_tests> $<TARGET_FILE:PolyBrisk_VST3> $<TARGET_FILE:PolyBrisk_AU> $<TARGET_FILE:PolyBrisk_Standalone>
+            $<TARGET_FILE:polybrisk_render> $<TARGET_FILE:polybrisk_qa>)
+    endif()
 
     # DSP ベンチマーク (JUCE 非依存)。scripts/bench.sh から Release で実行する。
     add_executable(polybrisk_bench tests/bench/Benchmark.cpp)

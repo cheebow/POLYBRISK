@@ -1,12 +1,13 @@
 #include "TestHelpers.h"
+#include "TestOs.h"
 #include "state/SafeFileFaults.h"
 
 #include <cerrno>
-#include <unistd.h>
 
 namespace
 {
 namespace files = polybrisk::files;
+namespace os = polybrisk::test::os;
 using polybrisk::test::TempFolder;
 using polybrisk::test::folderFingerprint;
 
@@ -213,9 +214,28 @@ public:
 
             // 確保した空のファイルに書き込まれた場合も、置き換えず、消さない
             const auto other = temp.folder.getChildFile ("other.json");
-            files::fileFaults().beforeFinalRename = [&other] { other.appendText ("written into the placeholder"); };
-            expect (! files::moveFileAsNew (from, other).wasOk());
-            expectEquals (other.loadFileAsString(), juce::String ("written into the placeholder"));
+            bool written = false;
+            files::fileFaults().beforeFinalRename = [&other, &written] { written = other.appendText ("written into the placeholder"); };
+            const auto afterWrite = files::moveFileAsNew (from, other);
+
+            if (written)
+            {
+                expect (! afterWrite.wasOk());
+                expectEquals (other.loadFileAsString(), juce::String ("written into the placeholder"));
+            }
+            else
+            {
+                // Windows: 確保したファイルの先頭は Kit がロックしていて (LockFileEx は強制のロック)、ほかの書き手の書き込みを
+                // システムが断る。書き込まれていないので、守るものはなく、ファイルは移る。macOS では書き込めるので、ここへは来ない
+               #if ! JUCE_WINDOWS
+                expect (false, "the write into the reserved file did not happen");
+               #endif
+                logMessage ("the system refused the write into the reserved file (it is locked): nothing to protect, the move completes");
+                expect (afterWrite.wasOk());
+                expectEquals (other.loadFileAsString(), juce::String ("payload"));
+                expect (! from.exists());
+                from.replaceWithText ("payload");
+            }
 
             // 何も起きなければ、確保した名前は残らない (失敗時) / ファイルが移る (成功時)
             files::fileFaults().beforeFinalRename = nullptr;
@@ -235,10 +255,8 @@ public:
             const files::FolderLock lock (temp.folder, "The test folder");    // 実際のディスクにハードリンクがない場合の 3 つめの方式の前提
             expect (lock.held);
 
-            // ハードリンクのないディスク (exFAT、FAT32) では、この経路そのものを通らない
-            const auto probe = temp.folder.getChildFile ("probe");
-            const bool hasHardLinks = ::link (from.getFullPathName().toRawUTF8(), probe.getFullPathName().toRawUTF8()) == 0;
-            probe.deleteFile();
+            // ハードリンクのないディスク (exFAT、FAT32) と Windows (Kit の Windows の実装にこの段はない) では、この経路そのものを通らない
+            const bool hasHardLinks = os::kitUsesHardLinksIn (temp.folder);
 
             if (hasHardLinks)
             {
@@ -248,7 +266,7 @@ public:
             }
             else
             {
-                logMessage ("this disk has no hard links: the hard-link path is not checked here");
+                logMessage ("no hard-link path here (a disk without hard links, or Windows): the hard-link path is not checked");
                 expect (files::moveFileAsNew (from, to).wasOk());      // 3 つめの方式で移る
                 expectEquals (to.loadFileAsString(), juce::String ("payload"));
             }
@@ -284,7 +302,8 @@ public:
             {
                 const FaultScope faults;
                 files::fileFaults().lockWaitMilliseconds = 10;
-                files::fileFaults().lockError = error;
+                files::fileFaults().lockError = os::nativeError (error);
+                expect (files::fileFaults().lockError.load() != 0, "errno " + juce::String (error) + " has no value on this system");
 
                 const files::FolderLock lock (temp.folder, "The folder");
                 expect (! lock.held, "errno " + juce::String (error));

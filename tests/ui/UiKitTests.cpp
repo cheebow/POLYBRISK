@@ -1,10 +1,9 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "TestHelpers.h"
+#include "TestOs.h"
 #include "state/Parameters.h"
 #include "ui/Controls.h"
-
-#include <CoreFoundation/CoreFoundation.h>
 
 namespace
 {
@@ -306,7 +305,7 @@ public:
                 editor->setSize (editor->getWidth() * 3 / 2, editor->getHeight() * 3 / 2);
             }
 
-            CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.2, false);    // 破棄の後に届く非同期の呼び出し
+            polybrisk::test::os::runMessageLoopFor (200);    // 破棄の後に届く非同期の呼び出し
             expect (true);
         }
     }

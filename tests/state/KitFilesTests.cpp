@@ -1,21 +1,19 @@
 #include "PluginProcessor.h"
 #include "TestHelpers.h"
+#include "TestOs.h"
 #include "state/SafeFileFaults.h"
 
 #include <atomic>
 #include <cerrno>
 #include <memory>
 #include <thread>
-#include <fcntl.h>
-#include <sys/file.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 /** CheebowAudioKit SDK の Core (SafeFile、FolderLock) に載せ替えたあとも、0.1.1 と同じであるべきこと (D-085):
     鍵ファイルと待ち時間 (旧版との排他)、一時ファイルの名前、利用者に見せる文面、確認をもらった時点の FileStamp。 */
 namespace
 {
 namespace files = polybrisk::files;
+namespace os = polybrisk::test::os;
 using polybrisk::test::TempFolder;
 
 struct FaultScope
@@ -24,24 +22,14 @@ struct FaultScope
     ~FaultScope() { files::fileFaults().reset(); }
 };
 
-/** 0.1.0 / 0.1.1 のロックと同じもの: フォルダーの ".lock" を開いて flock (LOCK_EX)。別の開いたファイルなので、
-    同じプロセスの中でも、別の版のプロセスと同じように競合する。 */
+/** 0.1.0 / 0.1.1 のロックと同じもの: フォルダーの ".lock" を開いて、OS のロックを待たずに試す (macOS では flock の
+    LOCK_EX。OS ごとの呼び出しは TestOs)。別の開いたファイルなので、同じプロセスの中でも、別の版のプロセスと同じように競合する。 */
 struct OldVersionLock
 {
-    explicit OldVersionLock (const juce::File& folder)
-    {
-        handle = ::open (folder.getChildFile (".lock").getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-        held = handle >= 0 && ::flock (handle, LOCK_EX | LOCK_NB) == 0;
-    }
+    explicit OldVersionLock (const juce::File& folder) : lock (folder.getChildFile (".lock")), opened (lock.opened()), held (lock.held()) {}
 
-    ~OldVersionLock()
-    {
-        if (handle >= 0)
-            ::close (handle);
-    }
-
-    int handle = -1;
-    bool held = false;
+    os::RawFileLock lock;
+    bool opened = false, held = false;
 };
 
 juce::String publishText (const juce::String& text, const juce::File& file, const files::FileStamp& agreed)
@@ -82,7 +70,7 @@ public:
             const files::FolderLock lock (temp.folder, "The preset folder");
             expect (lock.held);
             const OldVersionLock old (temp.folder);
-            expect (old.handle >= 0 && ! old.held);
+            expect (old.opened && ! old.held);
             expectEquals (temp.folder.findChildFiles (juce::File::findFiles, false, "*").size(), 1);      // .lock だけ
         }
 
@@ -284,11 +272,11 @@ public:
                 return lock.held ? juce::String ("held") : lock.reason;
             };
 
-            expectEquals (reasonFor (EWOULDBLOCK), juce::String ("The preset folder is in use by another POLYBRISK; nothing was changed. Please try again."));
-            expectEquals (reasonFor (ENOTSUP), juce::String ("The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed."));
-            expectEquals (reasonFor (EOPNOTSUPP), juce::String ("The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed."));
-            expectEquals (reasonFor (ENOLCK), juce::String ("The system has no file lock to spare at the moment; nothing was changed. Please try again."));
-            expectEquals (reasonFor (EIO), juce::String ("The preset folder could not be locked (error " + juce::String (EIO) + "); nothing was changed."));
+            expectEquals (reasonFor (os::nativeError (EWOULDBLOCK)), juce::String ("The preset folder is in use by another POLYBRISK; nothing was changed. Please try again."));
+            expectEquals (reasonFor (os::nativeError (ENOTSUP)), juce::String ("The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed."));
+            expectEquals (reasonFor (os::nativeError (EOPNOTSUPP)), juce::String ("The preset folder is on a disk without file locks, so it cannot be changed safely; nothing was changed."));
+            expectEquals (reasonFor (os::nativeError (ENOLCK)), juce::String ("The system has no file lock to spare at the moment; nothing was changed. Please try again."));
+            expectEquals (reasonFor (os::nativeError (EIO)), juce::String ("The preset folder could not be locked (error " + juce::String (os::nativeError (EIO)) + "); nothing was changed."));
 
             // 鍵ファイルを開けない (ここではフォルダーになっている)
             {
@@ -377,28 +365,24 @@ public:
 
             const auto now = files::stampOf (file);
             files::fileFaults().lockWaitMilliseconds = 20;
-            files::fileFaults().lockError = ENOTSUP;
+            files::fileFaults().lockError = os::nativeError (ENOTSUP);
             expectEquals (publishText ("mine", file, now),
                           juce::String ("export.json is on a disk without file locks, so it cannot be replaced safely. Nothing was changed; save under a new name instead."));
-            files::fileFaults().lockError = EWOULDBLOCK;
+            files::fileFaults().lockError = os::nativeError (EWOULDBLOCK);
             expectEquals (publishText ("mine", file, now), juce::String ("export.json is in use, so it was not replaced. Nothing was changed."));
             files::fileFaults().lockError = 0;
 
-            // 開けないファイル (読み取りの権限がない)
-            ::chmod (file.getFullPathName().toRawUTF8(), 0);
-            const auto locked = files::stampOf (file);
+            // 開けないファイル (macOS: 読み取りの権限がない。Windows: ほかのソフトが共有を許さずに開いている)
+            {
+                const os::UnopenableFile unopenable (file);
+                const auto locked = files::stampOf (file);
 
-            if (const int probe = ::open (file.getFullPathName().toRawUTF8(), O_RDONLY); probe < 0)
-            {
-                expectEquals (publishText ("mine", file, locked), juce::String ("export.json could not be opened, so it was not replaced."));
-            }
-            else
-            {
-                ::close (probe);
-                logMessage ("NOTE: this user can open a file without read permission; the 'could not be opened' message was not checked");
+                if (unopenable.effective())
+                    expectEquals (publishText ("mine", file, locked), juce::String ("export.json could not be opened, so it was not replaced."));
+                else
+                    logMessage ("NOTE: this user can open a file without read permission; the 'could not be opened' message was not checked");
             }
 
-            ::chmod (file.getFullPathName().toRawUTF8(), 0644);
             expectEquals (file.loadFileAsString(), juce::String ("two, by someone else"));
         }
 

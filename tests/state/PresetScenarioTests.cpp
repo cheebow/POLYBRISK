@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "TestHelpers.h"
+#include "TestOs.h"
 #include "state/Parameters.h"
 #include "state/SafeFileFaults.h"
 
@@ -76,7 +77,10 @@ class Recorder
 public:
     Recorder (const juce::File& rootFolder, const juce::File& elsewhereFolder) : root (rootFolder), elsewhere (elsewhereFolder) {}
 
-    void line (const juce::String& text) { out << tidy (text) << "\n"; }
+    void line (const juce::String& text) { out << tidy (rewrite.first.isNotEmpty() ? text.replace (rewrite.first, rewrite.second) : text) << "\n"; }
+
+    /** 空でなければ、記録する行の中の first を second に読み替える (Windows で、システムのエラーの番号を基準の番号にそろえる)。 */
+    std::pair<juce::String, juce::String> rewrite;
 
     void step (const juce::String& title, PolyBriskAudioProcessor& p)
     {
@@ -100,6 +104,16 @@ private:
     juce::String tidy (juce::String text)
     {
         text = text.replace (root.getFullPathName(), "<root>").replace (elsewhere.getFullPathName(), "<elsewhere>");
+
+       #if JUCE_WINDOWS
+        // 文面の中のパス (<root>・<elsewhere> の続き) の区切りを、基準 (macOS で採った) と同じ "/" にそろえる。
+        // そろえるのはパスの終わり ("]"、引用符、行の終わり) まで: JSON の中の "\" には触れない
+        for (const auto* token : { "<root>", "<elsewhere>" })
+            for (int at = text.indexOf (token); at >= 0; at = text.indexOf (at + 1, token))
+                for (int i = at; i < text.length() && text[i] != ']' && text[i] != '"' && text[i] != '\n'; ++i)
+                    if (text[i] == '\\')
+                        text = text.replaceSection (i, 1, "/");
+       #endif
 
         // 新しく作られた ID: 8-4-4-4-12 桁の 16 進
         for (int i = 0; i + 36 <= text.length(); ++i)
@@ -152,7 +166,13 @@ private:
         auto found = root.findChildFiles (juce::File::findFilesAndDirectories, true);
         juce::StringArray paths;
         for (const auto& f : found)
-            paths.add (f.getRelativePathFrom (root) + (f.isDirectory() ? "/" : ""));
+        {
+            auto relative = f.getRelativePathFrom (root);
+           #if JUCE_WINDOWS
+            relative = relative.replaceCharacter ('\\', '/');    // 記録は "/" 区切り (基準は macOS で採った)。並べる前にそろえる
+           #endif
+            paths.add (relative + (f.isDirectory() ? "/" : ""));
+        }
         paths.sort (false);
 
         for (const auto& path : paths)
@@ -383,8 +403,19 @@ public:
             {
                 files::fileFaults().reset();
                 files::fileFaults().lockWaitMilliseconds = 10;
+               #if JUCE_WINDOWS
+                // 基準は macOS で採った: 行の見出しと文面の「(error N)」は、macOS の errno の番号。Windows では、意味が同じ
+                // システムの値を注入し (TestOs)、記録の中のその番号だけを macOS の番号に読み替える (ほかの文字は、そのまま比べる)
+                const auto macErrno = [] (int e) { return e == ENOTSUP ? 45 : e == ENOLCK ? 77 : e == EWOULDBLOCK ? 35 : e == EIO ? 5 : e == EACCES ? 13 : -1; };
+                const int native = polybrisk::test::os::nativeError (error);
+                expect (native != 0 && macErrno (error) > 0, "errno " + juce::String (error) + " has no value on this system");
+                files::fileFaults().lockError = native;
+                rec.rewrite = { "(error " + juce::String (native) + ")", "(error " + juce::String (macErrno (error)) + ")" };
+                const auto label = "lock errno " + juce::String (macErrno (error)) + ": ";
+               #else
                 files::fileFaults().lockError = error;
                 const auto label = "lock errno " + juce::String (error) + ": ";
+               #endif
                 rec.result (label + "save as New", saveAs (a, "New"));
                 rec.result (label + "save as lead two", saveAs (a, "lead two"));
                 rec.result (label + "save current", m.saveCurrent());
@@ -395,6 +426,7 @@ public:
                 rec.result (label + "performance lock", m.setPerformanceLock (true));
             }
 
+            rec.rewrite = {};
             files::fileFaults().reset();
 
             // ---- 書き込みの途中の失敗 (注入)
@@ -455,7 +487,7 @@ public:
         for (int i = 0; i < juce::jmax (want.size(), got.size()); ++i)
             if (want[i] != got[i])
             {
-               #if defined (__x86_64__)
+               #if defined (__x86_64__) || defined (_M_X64)     // MSVC の x64 は _M_X64 (同じ理由の、同じ丸めの差)
                 if (differsOnlyByKnownRounding (want[i], got[i]))
                     continue;
                #endif
