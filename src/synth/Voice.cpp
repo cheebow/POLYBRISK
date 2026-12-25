@@ -435,7 +435,7 @@ void Voice::kill() noexcept
         fadeSamplesLeft = fadeLength;
 }
 
-void Voice::render (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels) noexcept
+void Voice::render (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels, bool decideAtEnd) noexcept
 {
     int offset = 0;
 
@@ -450,26 +450,46 @@ void Voice::render (float* left, float* right, int numSamples, const VoiceContro
         renderChunk (left + offset, right + offset, chunk, control, levels, offset);
         offset += chunk;
 
+        // フェードの終わりはサンプルの数で決まる (ブロックの切り方によらない) ので、いつでも判定する。
+        // アンプのエンベロープの終わりと Noise Burst の終わりは、決定点でだけ判定する
         const bool fadeFinished = wasFading && fadeSamplesLeft == 0;
 
-        if (pendingStart && (fadeFinished || ! amp.isActive()))
+        if (fadeFinished || (decideAtEnd && offset == numSamples))
         {
-            // 古い音が消えたので、待たせていた新しいノートを開始する
-            beginNote (control);
-        }
-        else if (fadeFinished || ! amp.isActive())
-        {
-            amp.reset();
-            filterEnv.reset();
-
-            for (auto& e : modEnv)
-                e.reset();
-
-            noiseBurst.stop();
-            fadeSamplesLeft = 0;
-            active = false;
+            finishIfEnded (control, fadeFinished);
+            noiseBurst.decide();
         }
     }
+}
+
+void Voice::finishIfEnded (const VoiceControl& control, bool fadeFinished) noexcept
+{
+    if (pendingStart && (fadeFinished || ! amp.isActive()))
+    {
+        // 古い音が消えたので、待たせていた新しいノートを開始する
+        beginNote (control);
+    }
+    else if (fadeFinished || ! amp.isActive())
+    {
+        amp.reset();
+        filterEnv.reset();
+
+        for (auto& e : modEnv)
+            e.reset();
+
+        noiseBurst.stop();
+        fadeSamplesLeft = 0;
+        active = false;
+    }
+}
+
+void Voice::settle (const VoiceControl& control) noexcept
+{
+    if (! active)
+        return;
+
+    finishIfEnded (control, false);
+    noiseBurst.decide();
 }
 
 void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels, int offset) noexcept
@@ -590,7 +610,7 @@ void Voice::renderChunk (float* left, float* right, int numSamples, const VoiceC
         }
     }
 
-    if (noiseBurst.isActive())
+    if (noiseBurst.isRunning())
         noiseBurst.render (mixL, mixR, numSamples, control.transient);
 
     const int rampSamples = std::min (numSamples, filterRampLeft);

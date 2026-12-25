@@ -973,7 +973,7 @@ void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
 
         if (eventPosition > position)
         {
-            engine.render (left + position, right + position, eventPosition - position);
+            engine.render (left + position, right + position, eventPosition - position, true);   // 終わりはイベントの位置
             position = eventPosition;
         }
     };

@@ -259,13 +259,24 @@ void SynthEngine::removeHeldNote (int midiNote) noexcept
         }
 }
 
+void SynthEngine::settleVoices() noexcept
+{
+    // イベントを適用する前に、声の終わりを判定する (イベントの位置は決定点。Voice::render)。直前の区間の終わりで
+    // 判定済みなら、何も変わらない
+    for (auto& v : voices)
+        v.settle (control);
+}
+
 void SynthEngine::arpNoteOn (int midiNote, float velocity, std::uint32_t noteId) noexcept
 {
+    settleVoices();
     startVoice (midiNote, velocity, noteId);
 }
 
 void SynthEngine::arpNoteOff (std::uint32_t noteId) noexcept
 {
+    settleVoices();
+
     // 生成ノートはペダルで伸ばさない (ペダルは Arp の和音保持に使う)
     for (auto& v : voices)
         if (v.isActive() && v.isKeyDown() && v.getNoteId() == noteId)
@@ -274,6 +285,8 @@ void SynthEngine::arpNoteOff (std::uint32_t noteId) noexcept
 
 void SynthEngine::noteOn (int midiNote, float velocity) noexcept
 {
+    settleVoices();
+
     // 何も押していない状態からの最初のノートが「フレーズの開始」(Gate の Restart = Note On の起点)
     if (heldKeys == 0)
     {
@@ -313,6 +326,7 @@ void SynthEngine::noteOn (int midiNote, float velocity) noexcept
 
 void SynthEngine::noteOff (int midiNote) noexcept
 {
+    settleVoices();
     heldKeys = std::max (0, heldKeys - 1);
     arp.keyUp (midiNote, *this);
 
@@ -357,6 +371,7 @@ void SynthEngine::noteOff (int midiNote) noexcept
 
 void SynthEngine::setSustainPedal (bool down) noexcept
 {
+    settleVoices();
     arp.setPedal (down, *this);
 
     if (pedalDown && ! down)
@@ -368,6 +383,7 @@ void SynthEngine::setSustainPedal (bool down) noexcept
 
 void SynthEngine::allNotesOff() noexcept
 {
+    settleVoices();
     numHeldNotes = 0;
     arp.reset (*this);   // 生成ノートを終了し、押鍵・Latch の保持も捨てる
     heldKeys = 0;
@@ -379,6 +395,7 @@ void SynthEngine::allNotesOff() noexcept
 
 void SynthEngine::allSoundOff() noexcept
 {
+    settleVoices();
     numHeldNotes = 0;
     arp.reset (*this);
     heldKeys = 0;
@@ -859,7 +876,7 @@ void SynthEngine::updateGlobalMod() noexcept
     }
 }
 
-void SynthEngine::renderVoices (float* left, float* right, int numSamples) noexcept
+void SynthEngine::renderVoices (float* left, float* right, int numSamples, bool endsAtEvent) noexcept
 {
     int offset = 0;
 
@@ -911,16 +928,20 @@ void SynthEngine::renderVoices (float* left, float* right, int numSamples) noexc
             r[i] = 0.0f;
         }
 
+        // 声の終わりを判定してよい位置 (決定点) は、コントロール周期の格子の点と、イベントの位置だけ。
+        // ホストのブロックや 128 サンプルの処理単位の境界で区間が切れただけなら、判定しない
+        const bool decideAtEnd = samplesUntilControl == chunk || (endsAtEvent && offset + chunk == numSamples);
+
         for (auto& v : voices)
             if (v.isActive())
-                v.render (l, r, chunk, control, { levelA, levelB, levelSub, levelNoise });
+                v.render (l, r, chunk, control, { levelA, levelB, levelSub, levelNoise }, decideAtEnd);
 
         offset += chunk;
         samplesUntilControl -= chunk;
     }
 }
 
-void SynthEngine::render (float* left, float* right, int numSamples) noexcept
+void SynthEngine::render (float* left, float* right, int numSamples, bool endsAtEvent) noexcept
 {
     int offset = 0;
 
@@ -941,8 +962,14 @@ void SynthEngine::render (float* left, float* right, int numSamples) noexcept
         chunkStartBeats = beats[0];
         beatsPerInternalSample = clock.getBeatsPerSample() / oversampling;
 
+        // この区間の終わりがイベントの位置か: Arp がイベントの位置で区間を切った (次の呼び出しの先頭で発行する)、
+        // または、プロセッサーが MIDI イベントの位置で分けた区間の最後
+        const int beforeArp = chunk;
+
         if (params.arp.enabled)
             chunk = arp.advance (beats, chunk, clock.isHostDriven(), clock.getBeatsPerSample(), *this);
+
+        const bool chunkEndsAtEvent = chunk < beforeArp || (endsAtEvent && offset + chunk == numSamples);
 
         float gateLeft[renderChunkSize];
         float gateRight[renderChunkSize];
@@ -968,7 +995,7 @@ void SynthEngine::render (float* left, float* right, int numSamples) noexcept
         {
             float highL[renderChunkSize * 2];
             float highR[renderChunkSize * 2];
-            renderVoices (highL, highR, chunk * 2);
+            renderVoices (highL, highR, chunk * 2, chunkEndsAtEvent);
 
             for (int i = 0; i < chunk; ++i)
             {
@@ -978,7 +1005,7 @@ void SynthEngine::render (float* left, float* right, int numSamples) noexcept
         }
         else
         {
-            renderVoices (l, r, chunk);
+            renderVoices (l, r, chunk, chunkEndsAtEvent);
         }
 
         const bool voicesActive = getActiveVoiceCount() > 0;

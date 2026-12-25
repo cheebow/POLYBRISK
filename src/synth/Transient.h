@@ -91,10 +91,17 @@ public:
         envelope = 1.0f;
         attack = 0.0f;
         lowPass = 0.0f;
+        running = true;
     }
 
-    void stop() noexcept { envelope = 0.0f; }
+    void stop() noexcept { envelope = 0.0f; running = false; }
     bool isActive() const noexcept { return envelope > 1.0e-5f; }
+
+    /** バーストを続けるかを、今のエンベロープで決め直す。呼ぶのは決定点 (コントロール周期の格子の点と、イベントの位置) だけ:
+        決定点のあいだは、エンベロープがしきい値を下回っても、乱数を進め続ける。ホストのブロックの境界で決め直すと、
+        境界の位置によって乱数の進む数が変わり、同じ声の次の発音のノイズが変わってしまう (M11.1-4g)。 */
+    void decide() noexcept { running = isActive(); }
+    bool isRunning() const noexcept { return running; }
 
     /** モノラルのバーストを left/right の両方へ加算する。 */
     void render (float* left, float* right, int numSamples, const TransientControl& c) noexcept
@@ -123,6 +130,7 @@ private:
     float envelope = 0.0f;
     float attack = 0.0f;
     float lowPass = 0.0f;
+    bool running = false;   // 決定点で決めた「続けるか」(decide)
 };
 
 } // namespace polybrisk

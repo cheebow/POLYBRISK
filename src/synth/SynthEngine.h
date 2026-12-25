@@ -216,8 +216,12 @@ public:
         return v >= 8192 ? static_cast<float> (v - 8192) / 8191.0f : static_cast<float> (v - 8192) / 8192.0f;
     }
 
-    /** numSamples 分を left/right に上書きレンダリングする。 */
-    void render (float* left, float* right, int numSamples) noexcept;
+    /** numSamples 分を left/right に上書きレンダリングする。
+
+        endsAtEvent: この区間の終わりが、MIDI イベントの位置か (プロセッサーが、イベントの位置で区間を分けたとき)。
+        ホストのブロックの終わりで区間が終わるだけなら false。声の終わりの判定を、ホストのブロックの境界でなく、
+        コントロール周期の格子の点とイベントの位置で行うために使う (Voice::render。M11.1-4g)。 */
+    void render (float* left, float* right, int numSamples, bool endsAtEvent = false) noexcept;
 
     int getActiveVoiceCount() const noexcept;
     bool isSilent() const noexcept { return getActiveVoiceCount() == 0; }
@@ -254,7 +258,8 @@ private:
     Voice* findHeldDirectVoice() noexcept;
     void pushHeldNote (int midiNote, float velocity) noexcept;
     void removeHeldNote (int midiNote) noexcept;
-    void renderVoices (float* left, float* right, int numSamples) noexcept; // 内部レート
+    void renderVoices (float* left, float* right, int numSamples, bool endsAtEvent) noexcept; // 内部レート
+    void settleVoices() noexcept;
     Voice& chooseVoice() noexcept;
 
     struct OscSmoothingState

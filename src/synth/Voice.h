@@ -170,8 +170,15 @@ public:
     /** コントロール周期の先頭でエンジンが呼ぶ。カットオフと Pitch Snap の目標値を更新する。 */
     void controlTick (const VoiceControl& control) noexcept { updateModulation (control, false); }
 
-    /** numSamples (<= controlBlockSize) 分を left/right に加算する。 */
-    void render (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels) noexcept;
+    /** numSamples (<= controlBlockSize) 分を left/right に加算する。
+
+        decideAtEnd: この区間の終わりが決定点 (コントロール周期の格子の点か、イベントの位置) か。発音の終わり
+        (アンプのエンベロープが止まった) と Noise Burst の終わりは、決定点でだけ判定する。ホストのブロックの境界で
+        区間が切れただけなら判定せず、次の決定点まで同じ扱いを続ける (ブロックの切り方で、声の止まる位置が変わらない)。 */
+    void render (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels, bool decideAtEnd) noexcept;
+
+    /** イベントの位置でエンジンが呼ぶ (イベントを適用する前)。直前の区間の終わりで判定していなければ、ここで判定する。 */
+    void settle (const VoiceControl& control) noexcept;
 
     bool isActive() const noexcept { return active; }
     bool isKeyDown() const noexcept { return keyDown; }
@@ -202,6 +209,7 @@ private:
     void updateModMatrix (const VoiceControl& control, bool jump) noexcept;
     void clearModMatrix() noexcept;
     void releaseEnvelopes() noexcept;
+    void finishIfEnded (const VoiceControl& control, bool fadeFinished) noexcept;
     void renderChunk (float* left, float* right, int numSamples, const VoiceControl& control, const VoiceLevels& levels, int offset) noexcept;
     void beginGlide (double fromPitch, const VoiceControl& control) noexcept;
 
