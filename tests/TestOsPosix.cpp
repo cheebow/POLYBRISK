@@ -62,6 +62,16 @@ OpenedElsewhere::OpenedElsewhere (const juce::File&, bool) {}
 OpenedElsewhere::~OpenedElsewhere() = default;
 void OpenedElsewhere::close() {}
 
+juce::StringArray commandLineArguments (int argc, char** argv)
+{
+    juce::StringArray arguments;
+
+    for (int i = 1; i < argc; ++i)
+        arguments.add (juce::String::fromUTF8 (argv[i]));
+
+    return arguments;
+}
+
 void runMessageLoopFor (int milliseconds)
 {
     CFRunLoopRunInMode (kCFRunLoopDefaultMode, milliseconds / 1000.0, false);

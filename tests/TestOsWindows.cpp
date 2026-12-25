@@ -6,6 +6,7 @@
  #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 
 namespace polybrisk::test::os
 {
@@ -100,6 +101,22 @@ void OpenedElsewhere::close()
         ::CloseHandle (asHandle (handle));
 
     handle = -1;
+}
+
+juce::StringArray commandLineArguments (int, char**)
+{
+    juce::StringArray arguments;
+    int count = 0;
+
+    if (LPWSTR* wide = ::CommandLineToArgvW (::GetCommandLineW(), &count))
+    {
+        for (int i = 1; i < count; ++i)
+            arguments.add (juce::String (wide[i]));
+
+        ::LocalFree (wide);
+    }
+
+    return arguments;
 }
 
 void runMessageLoopFor (int milliseconds)

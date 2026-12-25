@@ -1,4 +1,5 @@
 #include "TestHelpers.h"
+#include "TestOs.h"
 #include "state/PresetManager.h"
 
 #include <iostream>
@@ -34,9 +35,7 @@ int main (int argc, char** argv)
     struct LoggerReset { ~LoggerReset() { juce::Logger::setCurrentLogger (nullptr); } } loggerReset;
    #endif
 
-    juce::StringArray arguments;
-    for (int i = 1; i < argc; ++i)
-        arguments.add (juce::String::fromUTF8 (argv[i]));
+    auto arguments = polybrisk::test::os::commandLineArguments (argc, argv);
 
     const polybrisk::test::TempFolder defaultRoot ("default_root");
     polybrisk::PresetManager::setDefaultRootForTests (defaultRoot.folder);

@@ -76,6 +76,10 @@ private:
     JUCE_DECLARE_NON_COPYABLE (OpenedElsewhere)
 };
 
+/** このプロセスの引数 (実行ファイルの名前を除く)。Windows の main の argv は ANSI のコードページなので、日本語を含むパスが
+    壊れる: システムから UTF-16 のコマンドラインをもらう。POSIX では argv (UTF-8) のまま。 */
+juce::StringArray commandLineArguments (int argc, char** argv);
+
 /** メッセージスレッドで、溜まっている非同期の呼び出しを milliseconds のあいだ処理する (テストのプログラムはメッセージループを
     回していない)。macOS: CFRunLoopRunInMode。Windows: このスレッドのメッセージを取り出して配る。 */
 void runMessageLoopFor (int milliseconds);
