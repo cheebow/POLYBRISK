@@ -277,6 +277,7 @@ if(POLYBRISK_BUILD_TESTS)
         tests/TestHelpers.cpp
         ${POLYBRISK_TEST_OS_SOURCE}
         tests/dsp/EngineTests.cpp
+        tests/dsp/BlockInvarianceTests.cpp
         tests/dsp/SoundSwitchTests.cpp
         tests/dsp/EnvelopeTests.cpp
         tests/dsp/FilterTests.cpp
