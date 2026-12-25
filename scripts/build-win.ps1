@@ -32,11 +32,25 @@
 .PARAMETER ConfigureOnly
     Configure and check, but do not build.
 
+.PARAMETER LocalKit
+    Development only: the folder of a checkout of the CheebowAudioKit development repository, used instead of the
+    pinned CheebowAudioKit-Shared (FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT; the configuration reports it as
+    local-kit-...). For trying a change of the shared library with the product before the next Shared is published.
+    Without it, the script builds from the pinned Shared only, and stops if the build folder holds a local one.
+    Use a build folder of its own for each of the two (the choice stays in CMakeCache.txt).
+
+.PARAMETER Tests
+    Also configure the test programs (POLYBRISK_BUILD_TESTS=ON): polybrisk_tests, polybrisk_render, polybrisk_qa.
+    Name them with -Target to build them.
+
 .EXAMPLE
     pwsh -NoProfile -File scripts\build-win.ps1
 
 .EXAMPLE
     pwsh -NoProfile -File scripts\build-win.ps1 -Target PolyBrisk_Standalone -Parallel 2
+
+.EXAMPLE
+    pwsh -NoProfile -File scripts\build-win.ps1 -Tests -Target polybrisk_tests,PolyBrisk_Standalone,PolyBrisk_VST3
 #>
 [CmdletBinding()]
 param(
@@ -46,7 +60,9 @@ param(
     [string[]] $Target = @('PolyBrisk_Standalone', 'PolyBrisk_VST3'),
     [ValidateRange(1, 64)]
     [int] $Parallel = 4,
-    [switch] $ConfigureOnly
+    [switch] $ConfigureOnly,
+    [string] $LocalKit = '',
+    [switch] $Tests
 )
 
 Set-StrictMode -Version Latest
@@ -68,6 +84,14 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path -LiteralPath (Join-Path $root 'CMakeLists.txt'))) { Stop-Build "no CMakeLists.txt in $root" }
 $build = if ([System.IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $root $BuildDir }
 $build = [System.IO.Path]::GetFullPath($build)
+# "pwsh -File" passes "a,b" as one string: split it here
+$Target = @($Target | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$localKitPath = ''
+if ($LocalKit) {
+    if (-not (Test-Path -LiteralPath (Join-Path $LocalKit 'cmake\CheebowProductBuild.cmake'))) { Stop-Build "-LocalKit: no CheebowAudioKit in '$LocalKit'" }
+    $localKitPath = ([System.IO.Path]::GetFullPath($LocalKit)).TrimEnd('\').Replace('\', '/')
+}
+$testsValue = if ($Tests) { 'ON' } else { 'OFF' }
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. The x64 developer environment of Visual Studio, in this process only
@@ -146,12 +170,13 @@ $cmakeArgs = @(
     "-DCMAKE_BUILD_TYPE=$Config",
     '-DCMAKE_C_COMPILER=cl',
     '-DCMAKE_CXX_COMPILER=cl',
-    '-DPOLYBRISK_BUILD_TESTS=OFF',
+    "-DPOLYBRISK_BUILD_TESTS=$testsValue",
     '-DPOLYBRISK_COPY_PLUGIN=OFF',
     '-DPOLYBRISK_DISTRIBUTION_BUILD=OFF',
     '-DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF',
     '-DCHEEBOW_FORBID_PLUGIN_COPY=ON'
 )
+if ($localKitPath) { $cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$localKitPath" }
 & cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { Stop-Build 'the configuration failed' $LASTEXITCODE }
 
@@ -164,15 +189,19 @@ if (-not (Test-Path -LiteralPath $cachePath)) { Stop-Build 'CMakeCache.txt is mi
 $cache = Get-Content -LiteralPath $cachePath
 
 # Exactly these lines (a value with anything after it does not count).
-foreach ($line in 'POLYBRISK_COPY_PLUGIN:BOOL=OFF', 'POLYBRISK_DISTRIBUTION_BUILD:BOOL=OFF', 'POLYBRISK_BUILD_TESTS:BOOL=OFF',
+foreach ($line in 'POLYBRISK_COPY_PLUGIN:BOOL=OFF', 'POLYBRISK_DISTRIBUTION_BUILD:BOOL=OFF', "POLYBRISK_BUILD_TESTS:BOOL=$testsValue",
                   'CMAKE_GENERATOR:INTERNAL=Ninja') {
     if ($cache -cnotcontains $line) { Stop-Build "CMakeCache.txt does not have the line '$line': stop (nothing was built)" }
 }
 if (@($cache | Where-Object { $_ -match '^JUCE_COPY_PLUGIN_AFTER_BUILD:[A-Z]+=' -and $_ -cne 'JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF' }).Count -gt 0) {
     Stop-Build 'JUCE_COPY_PLUGIN_AFTER_BUILD is not OFF: stop (nothing was built)'
 }
-if (@($cache | Where-Object { $_ -match '^FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT:[A-Z]+=.+' }).Count -gt 0) {
-    Stop-Build 'the build folder uses a local CheebowAudioKit (FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT): this script builds from the pinned one only'
+$cachedKit = @($cache | Where-Object { $_ -match '^FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT:[A-Z]+=.+' })
+if (-not $localKitPath -and $cachedKit.Count -gt 0) {
+    Stop-Build 'the build folder uses a local CheebowAudioKit (FETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT): without -LocalKit this script builds from the pinned one only. Use another build folder'
+}
+if ($localKitPath -and ($cachedKit.Count -ne 1 -or ($cachedKit[0] -replace '^[^=]+=', '') -cne $localKitPath)) {
+    Stop-Build "the build folder does not use the CheebowAudioKit given with -LocalKit ($localKitPath)"
 }
 Write-Host '  auto-copy     : OFF (CMakeCache.txt)'
 
@@ -191,7 +220,16 @@ $kitPath = Join-Path $build 'polybrisk-kit-source.txt'
 if (-not (Test-Path -LiteralPath $kitPath)) { Stop-Build 'polybrisk-kit-source.txt is missing: the shared library was not checked' }
 $kit = Get-Content -LiteralPath $kitPath
 $kit | ForEach-Object { Write-Host "  kit           : $_" }
-if ($kit -cnotcontains 'kind=sdk') {
+if ($localKitPath) {
+    # A local development checkout was asked for: it must be the one that was configured, and nothing else
+    if (@($kit | Where-Object { $_ -cmatch '^kind=local-kit-(matching|different)$' }).Count -ne 1) { Stop-Build 'the shared library is not a local CheebowAudioKit (kind=local-kit-... expected with -LocalKit)' }
+    $kitPathLine = @($kit | Where-Object { $_ -cmatch '^path=' })
+    if ($kitPathLine.Count -ne 1 -or ([System.IO.Path]::GetFullPath(($kitPathLine[0] -replace '^path=', ''))).TrimEnd('\').Replace('\', '/') -ne $localKitPath) {
+        Stop-Build "the configured CheebowAudioKit is not the one given with -LocalKit ($localKitPath)"
+    }
+    Write-Host '  kit           : LOCAL development checkout (not the pinned Shared): a development build only' -ForegroundColor Yellow
+}
+elseif ($kit -cnotcontains 'kind=sdk') {
     Stop-Build 'the shared library is not the pinned CheebowAudioKit-Shared (kind=sdk expected). If its files have CRLF line endings, remove external\_deps\cheebowaudiokit-src, -subbuild and -build and run this script again'
 }
 
