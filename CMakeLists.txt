@@ -400,6 +400,33 @@ if(POLYBRISK_BUILD_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
 
+    # Windows の追加自動検証 (M11.1-4c) のための、検証専用のプログラム: 全音色の音の測定、プロセスをまたぐ保存と読み込み、
+    # 画面の自動操作の相手になるウィンドウ。保存先は必ず引数で受け取り、ユーザーの実際のフォルダーを使わない。
+    # 製品のバイナリーには入らない (scripts/verify-win.ps1 が使う)。
+    juce_add_console_app(polybrisk_verify PRODUCT_NAME "polybrisk_verify")
+    target_sources(polybrisk_verify PRIVATE
+        ${POLYBRISK_SHARED_SOURCES}
+        tests/TestHelpers.cpp
+        ${POLYBRISK_TEST_OS_SOURCE}
+        tools/VerifyHost.cpp)
+    target_include_directories(polybrisk_verify PRIVATE src tests)
+    target_compile_definitions(polybrisk_verify PRIVATE ${POLYBRISK_JUCE_DEFINITIONS})
+    target_link_libraries(polybrisk_verify
+        PRIVATE
+            polybrisk_dsp
+            PolyBriskPresets
+            CheebowAudioKit::core
+            CheebowAudioKit::juce_ui
+            polybrisk_build_info
+            CheebowAudioKit::juce_parameters
+            CheebowAudioKit::juce_preset_rules
+            CheebowAudioKit::juce_host
+            juce::juce_audio_utils
+            juce::juce_cryptography
+            juce::juce_dsp
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
     # プラグインと開発ツールに、ファイルの書き込みの注入口がないこと (テストのプログラムが対照)。プラグインのターゲットも
     # ビルドしたフォルダーで実行する (scripts/test.sh はテストだけをビルドするので、これを除く)
     if(WIN32)
