@@ -1,5 +1,6 @@
 // Windows の追加自動検証のための、検証専用のプログラム (M11.1-4c)。製品のバイナリーには入らない (テストと同じ扱い)。
 //   polybrisk_verify audio                       Factory の全音色と代表の音色のレンダリングを測る (無音、異常値、左右、再現性など)
+//   polybrisk_verify blocks                      ブロック長による出力の差を測る (調査用の表。M11.1-4d)
 //   polybrisk_verify save <root> <record.json>   <root> を保存先にして、音色を保存し、設定を変え、記録を書いて終わる
 //   polybrisk_verify load <root> <record.json>   新しいプロセスで <root> を読み、記録と比べる (プロセスをまたぐ永続化)
 //   polybrisk_verify ui <root> [seconds]         製品の画面を、<root> を保存先にしてウィンドウに出す (画面の自動操作の相手)
@@ -589,6 +590,242 @@ int runUi (const juce::File& root, double seconds)
     say ("INFO", "ui host ended");
     return 0;
 }
+
+//==============================================================================
+// blocks: ブロック長による出力の差を測る (調査用。合否は NaN/Inf の有無だけで、差の大きさには期待値を置かない)
+// polybrisk_qa audio と同じフレーズ・長さ・テンポ・初期状態で、ブロックの切り方だけを変える。
+struct Difference
+{
+    double maxAbs = 0.0, rms = 0.0;
+    int first = -1, differing = 0, maxAt = -1;
+};
+
+Difference differenceOf (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, int lag = 0, int from = 0, int to = -1)
+{
+    Difference d;
+    const int end = to < 0 ? a.getNumSamples() : to;
+    double sum = 0.0;
+    juce::int64 n = 0;
+
+    for (int ch = 0; ch < a.getNumChannels(); ++ch)
+        for (int i = from; i < end; ++i)
+        {
+            const int j = i + lag;
+
+            if (j < 0 || j >= b.getNumSamples())
+                continue;
+
+            const double e = static_cast<double> (a.getSample (ch, i)) - static_cast<double> (b.getSample (ch, j));
+
+            if (! juce::exactlyEqual (e, 0.0))
+            {
+                ++d.differing;
+                if (d.first < 0 || i < d.first)
+                    d.first = i;
+            }
+
+            if (std::abs (e) > d.maxAbs) { d.maxAbs = std::abs (e); d.maxAt = i; }
+            sum += e * e;
+            ++n;
+        }
+
+    d.rms = n > 0 ? std::sqrt (sum / static_cast<double> (n)) : 0.0;
+    return d;
+}
+
+std::vector<TimedMidi> qaPhrase()
+{
+    std::vector<TimedMidi> events;
+
+    for (const int note : { 45, 57, 60, 64 })
+    {
+        events.push_back ({ at (0.0) + 7, juce::MidiMessage::noteOn (1, note, 0.8f) });
+        events.push_back ({ at (0.9), juce::MidiMessage::noteOff (1, note) });
+    }
+
+    events.push_back ({ at (1.0), juce::MidiMessage::noteOn (1, 62, 1.0f) });
+    events.push_back ({ at (1.1), juce::MidiMessage::noteOff (1, 62) });
+    events.push_back ({ at (1.25), juce::MidiMessage::noteOn (1, 69, 0.35f) });
+    events.push_back ({ at (1.3), juce::MidiMessage::pitchWheel (1, 12000) });
+    events.push_back ({ at (1.35), juce::MidiMessage::controllerEvent (1, 1, 100) });
+    events.push_back ({ at (1.4), juce::MidiMessage::controllerEvent (1, 64, 127) });
+    events.push_back ({ at (1.45), juce::MidiMessage::noteOff (1, 69) });
+    events.push_back ({ at (1.5), juce::MidiMessage::channelPressureChange (1, 90) });
+    events.push_back ({ at (1.6), juce::MidiMessage::pitchWheel (1, 8192) });
+    events.push_back ({ at (1.7), juce::MidiMessage::controllerEvent (1, 64, 0) });
+    events.push_back ({ at (1.75), juce::MidiMessage::controllerEvent (1, 1, 0) });
+
+    std::stable_sort (events.begin(), events.end(), [] (const TimedMidi& a, const TimedMidi& b) { return a.samplePosition < b.samplePosition; });
+    return events;
+}
+
+bool allFinite (const juce::AudioBuffer<float>& buffer)
+{
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+            if (! std::isfinite (buffer.getSample (ch, i)))
+                return false;
+
+    return true;
+}
+
+/** そのサンプルを含むブロックの先頭 (ブロックの並びを繰り返したとき)。 */
+int blockStartOf (const std::vector<int>& blocks, int sample)
+{
+    int position = 0;
+
+    for (size_t i = 0;; ++i)
+    {
+        const int n = blocks[i % blocks.size()];
+
+        if (sample < position + n)
+            return position;
+
+        position += n;
+    }
+}
+
+int verifyBlocks()
+{
+    Scratch scratch;
+    const std::vector<int> variable { 1, 37, 512, 3, 64, 2048, 129 };   // polybrisk_qa audio の "var" と同じ
+    const double seconds = 3.0;
+    const auto phrase = qaPhrase();
+    int count = 0;
+    {
+        PolyBriskAudioProcessor probe (scratch.folder);
+        count = probe.getPresetManager().getNumFactoryPresets();
+    }
+
+    const auto renderWith = [&] (int index, const std::vector<int>& blocks, const std::vector<TimedMidi>& events)
+    {
+        PolyBriskAudioProcessor processor (scratch.folder);
+        processor.getPresetManager().load (index);
+        return polybrisk::test::renderProcessor (processor, rate, blocks, at (seconds), events, bpm);
+    };
+
+    say ("INFO", "phrase of polybrisk_qa audio, 3 s, 48 kHz, host 128 BPM; fixed = blocks of 128, variable = blocks of 1 37 512 3 64 2048 129 repeated");
+    std::printf ("TABLE index\tname\tcategory\tpeakDb\tmaxAbsDiff\tmaxAbsDiffDb\trmsDiffDb\tfirstDiffSample\tdifferingSamples\tclass\n");
+
+    int identical = 0, small = 0, large = 0, notFinite = 0;
+    double worst = 0.0;
+    juce::String worstName;
+    juce::StringArray identicalNames, toDetail { "Anthem Saw", "Tight Saw Chords", "Arena Brass", "Bell Poly", "Boom Sub Bass", "Breath Pad" };
+
+    for (int i = 0; i < count; ++i)
+    {
+        juce::String name, category;
+        {
+            PolyBriskAudioProcessor processor (scratch.folder);
+            name = processor.getPresetManager().getEntry (i).info.name;
+            category = processor.getPresetManager().getEntry (i).info.category;
+        }
+
+        const auto fixed = renderWith (i, { 128 }, phrase);
+        const auto varied = renderWith (i, variable, phrase);
+
+        if (! allFinite (fixed) || ! allFinite (varied))
+            ++notFinite;
+
+        const auto d = differenceOf (fixed, varied);
+        const double peak = static_cast<double> (polybrisk::test::peakLevel (fixed));
+        const char* kind = d.differing == 0 ? "identical" : (d.maxAbs <= 1.0e-5 ? "within-1e-5" : "larger");
+
+        if (d.differing == 0) { ++identical; identicalNames.add (name); }
+        else if (d.maxAbs <= 1.0e-5) ++small;
+        else { ++large; toDetail.addIfNotAlreadyThere (name); }
+
+        if (d.maxAbs > worst) { worst = d.maxAbs; worstName = name; }
+
+        std::printf ("TABLE %d\t%s\t%s\t%.2f\t%.3e\t%.1f\t%.1f\t%d\t%d\t%s\n", i, name.toRawUTF8(), category.toRawUTF8(), db (peak),
+                     d.maxAbs, db (d.maxAbs), db (d.rms), d.first, d.differing, kind);
+    }
+
+    check (notFinite == 0, "no NaN or Inf with fixed or variable blocks (" + juce::String (count) + " presets)");
+    say ("INFO", "fixed 128 against variable blocks: identical " + juce::String (identical) + ", differing within 1e-5 " + juce::String (small)
+                 + ", differing more " + juce::String (large) + "; largest difference " + juce::String (worst, 6) + " (" + juce::String (db (worst), 1) + " dBFS, " + worstName + ")");
+    say ("INFO", "identical presets: " + identicalNames.joinIntoString (", "));
+
+    // 代表の音色と、差が 1e-5 を超えた音色: 何が差を生むかを切り分ける
+    std::printf ("TABLE2 name\tcomparison\tmaxAbsDiff\tmaxAbsDiffDb\trmsDiffDb\tfirstDiffSample\tblockStartFixed\tblockStartOther\tlastEventBefore\tbestLag\trmsAtBestLagDb\tmaxDiffSample\tlastEventBeforeMax\tlagAroundMax\trmsAroundMaxDb\trmsAroundMaxAtLagDb\n");
+
+    for (const auto& wantedName : toDetail)
+    {
+        const char* wanted = wantedName.toRawUTF8();
+        PolyBriskAudioProcessor probe (scratch.folder);
+        const int index = indexOfName (probe.getPresetManager(), wanted);
+
+        if (index < 0)
+        {
+            check (false, juce::String ("representative preset exists: ") + wanted);
+            continue;
+        }
+
+        const auto reference = renderWith (index, { 128 }, phrase);
+
+        const auto report = [&] (const char* label, const std::vector<int>& blocks, const std::vector<TimedMidi>& events, const juce::AudioBuffer<float>& base)
+        {
+            const auto other = renderWith (index, blocks, events);
+            const auto d = differenceOf (base, other);
+            int lastEvent = -1;
+
+            for (const auto& e : events)
+                if (d.first >= 0 && e.samplePosition <= d.first)
+                    lastEvent = e.samplePosition;
+
+            // 時間のずれか: 左右をまとめて、0.2〜0.8 秒の区間で、ずらしたときの残差が最小になる位置を探す
+            int bestLag = 0;
+            double bestRms = differenceOf (base, other, 0, at (0.2), at (0.8)).rms;
+
+            if (d.differing > 0)
+                for (int lag = -256; lag <= 256; ++lag)
+                {
+                    const double r = differenceOf (base, other, lag, at (0.2), at (0.8)).rms;
+                    if (r < bestRms) { bestRms = r; bestLag = lag; }
+                }
+
+            // 最大の差の前後 0.05 秒で、同じことを調べる (差が後半のイベントのあとに出る場合)
+            juce::String lastEventAtMax = "-";
+            int lagAtMax = 0;
+            double rmsAtMax = 0.0, rmsAtMaxLag = 0.0;
+
+            if (d.maxAt >= 0)
+            {
+                for (const auto& e : events)
+                    if (e.samplePosition <= d.maxAt)
+                        lastEventAtMax = juce::String (e.samplePosition) + ":" + e.message.getDescription().replaceCharacter ('\t', ' ');
+
+                const int from = std::max (0, d.maxAt - at (0.05)), to = std::min (base.getNumSamples(), d.maxAt + at (0.05));
+                rmsAtMax = rmsAtMaxLag = differenceOf (base, other, 0, from, to).rms;
+
+                for (int lag = -256; lag <= 256; ++lag)
+                {
+                    const double r = differenceOf (base, other, lag, from, to).rms;
+                    if (r < rmsAtMaxLag) { rmsAtMaxLag = r; lagAtMax = lag; }
+                }
+            }
+
+            std::printf ("TABLE2 %s\t%s\t%.3e\t%.1f\t%.1f\t%d\t%d\t%d\t%d\t%d\t%.1f\t%d\t%s\t%d\t%.1f\t%.1f\n", wanted, label, d.maxAbs, db (d.maxAbs), db (d.rms), d.first,
+                         d.first >= 0 ? blockStartOf ({ 128 }, d.first) : -1, d.first >= 0 ? blockStartOf (blocks, d.first) : -1, lastEvent, bestLag, db (bestRms),
+                         d.maxAt, lastEventAtMax.toRawUTF8(), lagAtMax, db (rmsAtMax), db (rmsAtMaxLag));
+        };
+
+        report ("128 vs variable", variable, phrase, reference);
+        report ("128 vs 64", { 64 }, phrase, reference);
+        report ("128 vs 256", { 256 }, phrase, reference);
+        report ("128 vs 1024", { 1024 }, phrase, reference);
+        report ("128 vs 128 again", { 128 }, phrase, reference);
+
+        // 途中のイベントがない場合 (先頭のサンプルでノートオンだけ): 差が出れば、イベントの位置でなくブロックの長さそのものによる
+        const std::vector<TimedMidi> heldOnly { { 0, juce::MidiMessage::noteOn (1, 57, 0.8f) } };
+        const auto heldReference = renderWith (index, { 128 }, heldOnly);
+        report ("held note from sample 0: 128 vs variable", variable, heldOnly, heldReference);
+        report ("held note from sample 0: 128 vs 64", { 64 }, heldOnly, heldReference);
+    }
+
+    say ("INFO", juce::String (failures) + " failure(s)");
+    return failures == 0 ? 0 : 1;
+}
 }
 
 //==============================================================================
@@ -637,6 +874,12 @@ int main (int argc, char** argv)
         return verifyAudio();
     }
 
-    std::fprintf (stderr, "usage: polybrisk_verify audio | save <root> <record.json> | load <root> <record.json> | ui <root> [seconds]\n");
+    if (mode == "blocks")
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        return verifyBlocks();
+    }
+
+    std::fprintf (stderr, "usage: polybrisk_verify audio | blocks | save <root> <record.json> | load <root> <record.json> | ui <root> [seconds]\n");
     return 2;
 }
