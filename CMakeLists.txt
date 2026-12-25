@@ -12,6 +12,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(MSVC)
+    # ソースは BOM なしの UTF-8。指定しないと、MSVC はシステムのコードページ (日本語の Windows では 932) で読む。
+    # ここより後に追加する JUCE と CheebowAudioKit-Shared のソースにも付く。
+    add_compile_options(/utf-8)
+endif()
+
 option(POLYBRISK_COPY_PLUGIN "Development builds only: copy the built AU/VST3 into ~/Library/Audio/Plug-Ins (the default is OFF)" OFF)
 
 # 開発用のビルドは、製品版とは別のプラグイン「POLYBRISK Dev」にする (D-078)。
@@ -147,7 +153,12 @@ add_library(polybrisk_dsp STATIC
     src/synth/Unison.cpp
     src/synth/Voice.cpp)
 target_include_directories(polybrisk_dsp PUBLIC src)
-target_compile_options(polybrisk_dsp PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+if(MSVC)
+    # MSVC は GCC / Clang の形式の警告オプションを受け付けない (-Wall は /Wall になり、標準ヘッダーの警告まで出る)
+    target_compile_options(polybrisk_dsp PRIVATE /W4)
+else()
+    target_compile_options(polybrisk_dsp PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+endif()
 set_target_properties(polybrisk_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ---------------------------------------------------------------------------
