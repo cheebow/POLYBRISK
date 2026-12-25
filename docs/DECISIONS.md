@@ -1455,3 +1455,17 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **変わらないもの**: 通常の CC の応答、CC とオートメーションの優先の規則、入れ替えの前から待っている Learn が次の CC で決まること、音、パラメーター、状態とプリセットの形式。
 - 入れ替えが終わる前に始まったブロックで受けた CC・Learn は、前の音色への操作として捨てる。
 - テスト: `tests/state/SoundGenerationTests.cpp`（1 ブロックの途中の入れ替えを、決定的な順序で作る）。
+
+## D-102 Windows: ユーザープリセットの保存・読み込みと、保存先（M11.1-4b、2026-12-25、ユーザーの指示）
+
+- **保存先**: Windows のユーザープリセットと設定は `%APPDATA%\CHEEBOW\POLYBRISK\` に置く（シリーズ共通の形 `%APPDATA%\CHEEBOW\<製品名>\`）。中の構成は macOS と同じ（`Presets\User\*.json`、`settings.json`、`.lock`）。場所はシステムに尋ねる（JUCE の `userApplicationDataDirectory`。Roaming の AppData）。`Application Support` は macOS の名前なので、Windows では作らない。macOS の保存先（`~/Library/Application Support/POLYBRISK`）は変えない。Standalone のオーディオ設定（JUCE が書く `%APPDATA%\POLYBRISK Dev\…settings`）も変えない。
+  - M11.1-4a のビルドは `%APPDATA%\Application Support\POLYBRISK\` を指していたが、そのビルドは保存ができなかった（固定の Shared 0.15.0 のファイル保存は Windows で非対応を返す）ので、そこにデータはできていない。移行の処理は入れていない。
+- **保存の仕組み**: 今までどおり、共通基盤（CheebowAudioKit）の SafeFile・FolderLock を使う。Windows の実装は共通基盤の側にある（Kit の M11.1-3b）。製品の側で作り直したものはない。
+  - 同じファイルかどうかの比較（改名で綴りだけが変わる場合、Export でダイアログが返した名前と拡張子を補った名前）は、`device`・`inode` を自分で比べるのをやめ、共通基盤の `FileStamp::sameFileAs` を使う（Windows の 128 ビットのファイル ID の上位も比べる）。Export は JUCE の `getFileIdentifier`（64 ビット、ボリュームを見ない）もやめた。
+  - 「このスレッドが、上のフォルダーのロックを持っているか」は、製品の中の `stat(2)` による記録をやめ、共通基盤の `thisThreadHoldsFolderLockOver` に尋ねる（共通基盤は元から同じ確認をしていて、両方が成り立つときだけ協調的な新規作成を使っていた。`stat(2)` は POSIX 専用で、Windows では UTF-8 のパスを ANSI として読む）。
+  - 綴りだけの改名は、Windows では `_wrename`（UTF-16）。macOS は今までどおり `rename(2)`。
+- **Windows で使えない名前**: 予約の名前（`CON`、`NUL`、`COM1` など）や制御文字を含む音色の名前は、ファイル名の頭に `_` を足す（それでも使えなければ `Untitled`）。音色の名前（ファイルの中の `name`）は変えない。使えるかどうかは共通基盤の `fileNameIsUsableOnWindows` が答える。Windows だけの処理で、macOS のファイル名の決め方は変えない。
+- **Windows での違い（共通基盤の契約）**: 読み取り専用の属性のファイルは置き換えない・消さない。ほかのソフトが共有を許さずに開いているファイルは、短い試し直しの後、置き換えずに失敗を返す。どちらも元のファイルは残り、一時ファイルは残らない。
+- **変わらないもの**: プリセットのファイルの形式、DAW の状態の形式、パラメーター、Factory 152 音色、音、識別子、版、macOS の動作、画面。プリセットの JSON は OS によらず同じバイト列（`tests/fixtures/preset-scenario-0.1.2.txt` の基準と、Windows で一致することを確かめた）。
+- **共通基盤の版**: この変更は `FileStamp::sameFileAs`（Kit の M11.1-3b で追加）を使うので、**固定している Shared 0.15.0 ではコンパイルできない**。`main` へ統合するのは、M11.1-3b を含む Shared の版を固定するのと同時にする（Shared の固定は、この工程では変えていない）。それまでは、開発用に手元の Kit を指定してビルドする（`scripts/build-win.ps1 -LocalKit <Kit のフォルダー>`。macOS は `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=…`）。
+- **テスト**: Windows でもテストのプログラムをビルドできるようにした（OS の呼び出しを `tests/TestOs.h` に分けた。期待値は変えていない）。Windows の x64 にも、x86_64 の既知の丸めの許容（D-100）を当てる。テストのプログラムのスタックは、Windows では 8 MB（macOS のメインスレッドと同じ。既定の 1 MB では、テストの関数のフレームが収まらない）。新しいテスト: `tests/state/PresetWindowsTests.cpp`（Unicode の名前とパス、既定の保存先、使えない名前、大文字小文字だけの違い、読み取り専用、ほかのソフトが開いているファイル、ロックの競合）。

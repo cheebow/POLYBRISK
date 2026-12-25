@@ -12,6 +12,8 @@
 | User | `~/Library/Application Support/POLYBRISK/Presets/User/*.json` | Save As / Import で作成 |
 | ユーザー設定 | `~/Library/Application Support/POLYBRISK/settings.json` | お気に入り（プリセット ID の一覧）と Performance Lock。**プリセットファイルには含めない** |
 
+Windows では、`~/Library/Application Support/POLYBRISK` の代わりに `%APPDATA%\CHEEBOW\POLYBRISK` を使う（中の構成とファイルの形式は同じ。`docs/DECISIONS.md` D-102）。
+
 ## 互換性のルール
 
 - `schemaVersion` は必須。1 未満・現在より新しい値・数値でないものは**読み込みを拒否**する（現在の音色は変えない）。
