@@ -1521,3 +1521,17 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **次の版のリリースノートに書くこと**（リリースノートは、公開のときに GitHub の Release に書く。それまでの控え）:
   - 日本語: DAW のバッファーサイズによって、一部の音色の波形が変化する問題を改善しました。これにより、通常再生とオーディオ書き出しの一貫性が向上します。この修正に伴い、一部の既存プロジェクトでは、オシレーターの位相やノイズの鳴り方が以前とわずかに異なる場合があります。プリセットやプロジェクトの保存形式に変更はありません。
   - English: Improved an issue where the waveform of some presets changed depending on the DAW buffer size. Playback and audio export are now more consistent. With this fix, the oscillator phase and the noise in some existing projects may sound slightly different from before. The preset and project formats are unchanged.
+
+## D-106 共通基盤の固定を、公開済みの CheebowAudioKit-Shared 0.17.0 に上げる（M11.1-4p、2026-12-26、ユーザーの指示）
+
+- **固定**（`CMakeLists.txt`）: `POLYBRISK_KIT_SDK_VERSION` 0.15.0 → **0.17.0**、`POLYBRISK_KIT_SDK_COMMIT` `4e4811b3c50721e2fd7278d29d77809f69d303a1` → **`799ea470d9a7fb7efd0e72e42f1858677497a402`**（公開のリポジトリーのタグ `v0.17.0`）、`POLYBRISK_KIT_SOURCE_COMMIT` `0b906c0959a6af18363b1a586d1b90f6423b0fef` → **`ceb964b6d96a2a82f28637897a89c10e2c23a40f`**（その Shared の書き出しの元のコミット。`SDK-MANIFEST.json` の `source.commit`）。
+- **理由**: D-102 の変更は `FileStamp::sameFileAs` と Windows のファイル保存を使うので、0.15.0 の固定ではコンパイルできず、M11.1-4b からは開発用に手元の共通基盤を指定してビルドしていた。0.17.0 はそれを含む最初の公開版で、この固定からは、手元の指定なしに、公開のリポジトリーからの取得でビルドできる（macOS、Windows とも。Windows は `scripts/build-win.ps1` を `-LocalKit` なしで使う）。D-102 の「共通基盤の版」の条件（Shared の固定と同時に `main` へ統合する）のうち、固定の側がこれで済んだ。
+- **0.17.0 の側の改行の対策**: Shared のリポジトリーに `.gitattributes`（`* -text`）が入り、取得したファイルが Git の改行の変換を受けない（`SDK-MANIFEST.json` との照合は、バイト単位）。POLYBRISK のリポジトリーの `.gitattributes` は、足していない・変えていない。
+- **変えていないもの**: 製品のコード、DSP、パラメーター（ID、順序、範囲、既定値）、状態とプリセットの形式、Factory 152 音色、識別子、版（0.2.0）、固定を確かめる処理（`cheebow_product_verify_shared`、配布用ビルドの確認）、JUCE の固定。
+- **確かめたこと**（macOS arm64、Release、開発用の識別子、自動コピー OFF。新しいビルドフォルダーと新しい取得先で、公開のリポジトリーから取得）:
+  - 構成: `kind=sdk`、取得したコミットとツリーが固定と一致、`SDK-MANIFEST.json` の 71 ファイルの SHA-256 が全部一致（リポジトリーのファイルは、manifest 自身を足して 72）、版・コミットの不一致の警告なし。コンパイルした共通基盤のソースは、取得した場所のものだけ。
+  - ビルド: Standalone、VST3、AU、`polybrisk_tests`、`polybrisk_verify`、`polybrisk_qa`、`polybrisk_render`。
+  - `polybrisk_tests`: 283,178 合格、0 失敗。CTest `polybrisk_no_file_faults` 合格。`scripts/test_cmake_guards.sh`: 34 件合格（配布用ビルドの構成が、公開の 0.17.0 を取得して照合することを含む）。
+  - `polybrisk_verify audio`: 30 合格（152 音色に NaN・Inf なし）。`polybrisk_verify blocks`: 一致 18、1e-5 以下 134、1e-5 超 0。
+  - `polybrisk_qa` の params・states・restore・restoredetail・audio・tempo と、`polybrisk_verify` の audio・blocks の出力が、M11.1-4i（手元の共通基盤でのビルド）の出力と 1 バイトも違わない。音、パラメーター、状態の形式、復元の結果は、固定の変更の前と同じ。
+  - 省いたもの（出力が同一なので）: x86_64、PluginLab、pluginval、auval、17,328 条件の網羅、実際の DAW。Windows での、固定した Shared の取得とビルドは、次の工程。
