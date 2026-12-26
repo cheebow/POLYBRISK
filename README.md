@@ -160,14 +160,15 @@ pwsh -NoProfile -File scripts\verify-win.ps1 -Level Quick
 ```
 pwsh -NoProfile -File scripts\build-win.ps1 -Distribution -BuildKind Trial -Target PolyBrisk_VST3
 pwsh -NoProfile -File scripts\verify-win.ps1 -OnlyPluginval -Level Deep -BuildDir build\wd -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3
-pwsh -NoProfile -File scripts\package-win.ps1 -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3 -Commit <ビルドしたコミット> -OutDir <リポジトリーの外のフォルダー>
+pwsh -NoProfile -File scripts\package-win.ps1 -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3 -Commit <ビルドしたコミット> -OutDir <リポジトリーの外の、新しいフォルダー>
 pwsh -NoProfile -File scripts\test-win-installer.ps1
 ```
 
-- `-Distribution` は、製品版の名前と識別子（「POLYBRISK」）でビルドします。変更も未追跡のファイルもない、1 つのコミットそのものの作業ツリーが要ります。`-BuildKind` は必ず指定します（手元で使うものは `Trial`、公開するものだけが `Release`）。
-- `package-win.ps1` は、ビルド済みの VST3 を、ビルドし直さずに Inno Setup 6（`ISCC.exe`）でインストーラーにします。インストーラーの実行、インストール、署名はしません。できるファイルの名前には `TEST` と `UNSIGNED` が入ります。**試作なので、配布しないでください。**
-- インストーラーは、まとめて消す処理を持ちません（更新はファイルごとの置き換え、アンインストールは入れたファイルだけ）。プラグインを DAW が使っているあいだは、何も変えずに止まります。この決まりは `scripts\win-installer\check-installer-safety.ps1` が、インストーラーを作る前に確かめます。
-- `test-win-installer.ps1` は、その検査と、使用中の確認を、何もインストールせずに確かめます（一時フォルダーの中だけ。管理者の権限は要りません。使用中の確認のテストには Inno Setup 6 が要ります。なければ `-OnlyStatic`）。
+- `-Distribution` は、製品版の名前と識別子（「POLYBRISK」）でビルドします。変更も未追跡のファイルもない、1 つのコミットそのものの作業ツリーが要ります。`-BuildKind` は必ず指定します（手元で使うものは `Trial`、公開するものだけが `Release`）。構成は Release だけです。VST3 ができると、ビルドフォルダーにビルドの記録（`polybrisk-distribution-build.json`）を書きます。
+- 開発用と配布用で、ビルドフォルダーを分けてください（既定は `build\w` と `build\wd`）。違う用途で構成したフォルダーを指定すると、スクリプトは何も変えずに止まります。
+- `package-win.ps1` は、ビルド済みの VST3 を、ビルドし直さずに Inno Setup 6（`ISCC.exe`）でインストーラーにします。バンドルは、ビルドフォルダーの中のものをそのまま指定します。ビルドの記録と照らして、配布用の Release ビルドであること、`-Commit` のコミットからのものであること、ファイルが記録と同じであることを確かめ、確かめられなければ止まります。スクリプトと違う作業ツリーでビルドしたときは、`build-win.ps1` にも `package-win.ps1` にも `-Source <その作業ツリー>` を付けます。出力先は、新しい（または空の）フォルダーにします。インストーラーの実行、インストール、署名はしません。できるファイルの名前には `TEST` と `UNSIGNED` が入ります。**試作なので、配布しないでください。**
+- インストーラーは、まとめて消す処理も、名前を指して消す処理も持ちません（更新はファイルごとの置き換え、アンインストールは入れたファイルだけ）。インストール先は決まっていて、変えられません。プラグインを DAW が使っているあいだは、何も変えずに止まり、DAW を閉じることはしません。この決まりは `scripts\win-installer\check-installer-safety.ps1` が、インストーラーを作る前に確かめます。
+- `test-win-installer.ps1` は、その検査、インストーラーの確認、ビルドとパッケージのスクリプトの取り違えの防止を、何もインストールせず、何もビルドせずに確かめます（一時フォルダーの中だけ。管理者の権限は要りません。インストーラーの確認のテストには Inno Setup 6 が要ります。なければ `-OnlyStatic`）。
 - できた VST3 は Microsoft Visual C++ のランタイム（x64）を使います。Visual Studio のない PC では、Microsoft Visual C++ 再頒布可能パッケージが要ります。
 
 ## アイコン・ロゴ・紹介ページ
