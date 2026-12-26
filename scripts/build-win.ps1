@@ -14,7 +14,13 @@
       6. builds the targets and shows where the products are
 
     Nothing is installed or copied out of the build folder. Environment variables are changed in this process only.
-    This is a development build (the plug-in is "POLYBRISK Dev"); it is not a distribution build.
+    Without -Distribution this is a development build (the plug-in is "POLYBRISK Dev").
+
+    -Distribution makes the distribution build instead: the release identity ("POLYBRISK", the release IDs), the
+    pinned CheebowAudioKit-Shared only, every dependency fetched and compared with its pinned content, and a source
+    that is exactly one commit (the configuration stops if the source has a changed or untracked file). None of
+    these checks is switched off here; they are the same ones scripts/package.sh runs on macOS. The script signs
+    nothing, makes no installer and publishes nothing.
 
 .PARAMETER Config
     CMAKE_BUILD_TYPE. The default is Release.
@@ -41,7 +47,21 @@
 
 .PARAMETER Tests
     Also configure the test programs (POLYBRISK_BUILD_TESTS=ON): polybrisk_tests, polybrisk_render, polybrisk_qa.
-    Name them with -Target to build them.
+    Name them with -Target to build them. Not with -Distribution.
+
+.PARAMETER Distribution
+    The distribution build (POLYBRISK_DISTRIBUTION_BUILD=ON, POLYBRISK_DEV_IDENTITY=OFF, no test programs). Not with
+    -LocalKit or -Tests. The default build folder is build\wd, apart from the development one. Name the targets
+    with -Target (the default builds the Standalone and the VST3).
+
+.PARAMETER BuildKind
+    With -Distribution only: what the About panel calls the build (CHEEBOW_BUILD_KIND). Trial is a build for the
+    developer's own use; Release is for a build that is going to be published. It must be given: the script does
+    not choose between them.
+
+.PARAMETER Source
+    The product folder to build, when it is not the one this script is in. For a distribution build of a clean
+    checkout of one commit with a script that is still being changed in another work tree.
 
 .EXAMPLE
     pwsh -NoProfile -File scripts\build-win.ps1
@@ -51,18 +71,25 @@
 
 .EXAMPLE
     pwsh -NoProfile -File scripts\build-win.ps1 -Tests -Target polybrisk_tests,PolyBrisk_Standalone,PolyBrisk_VST3
+
+.EXAMPLE
+    pwsh -NoProfile -File scripts\build-win.ps1 -Distribution -BuildKind Trial -Target PolyBrisk_VST3
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Release', 'Debug', 'RelWithDebInfo')]
     [string] $Config = 'Release',
-    [string] $BuildDir = 'build\w',
+    [string] $BuildDir = '',
     [string[]] $Target = @('PolyBrisk_Standalone', 'PolyBrisk_VST3'),
     [ValidateRange(1, 64)]
     [int] $Parallel = 4,
     [switch] $ConfigureOnly,
     [string] $LocalKit = '',
-    [switch] $Tests
+    [switch] $Tests,
+    [switch] $Distribution,
+    [ValidateSet('', 'Release', 'Trial')]
+    [string] $BuildKind = '',
+    [string] $Source = ''
 )
 
 Set-StrictMode -Version Latest
@@ -79,8 +106,16 @@ function Step([string] $Message) {
 
 if (-not $IsWindows) { Stop-Build 'this script is for Windows (use scripts/build.sh on macOS)' }
 
-# The product folder is the parent of the folder of this script.
-$root = Split-Path -Parent $PSScriptRoot
+if ($Distribution) {
+    if ($LocalKit) { Stop-Build '-Distribution builds from the pinned CheebowAudioKit-Shared only: not with -LocalKit' }
+    if ($Tests) { Stop-Build '-Distribution does not configure the test programs: not with -Tests' }
+    if (-not $BuildKind) { Stop-Build '-Distribution needs -BuildKind Trial (for your own use) or -BuildKind Release (to be published)' }
+}
+elseif ($BuildKind) { Stop-Build '-BuildKind is for -Distribution only (a development build is always Dev)' }
+if (-not $BuildDir) { $BuildDir = if ($Distribution) { 'build\wd' } else { 'build\w' } }
+
+# The product folder is the parent of the folder of this script, unless -Source names another one.
+$root = if ($Source) { [System.IO.Path]::GetFullPath($Source) } else { Split-Path -Parent $PSScriptRoot }
 if (-not (Test-Path -LiteralPath (Join-Path $root 'CMakeLists.txt'))) { Stop-Build "no CMakeLists.txt in $root" }
 $build = if ([System.IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $root $BuildDir }
 $build = [System.IO.Path]::GetFullPath($build)
@@ -92,6 +127,7 @@ if ($LocalKit) {
     $localKitPath = ([System.IO.Path]::GetFullPath($LocalKit)).TrimEnd('\').Replace('\', '/')
 }
 $testsValue = if ($Tests) { 'ON' } else { 'OFF' }
+$distributionValue = if ($Distribution) { 'ON' } else { 'OFF' }
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. The x64 developer environment of Visual Studio, in this process only
@@ -172,10 +208,12 @@ $cmakeArgs = @(
     '-DCMAKE_CXX_COMPILER=cl',
     "-DPOLYBRISK_BUILD_TESTS=$testsValue",
     '-DPOLYBRISK_COPY_PLUGIN=OFF',
-    '-DPOLYBRISK_DISTRIBUTION_BUILD=OFF',
+    "-DPOLYBRISK_DISTRIBUTION_BUILD=$distributionValue",
     '-DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF',
     '-DCHEEBOW_FORBID_PLUGIN_COPY=ON'
 )
+# The identity is passed for a distribution build only: a development build keeps the default of CMakeLists.txt.
+if ($Distribution) { $cmakeArgs += @('-DPOLYBRISK_DEV_IDENTITY=OFF', "-DCHEEBOW_BUILD_KIND=$BuildKind") }
 if ($localKitPath) { $cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$localKitPath" }
 & cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { Stop-Build 'the configuration failed' $LASTEXITCODE }
@@ -189,8 +227,10 @@ if (-not (Test-Path -LiteralPath $cachePath)) { Stop-Build 'CMakeCache.txt is mi
 $cache = Get-Content -LiteralPath $cachePath
 
 # Exactly these lines (a value with anything after it does not count).
-foreach ($line in 'POLYBRISK_COPY_PLUGIN:BOOL=OFF', 'POLYBRISK_DISTRIBUTION_BUILD:BOOL=OFF', "POLYBRISK_BUILD_TESTS:BOOL=$testsValue",
-                  'CMAKE_GENERATOR:INTERNAL=Ninja') {
+$expected = @('POLYBRISK_COPY_PLUGIN:BOOL=OFF', "POLYBRISK_DISTRIBUTION_BUILD:BOOL=$distributionValue", "POLYBRISK_BUILD_TESTS:BOOL=$testsValue",
+              'CMAKE_GENERATOR:INTERNAL=Ninja')
+if ($Distribution) { $expected += @('POLYBRISK_DEV_IDENTITY:BOOL=OFF', 'CHEEBOW_FORBID_PLUGIN_COPY:BOOL=ON', "CHEEBOW_BUILD_KIND:STRING=$BuildKind", "CMAKE_BUILD_TYPE:STRING=$Config") }
+foreach ($line in $expected) {
     if ($cache -cnotcontains $line) { Stop-Build "CMakeCache.txt does not have the line '$line': stop (nothing was built)" }
 }
 if (@($cache | Where-Object { $_ -match '^JUCE_COPY_PLUGIN_AFTER_BUILD:[A-Z]+=' -and $_ -cne 'JUCE_COPY_PLUGIN_AFTER_BUILD:BOOL=OFF' }).Count -gt 0) {
@@ -233,6 +273,11 @@ elseif ($kit -cnotcontains 'kind=sdk') {
     Stop-Build 'the shared library is not the pinned CheebowAudioKit-Shared (kind=sdk expected). If its files have CRLF line endings, remove external\_deps\cheebowaudiokit-src, -subbuild and -build and run this script again'
 }
 
+if ($Distribution) {
+    if ($kit -cnotcontains 'distribution=ON') { Stop-Build 'the configuration did not record a distribution build (distribution=ON expected in polybrisk-kit-source.txt)' }
+    Write-Host "  distribution  : ON, release identity, About says $BuildKind"
+}
+
 if ($ConfigureOnly) {
     Step 'Configured and checked (-ConfigureOnly: nothing was built)'
     exit 0
@@ -256,5 +301,9 @@ if (Test-Path -LiteralPath $artefacts) {
 }
 if ($products.Count -eq 0) { Write-Host "  (none found in $artefacts)" }
 $products | ForEach-Object { Write-Host "  $($_.FullName)" }
+if ($Distribution) {
+    $wrong = @($products | Where-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) -cne 'POLYBRISK' })
+    if ($wrong.Count -gt 0) { Stop-Build "a product does not have the release name POLYBRISK: $($wrong[0].Name)" }
+}
 Write-Host 'Nothing was installed: the products stay in the build folder.'
 exit 0
