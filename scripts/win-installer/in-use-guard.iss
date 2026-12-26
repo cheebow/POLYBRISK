@@ -5,14 +5,20 @@
 // that the test runs what the installer runs.
 //
 // The including script defines, before the #include:
-//   function GuardedBinary(): String;     the full path of the installed plug-in binary
-// and the custom message PluginInUse.
+//   function GuardedBinary(): String;        the full path of the installed plug-in binary
+//   function ExpectedInstallDir(): String;   the one folder Setup may use as its own
+// and the custom messages PluginInUse and InstallDirChanged.
 //
 // What it does: before Setup or the uninstaller changes anything, it tries to open the installed binary for
 // reading and writing with no sharing. A host that has the plug-in loaded, or any program that has the file
 // open, makes that fail. Then nothing is installed or removed: the user quits the host and starts again.
 // Nothing is written through the handle, no program is closed. A file that cannot be opened for another reason
 // (read-only, no permission) also stops here: stopping is the safe side.
+//
+// It also stops Setup when its own folder is not the expected one. The page that asks for a folder is off, but
+// /DIR= on the command line still changes it; Setup would then replace files of the same name in that folder
+// and the uninstaller would remove them later. A folder written in another way (a short name, a trailing dot)
+// counts as another folder: stopping is the safe side.
 
 function GuardedBinaryInUse(): Boolean;
 var
@@ -36,12 +42,23 @@ begin
   end;
 end;
 
+function InstallDirChanged(): Boolean;
+begin
+  Result := CompareText(ExpandConstant('{app}'), ExpectedInstallDir()) <> 0;
+  if Result then
+    Log('install folder guard: not the fixed folder, stopping before any change: ' + ExpandConstant('{app}'))
+  else
+    Log('install folder guard: the fixed folder: ' + ExpandConstant('{app}'));
+end;
+
 // Setup shows the returned text on the "Preparing to Install" page and installs nothing.
-// This runs before Setup asks the Restart Manager about programs to close.
+// This runs before Setup writes anything.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if GuardedBinaryInUse() then
+  if InstallDirChanged() then
+    Result := CustomMessage('InstallDirChanged')
+  else if GuardedBinaryInUse() then
     Result := CustomMessage('PluginInUse');
 end;
 

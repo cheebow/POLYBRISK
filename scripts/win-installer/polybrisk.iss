@@ -18,13 +18,20 @@
 ;   a temporary name first and swaps it in, so a file that cannot be replaced keeps its old content. The bundle
 ;   folder is never deleted beforehand, and files Setup did not install are never deleted: not here, not by the
 ;   uninstaller (it removes the files in its own log, and a folder only when that left it empty).
-;   If a later version no longer has a file of an older one, name that one file in [InstallDelete] (Type: files).
-;   Never a folder, never a wildcard.
+;   This script deletes nothing by name: there is no [InstallDelete] and no [UninstallDelete], and
+;   check-installer-safety.ps1 refuses both. If a later version no longer has a file of an older one, that file
+;   may be named there only after the check has been changed on purpose, one fixed file at a time, each one
+;   shown by the file list of the version that installed it. Never a folder, never a wildcard, never {app}.
+; The folder of the documents and the uninstaller is fixed
+;   {app} is always {autopf}\CHEEBOW\POLYBRISK. The page that asks for a folder is off, and a folder given on the
+;   command line (/DIR=) is refused before anything is written (in-use-guard.iss): Setup would otherwise replace
+;   files of the same name there, and the uninstaller would remove them later.
 ; A host that has the plug-in loaded
 ;   Setup and the uninstaller stop before they change anything and ask the user to close the host
-;   (in-use-guard.iss). Setup never closes a host by force and never restarts one (CloseApplications is not
-;   "force", RestartApplications=no); *.vst3 is in CloseApplicationsFilter so that Setup's own check sees the
-;   plug-in too.
+;   (in-use-guard.iss). Setup never closes a program and never restarts one: CloseApplications=no and
+;   RestartApplications=no, also in silent mode, and there is no CloseApplicationsFilter, so that the Restart
+;   Manager is never pointed at the plug-in, whatever the command line says. If a host loads the plug-in in the
+;   moment between the check and the copy, that one file cannot be replaced and Setup stops with an error.
 ;
 ; The rule of the CHEEBOW plug-in series for installers (2026-12-26): never delete in bulk. No folder, no
 ; wildcard, no recursive deletion, no removal of the old version before an update; the uninstaller removes only
@@ -81,10 +88,9 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupLogging=yes
-; "yes" lets the Restart Manager look for programs that use the files to be replaced (never "force").
-; The default filter is *.exe,*.dll,*.chm: a VST3 binary is a DLL named *.vst3 and would not be looked at.
-CloseApplications=yes
-CloseApplicationsFilter=*.exe,*.dll,*.chm,*.vst3
+; Setup never asks the Restart Manager to close a program: the in-use guard stops first, and a file that is in
+; use is not replaced. No CloseApplicationsFilter: the default one does not match *.vst3.
+CloseApplications=no
 RestartApplications=no
 
 [Languages]
@@ -94,6 +100,8 @@ Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 [CustomMessages]
 english.PluginInUse=POLYBRISK is in use by another program (a DAW or another plug-in host).%n%nSave your work, quit that program, and then run this again.%n%nNothing has been changed.
 japanese.PluginInUse=POLYBRISK が、ほかのプログラム（DAW などのホスト）で使用中です。%n%n作業を保存してそのプログラムを終了してから、もう一度実行してください。%n%n何も変更していません。
+english.InstallDirChanged=POLYBRISK is installed into a fixed folder. Another folder (/DIR=) cannot be chosen.%n%nRun this again without it.%n%nNothing has been changed.
+japanese.InstallDirChanged=POLYBRISK は、決まったフォルダーにインストールします。インストール先の指定（/DIR=）はできません。%n%n指定を外して、もう一度実行してください。%n%n何も変更していません。
 
 [Dirs]
 ; The bundle folder has the System attribute, as the build leaves it (Explorer then reads desktop.ini for the icon).
@@ -112,5 +120,12 @@ begin
   Result := ExpandConstant('{commoncf64}\VST3\{#BundleName}\Contents\x86_64-win\{#BundleName}');
 end;
 
-// PrepareToInstall and InitializeUninstall: stop before any change while a host has the plug-in loaded.
+// The one folder of the documents and the uninstaller (the same text as DefaultDirName).
+function ExpectedInstallDir(): String;
+begin
+  Result := ExpandConstant('{autopf}\CHEEBOW\{#AppName}');
+end;
+
+// PrepareToInstall and InitializeUninstall: stop before any change while a host has the plug-in loaded, or
+// when another folder was given on the command line.
 #include "in-use-guard.iss"

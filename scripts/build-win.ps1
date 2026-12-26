@@ -22,8 +22,17 @@
     these checks is switched off here; they are the same ones scripts/package.sh runs on macOS. The script signs
     nothing, makes no installer and publishes nothing.
 
+    A build folder is used for one purpose only. The identity is passed and checked for both kinds of build
+    (POLYBRISK_DEV_IDENTITY=ON for a development build, OFF for a distribution build), and a build folder that
+    was configured for the other purpose, for another source folder, or (distribution) for another configuration
+    or build kind is refused before anything is touched: what it holds stays as it is. Use another -BuildDir.
+
+    When a distribution build has made the VST3, the script writes polybrisk-distribution-build.json into the
+    build folder: the commit and tree of the source, the configuration, the pinned shared library, and the size
+    and SHA-256 of every file of the bundle. scripts\package-win.ps1 packages only a bundle that matches it.
+
 .PARAMETER Config
-    CMAKE_BUILD_TYPE. The default is Release.
+    CMAKE_BUILD_TYPE. The default is Release. A distribution build is Release only.
 
 .PARAMETER BuildDir
     The build folder, relative to the product folder (or absolute). Keep it short: Windows paths are limited to
@@ -110,6 +119,7 @@ if ($Distribution) {
     if ($LocalKit) { Stop-Build '-Distribution builds from the pinned CheebowAudioKit-Shared only: not with -LocalKit' }
     if ($Tests) { Stop-Build '-Distribution does not configure the test programs: not with -Tests' }
     if (-not $BuildKind) { Stop-Build '-Distribution needs -BuildKind Trial (for your own use) or -BuildKind Release (to be published)' }
+    if ($Config -cne 'Release') { Stop-Build "-Distribution builds the Release configuration only (a package is made from a Release build): not with -Config $Config" }
 }
 elseif ($BuildKind) { Stop-Build '-BuildKind is for -Distribution only (a development build is always Dev)' }
 if (-not $BuildDir) { $BuildDir = if ($Distribution) { 'build\wd' } else { 'build\w' } }
@@ -128,6 +138,33 @@ if ($LocalKit) {
 }
 $testsValue = if ($Tests) { 'ON' } else { 'OFF' }
 $distributionValue = if ($Distribution) { 'ON' } else { 'OFF' }
+$devIdentityValue = if ($Distribution) { 'OFF' } else { 'ON' }
+$purpose = if ($Distribution) { 'distribution' } else { 'development' }
+$recordName = 'polybrisk-distribution-build.json'
+
+# One build folder, one purpose. A folder that was configured for the other kind of build keeps its cache (the
+# release identity would stay in a development build, and the other way round), so it is refused here, before
+# the developer environment is loaded and before CMake runs: nothing in it is changed.
+$existingCache = Join-Path $build 'CMakeCache.txt'
+if (Test-Path -LiteralPath $existingCache -PathType Leaf) {
+    $oldCache = Get-Content -LiteralPath $existingCache
+    $wanted = [ordered]@{ POLYBRISK_DISTRIBUTION_BUILD = $distributionValue; POLYBRISK_DEV_IDENTITY = $devIdentityValue }
+    if ($Distribution) { $wanted['CMAKE_BUILD_TYPE'] = $Config; $wanted['CHEEBOW_BUILD_KIND'] = $BuildKind }
+    foreach ($key in $wanted.Keys) {
+        $found = @($oldCache | Where-Object { $_ -cmatch ('^' + $key + ':[A-Z]+=') } | ForEach-Object { $_ -replace '^[^=]+=', '' })
+        $has = if ($found.Count -eq 1) { $found[0] } else { '(not set)' }
+        if ($has -cne $wanted[$key]) {
+            Stop-Build "the build folder was configured with $key=$has, and this is a $purpose build ($key=$($wanted[$key])). A build folder is used for one purpose only: name another one with -BuildDir. Nothing was changed in $build"
+        }
+    }
+    $cachedSource = @($oldCache | Where-Object { $_ -cmatch '^CMAKE_HOME_DIRECTORY:INTERNAL=' } | ForEach-Object { $_ -replace '^[^=]+=', '' })
+    if ($cachedSource.Count -ne 1 -or [System.IO.Path]::GetFullPath($cachedSource[0]).TrimEnd('\') -ine $root.TrimEnd('\')) {
+        Stop-Build "the build folder was configured for another source folder: name another one with -BuildDir. Nothing was changed in $build"
+    }
+}
+elseif ($Distribution -and (Test-Path -LiteralPath $build) -and @(Get-ChildItem -LiteralPath $build -Force | Select-Object -First 1).Count -gt 0) {
+    Stop-Build "the build folder exists and was not configured by a build (no CMakeCache.txt): a distribution build needs a new folder. Nothing was changed in $build"
+}
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. The x64 developer environment of Visual Studio, in this process only
@@ -210,10 +247,12 @@ $cmakeArgs = @(
     '-DPOLYBRISK_COPY_PLUGIN=OFF',
     "-DPOLYBRISK_DISTRIBUTION_BUILD=$distributionValue",
     '-DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF',
+    "-DPOLYBRISK_DEV_IDENTITY=$devIdentityValue",
     '-DCHEEBOW_FORBID_PLUGIN_COPY=ON'
 )
-# The identity is passed for a distribution build only: a development build keeps the default of CMakeLists.txt.
-if ($Distribution) { $cmakeArgs += @('-DPOLYBRISK_DEV_IDENTITY=OFF', "-DCHEEBOW_BUILD_KIND=$BuildKind") }
+# The identity is always passed, never left to the cache or to the default: ON (POLYBRISK Dev) for a development
+# build, OFF (the release identity) for a distribution build.
+if ($Distribution) { $cmakeArgs += "-DCHEEBOW_BUILD_KIND=$BuildKind" }
 if ($localKitPath) { $cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=$localKitPath" }
 & cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { Stop-Build 'the configuration failed' $LASTEXITCODE }
@@ -228,8 +267,8 @@ $cache = Get-Content -LiteralPath $cachePath
 
 # Exactly these lines (a value with anything after it does not count).
 $expected = @('POLYBRISK_COPY_PLUGIN:BOOL=OFF', "POLYBRISK_DISTRIBUTION_BUILD:BOOL=$distributionValue", "POLYBRISK_BUILD_TESTS:BOOL=$testsValue",
-              'CMAKE_GENERATOR:INTERNAL=Ninja')
-if ($Distribution) { $expected += @('POLYBRISK_DEV_IDENTITY:BOOL=OFF', 'CHEEBOW_FORBID_PLUGIN_COPY:BOOL=ON', "CHEEBOW_BUILD_KIND:STRING=$BuildKind", "CMAKE_BUILD_TYPE:STRING=$Config") }
+              "POLYBRISK_DEV_IDENTITY:BOOL=$devIdentityValue", 'CHEEBOW_FORBID_PLUGIN_COPY:BOOL=ON', 'CMAKE_GENERATOR:INTERNAL=Ninja')
+if ($Distribution) { $expected += @("CHEEBOW_BUILD_KIND:STRING=$BuildKind", "CMAKE_BUILD_TYPE:STRING=$Config") }
 foreach ($line in $expected) {
     if ($cache -cnotcontains $line) { Stop-Build "CMakeCache.txt does not have the line '$line': stop (nothing was built)" }
 }
@@ -277,6 +316,21 @@ if ($Distribution) {
     if ($kit -cnotcontains 'distribution=ON') { Stop-Build 'the configuration did not record a distribution build (distribution=ON expected in polybrisk-kit-source.txt)' }
     Write-Host "  distribution  : ON, release identity, About says $BuildKind"
 }
+else { Write-Host '  identity      : POLYBRISK Dev (development build)' }
+
+# The source of a distribution build is exactly one commit (the configuration has checked that it is clean).
+$sourceCommit = ''
+$sourceTree = ''
+$recordPath = Join-Path $build $recordName
+if ($Distribution) {
+    $sourceCommit = (& git -C $root rev-parse --verify 'HEAD^{commit}' 2>$null | Out-String).Trim()
+    $sourceTree = (& git -C $root rev-parse --verify 'HEAD^{tree}' 2>$null | Out-String).Trim()
+    if ($sourceCommit -cnotmatch '^[0-9a-f]{40}$' -or $sourceTree -cnotmatch '^[0-9a-f]{40}$') { Stop-Build 'the source of a distribution build must be a Git work tree: its commit could not be read' }
+    if (@(& git -C $root status --porcelain --untracked-files=all).Count -ne 0) { Stop-Build 'the source has changed or untracked files: a distribution build is made from exactly one commit' }
+    Write-Host "  source        : $sourceCommit"
+    # The record of an earlier build of this folder does not describe what is built now
+    if (Test-Path -LiteralPath $recordPath -PathType Leaf) { Remove-Item -LiteralPath $recordPath }
+}
 
 if ($ConfigureOnly) {
     Step 'Configured and checked (-ConfigureOnly: nothing was built)'
@@ -304,6 +358,35 @@ $products | ForEach-Object { Write-Host "  $($_.FullName)" }
 if ($Distribution) {
     $wrong = @($products | Where-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) -cne 'POLYBRISK' })
     if ($wrong.Count -gt 0) { Stop-Build "a product does not have the release name POLYBRISK: $($wrong[0].Name)" }
+
+    # The record package-win.ps1 asks for: which commit, which configuration, which shared library, which bytes.
+    # Written only here, after a distribution build of this folder made the bundle. No paths of this PC in it.
+    $bundle = Join-Path $artefacts 'VST3\POLYBRISK.vst3'
+    if (Test-Path -LiteralPath $bundle -PathType Container) {
+        if ((& git -C $root rev-parse --verify 'HEAD^{commit}' | Out-String).Trim() -cne $sourceCommit -or @(& git -C $root status --porcelain --untracked-files=all).Count -ne 0) {
+            Stop-Build 'the source changed while it was built: no build record was written'
+        }
+        $infoPath = Join-Path $build 'cheebow-build-info\CheebowBuildInfo.h'
+        if (-not (Test-Path -LiteralPath $infoPath -PathType Leaf)) { Stop-Build 'CheebowBuildInfo.h is missing: no build record was written' }
+        $about = @{ VERSION = ''; KIND = ''; COMMIT = '' }
+        foreach ($line in Get-Content -LiteralPath $infoPath) { if ($line -cmatch '^#define CHEEBOW_BUILD_(VERSION|KIND|COMMIT) "([^"]*)"$') { $about[$Matches[1]] = $Matches[2] } }
+        if ($about['KIND'] -cne $BuildKind -or -not $about['COMMIT'] -or -not $sourceCommit.StartsWith($about['COMMIT'])) {
+            Stop-Build "the About information of the build ($($about['KIND']) $($about['COMMIT'])) is not $BuildKind of $sourceCommit : no build record was written"
+        }
+        $kitValue = @{ kind = ''; pinnedSdkVersion = ''; pinnedSdkCommit = ''; head = '' }
+        foreach ($line in $kit) { if ($line -cmatch '^([A-Za-z]+)=(.*)$') { $kitValue[$Matches[1]] = $Matches[2] } }
+        $files = @(Get-ChildItem -LiteralPath $bundle -Recurse -File -Force | Sort-Object { $_.FullName.Substring($bundle.Length + 1) } | ForEach-Object {
+            [ordered]@{ path = $_.FullName.Substring($bundle.Length + 1).Replace('\', '/'); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } })
+        $record = [ordered]@{
+            format = 1; product = 'POLYBRISK'; bundle = 'POLYBRISK.vst3'; version = $about['VERSION']; buildKind = $BuildKind; config = $Config
+            devIdentity = 'OFF'; distribution = 'ON'; sourceCommit = $sourceCommit; sourceTree = $sourceTree; aboutCommit = $about['COMMIT']
+            shared = [ordered]@{ kind = $kitValue['kind']; version = $kitValue['pinnedSdkVersion']; commit = $kitValue['pinnedSdkCommit']; head = $kitValue['head'] }
+            files = $files
+        }
+        [System.IO.File]::WriteAllText($recordPath, (($record | ConvertTo-Json -Depth 5) -replace "`r`n", "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+        Write-Host "  build record  : $recordPath ($($files.Count) files of the bundle)"
+    }
+    else { Write-Host '  build record  : not written (the VST3 was not built)' }
 }
 Write-Host 'Nothing was installed: the products stay in the build folder.'
 exit 0
