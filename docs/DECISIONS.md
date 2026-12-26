@@ -1468,6 +1468,7 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **Windows での違い（共通基盤の契約）**: 読み取り専用の属性のファイルは置き換えない・消さない。ほかのソフトが共有を許さずに開いているファイルは、短い試し直しの後、置き換えずに失敗を返す。どちらも元のファイルは残り、一時ファイルは残らない。
 - **変わらないもの**: プリセットのファイルの形式、DAW の状態の形式、パラメーター、Factory 152 音色、音、識別子、版、macOS の動作、画面。プリセットの JSON は OS によらず同じバイト列（`tests/fixtures/preset-scenario-0.1.2.txt` の基準と、Windows で一致することを確かめた）。
 - **共通基盤の版**: この変更は `FileStamp::sameFileAs`（Kit の M11.1-3b で追加）を使うので、**固定している Shared 0.15.0 ではコンパイルできない**。`main` へ統合するのは、M11.1-3b を含む Shared の版を固定するのと同時にする（Shared の固定は、この工程では変えていない）。それまでは、開発用に手元の Kit を指定してビルドする（`scripts/build-win.ps1 -LocalKit <Kit のフォルダー>`。macOS は `-DFETCHCONTENT_SOURCE_DIR_CHEEBOWAUDIOKIT=…`）。
+  - 追記（2026-12-26）: この条件は済んだ。Shared の固定は D-106 で 0.17.0 に上げ、D-102〜D-107 の変更をまとめて `main` へ統合した。今は、手元の Kit を指定しなくても、公開のリポジトリーからの取得でビルドできる。
 - **テスト**: Windows でもテストのプログラムをビルドできるようにした（OS の呼び出しを `tests/TestOs.h` に分けた。期待値は変えていない）。Windows の x64 にも、x86_64 の既知の丸めの許容（D-100）を当てる。テストのプログラムのスタックは、Windows では 8 MB（macOS のメインスレッドと同じ。既定の 1 MB では、テストの関数のフレームが収まらない）。新しいテスト: `tests/state/PresetWindowsTests.cpp`（Unicode の名前とパス、既定の保存先、使えない名前、大文字小文字だけの違い、読み取り専用、ほかのソフトが開いているファイル、ロックの競合）。
 
 ## D-103 Windows: 追加の自動検証の道具（M11.1-4c、2026-12-25、ユーザーの指示）
@@ -1527,6 +1528,7 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
 - **固定**（`CMakeLists.txt`）: `POLYBRISK_KIT_SDK_VERSION` 0.15.0 → **0.17.0**、`POLYBRISK_KIT_SDK_COMMIT` `4e4811b3c50721e2fd7278d29d77809f69d303a1` → **`799ea470d9a7fb7efd0e72e42f1858677497a402`**（公開のリポジトリーのタグ `v0.17.0`）、`POLYBRISK_KIT_SOURCE_COMMIT` `0b906c0959a6af18363b1a586d1b90f6423b0fef` → **`ceb964b6d96a2a82f28637897a89c10e2c23a40f`**（その Shared の書き出しの元のコミット。`SDK-MANIFEST.json` の `source.commit`）。
 - **理由**: D-102 の変更は `FileStamp::sameFileAs` と Windows のファイル保存を使うので、0.15.0 の固定ではコンパイルできず、M11.1-4b からは開発用に手元の共通基盤を指定してビルドしていた。0.17.0 はそれを含む最初の公開版で、この固定からは、手元の指定なしに、公開のリポジトリーからの取得でビルドできる（macOS、Windows とも。Windows は `scripts/build-win.ps1` を `-LocalKit` なしで使う）。D-102 の「共通基盤の版」の条件（Shared の固定と同時に `main` へ統合する）のうち、固定の側がこれで済んだ。
 - **0.17.0 の側の改行の対策**: Shared のリポジトリーに `.gitattributes`（`* -text`）が入り、取得したファイルが Git の改行の変換を受けない（`SDK-MANIFEST.json` との照合は、バイト単位）。POLYBRISK のリポジトリーの `.gitattributes` は、足していない・変えていない。
+  - 追記（2026-12-26）: POLYBRISK のリポジトリーの `.gitattributes` は、この後の D-107 で足した（Shared とは方式が違う）。
 - **変えていないもの**: 製品のコード、DSP、パラメーター（ID、順序、範囲、既定値）、状態とプリセットの形式、Factory 152 音色、識別子、版（0.2.0）、固定を確かめる処理（`cheebow_product_verify_shared`、配布用ビルドの確認）、JUCE の固定。
 - **確かめたこと**（macOS arm64、Release、開発用の識別子、自動コピー OFF。新しいビルドフォルダーと新しい取得先で、公開のリポジトリーから取得）:
   - 構成: `kind=sdk`、取得したコミットとツリーが固定と一致、`SDK-MANIFEST.json` の 71 ファイルの SHA-256 が全部一致（リポジトリーのファイルは、manifest 自身を足して 72）、版・コミットの不一致の警告なし。コンパイルした共通基盤のソースは、取得した場所のものだけ。
@@ -1535,3 +1537,32 @@ Pad / Strings は既存の音色を移しただけだったので、新しい音
   - `polybrisk_verify audio`: 30 合格（152 音色に NaN・Inf なし）。`polybrisk_verify blocks`: 一致 18、1e-5 以下 134、1e-5 超 0。
   - `polybrisk_qa` の params・states・restore・restoredetail・audio・tempo と、`polybrisk_verify` の audio・blocks の出力が、M11.1-4i（手元の共通基盤でのビルド）の出力と 1 バイトも違わない。音、パラメーター、状態の形式、復元の結果は、固定の変更の前と同じ。
   - 省いたもの（出力が同一なので）: x86_64、PluginLab、pluginval、auval、17,328 条件の網羅、実際の DAW。Windows での、固定した Shared の取得とビルドは、次の工程。
+  - 追記（2026-12-26、M11.1-4q）: Windows（x64、MSVC）でも、`-LocalKit` なしで、公開のリポジトリーから 0.17.0 を取得してビルドできることを確かめた（`kind=sdk`、`SDK-MANIFEST.json` と一致）。6 つのターゲットのビルド、`polybrisk_tests` 283,320 合格・0 失敗、`scripts/verify-win.ps1 -Level Deep` の全部の段、pluginval 強さ 10（画面のテストあり）が合格。`polybrisk_qa` と `polybrisk_verify` の出力は、手元の共通基盤でビルドしたときと 1 バイトも違わない。
+
+## D-107 改行コード: `.gitattributes` で、テキストを LF で取り出す（M11.1-4r、2026-12-26、ユーザーの指示）
+
+- **問題**（Windows。M11.1-4q で見つかった）: Git for Windows の既定（`core.autocrlf=true`）で取り出すと、テキストの 331 ファイルが CRLF になっていた。リポジトリーの中のテキストは、もともと全部 LF。
+  - **初回の構成の `-dirty`**: `scripts/build-win.ps1` は、取得する Shared と JUCE のために、構成のあいだだけ `core.autocrlf=false` にする。その設定で見ると、CRLF で取り出したファイルが「変更あり」になり、変更のない新しい作業ツリーでも、About の画面の build info に `-dirty` が付いた。
+  - **Factory の埋め込みデータ**: Factory の 152 音色の JSON が CRLF のままバイナリーに埋め込まれ、埋め込みデータのバイト列が macOS のビルドと違っていた（JSON としての中身は同じで、音色の値は変わらない）。
+- **判断**: リポジトリーの最上位に `.gitattributes` を足す。
+
+  ```
+  * text=auto eol=lf
+  *.png binary
+  *.m4a binary
+  *.icns binary
+  ```
+
+  - `text=auto eol=lf`: Git がテキストと判定したファイルは、利用者の `core.autocrlf` の設定によらず、LF で取り出す。利用者の Git の設定に頼らず、リポジトリーの側で決める。
+  - 今あるバイナリー（png、m4a、icns）は、判定に任せず `binary` と明示する。**新しい種類のバイナリー**（wav、ttf、zip など）を足すときは、同じコミットで `*.拡張子 binary` を足す。
+  - 足したのはこの 1 ファイルだけ。既存の 365 ファイルの中身とモードは変えていない。改行の一括変換（`git add --renormalize`）はしていない（要らない）。
+  - 共通基盤（Shared）のリポジトリーは `* -text`（変換しない。ファイルを SHA-256 で照合するため）で、方式が違う。`scripts/build-win.ps1` が構成のあいだだけ `core.autocrlf=false` にする処理は、取得する依存のために残す。
+- **既存の作業ツリーへの注意**（Windows で、このコミットより前に CRLF で取り出した作業ツリー）:
+  - このコミットへ更新（早送り、pull）しただけでは、**すでにあるファイルは LF に書き直されない**。`git status` は変更なしと表示し、`-dirty` も出なくなるが、Factory の JSON は CRLF のままで、そのままビルドすると CRLF のまま埋め込まれる。
+  - **配布用のビルド・比較に使うビルドは、このコミット以降を新しく取り出した作業ツリー（新しい clone か `git worktree add`）と、新しいビルドフォルダーで行う。** 古い作業ツリーを使い続けるなら、作り直すのが確実。
+  - macOS と、`core.autocrlf` が `false`・`input` の環境の作業ツリーは、もともと LF なので、何もしなくてよい。
+- **確かめたこと**:
+  - Windows（Git for Windows 2.56、`core.autocrlf` が `true`・`false`・`input` の 3 通りの新しい取り出し）: 366 ファイルすべてが、リポジトリーの中身と 1 バイトも違わない（テキスト 332 は LF、バイナリー 34 はそのまま）。既定の設定で取り出した直後の初回の構成で、build info は `0.2.0 Dev b33d8f5`（`-dirty` なし）。Factory の 152 ファイルは macOS と同じバイト列で、埋め込み用に生成されるソース 153 個は、LF の作業ツリーでビルドした M11.1-4q のものと同じ。
+  - macOS: 新しい作業ツリーで、366 ファイルがリポジトリーの中身と同じ（テキスト 332 は LF、バイナリー 34 は `binary`）、`git status` は変更なし、Factory の 152 ファイルは前のコミットの作業ツリーと同じ。新しいビルドフォルダーの構成は、公開の Shared 0.17.0 を取得して `kind=sdk`、build info は `0.2.0 Dev b33d8f5`。`scripts/test_cmake_guards.sh` 34 件合格。
+  - ソース、ビルドの設定、依存は変えていないので、ビルドと全テストはやり直していない（D-106 と、その追記の Windows の結果を引き継ぐ）。
+- **変わらないもの**: 製品のコード、DSP、パラメーター、状態とプリセットの形式、Factory 152 音色、識別子、版（0.2.0）、固定した Shared（0.17.0）。
