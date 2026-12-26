@@ -141,6 +141,35 @@ scripts/package.sh          # インストーラー（Universal の .pkg）を b
 
 **SuperSAW を鳴らすには**: Advanced の OSC タブで Wave を SuperSAW にすると、ユニゾンが 1 本のときは自動で 7 本になります。ホストの汎用パラメーター表示から Wave だけを変えた場合は 1 本のままなので、`Unison Voices` も設定してください（`docs/DECISIONS.md` D-016）。
 
+## Windows でのビルド（開発者向け。試験段階）
+
+**Windows 版は、まだ配布していません。** ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 にあります。
+
+```
+pwsh -NoProfile -File scripts\build-win.ps1
+pwsh -NoProfile -File scripts\build-win.ps1 -Tests -Target polybrisk_tests,PolyBrisk_Standalone,PolyBrisk_VST3
+pwsh -NoProfile -File scripts\verify-win.ps1 -Level Quick
+```
+
+- `build-win.ps1` は、何も付けなければ開発用の「POLYBRISK Dev」をビルドします（`build\w`）。ビルドしたものを、どこへもコピーしません。DAW で試すときは、`POLYBRISK Dev.vst3` を自分で `C:\Program Files\Common Files\VST3` へコピーします。
+- `verify-win.ps1` は、オーディオ装置・DAW・利用者のデータを使わない自動検証です（`-Level Quick`・`Standard`・`Deep`。Standard と Deep は pluginval を使います）。インストール済みの VST3 は対象にしません。
+- 新しい作業ツリーで行ってください（改行コードの扱いは D-107）。
+
+**配布用のビルドとインストーラー（手元の試作。署名なし）**
+
+```
+pwsh -NoProfile -File scripts\build-win.ps1 -Distribution -BuildKind Trial -Target PolyBrisk_VST3
+pwsh -NoProfile -File scripts\verify-win.ps1 -OnlyPluginval -Level Deep -BuildDir build\wd -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3
+pwsh -NoProfile -File scripts\package-win.ps1 -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3 -Commit <ビルドしたコミット> -OutDir <リポジトリーの外のフォルダー>
+pwsh -NoProfile -File scripts\test-win-installer.ps1
+```
+
+- `-Distribution` は、製品版の名前と識別子（「POLYBRISK」）でビルドします。変更も未追跡のファイルもない、1 つのコミットそのものの作業ツリーが要ります。`-BuildKind` は必ず指定します（手元で使うものは `Trial`、公開するものだけが `Release`）。
+- `package-win.ps1` は、ビルド済みの VST3 を、ビルドし直さずに Inno Setup 6（`ISCC.exe`）でインストーラーにします。インストーラーの実行、インストール、署名はしません。できるファイルの名前には `TEST` と `UNSIGNED` が入ります。**試作なので、配布しないでください。**
+- インストーラーは、まとめて消す処理を持ちません（更新はファイルごとの置き換え、アンインストールは入れたファイルだけ）。プラグインを DAW が使っているあいだは、何も変えずに止まります。この決まりは `scripts\win-installer\check-installer-safety.ps1` が、インストーラーを作る前に確かめます。
+- `test-win-installer.ps1` は、その検査と、使用中の確認を、何もインストールせずに確かめます（一時フォルダーの中だけ。管理者の権限は要りません。使用中の確認のテストには Inno Setup 6 が要ります。なければ `-OnlyStatic`）。
+- できた VST3 は Microsoft Visual C++ のランタイム（x64）を使います。Visual Studio のない PC では、Microsoft Visual C++ 再頒布可能パッケージが要ります。
+
 ## アイコン・ロゴ・紹介ページ
 
 - `assets/branding/` — `icon.svg`、`logo-mark.svg`、`logo-wordmark-dark.svg` / `-light.svg`（SVG が正本）。
