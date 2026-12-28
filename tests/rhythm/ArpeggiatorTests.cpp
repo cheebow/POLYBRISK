@@ -772,6 +772,240 @@ public:
             }
         }
 
+        beginTest ("Rate change just before, at and just after a step boundary: one note per step, none twice (M9-Bugfix-2)");
+        {
+            // 境界 = 古い格子と新しい格子の両方のステップの頭 (サンプル 96000 = 4 拍)。その前後のサンプルで Rate を変える
+            int cases = 0, wrong = 0, orderBroken = 0;
+            for (const bool host : { false, true })
+                for (const bool restartOnNote : { true, false })
+                    for (const double from : { 1.0, 0.5, 0.25, 0.125 })
+                        for (const double to : { 1.0, 0.5, 0.25, 0.125 })
+                        {
+                            if (from == to)
+                                continue;
+
+                            for (const int delta : { -64, -2, -1, 0, 1, 2, 3, 64 })
+                                for (const int block : { 1, 32, 128 })
+                                {
+                                    ArpHarness h;
+                                    h.hostPlaying = host;
+                                    h.params.rateBeats = from;
+                                    h.params.gate = 0.5f;
+                                    h.params.restartOnNote = restartOnNote;
+                                    h.apply();
+                                    h.down (60);
+                                    h.down (64);
+                                    h.down (67);
+                                    h.run (96000 + delta, block);
+                                    h.params.rateBeats = to;
+                                    h.apply();
+                                    const int step = h.stepSamples();
+                                    h.run (6 * step - delta, block);
+                                    ++cases;
+
+                                    // 境界 (96000) から後: 新しい格子の上に、1 ステップに 1 音。境界の音は 1 回だけ
+                                    std::vector<int> ons;
+                                    for (const int t : h.recorder.onTimes())
+                                        if (t >= 96000 - 3)
+                                            ons.push_back (t);
+
+                                    bool ok = ons.size() == 6;
+                                    for (size_t i = 0; ok && i < ons.size(); ++i)
+                                        ok = std::abs (ons[i] - (96000 + static_cast<int> (i) * step)) <= 2;
+                                    wrong += ok ? 0 : 1;
+
+                                    // 順番 (Note On 起点と内部クロック。Transport は曲の位置で音を決めるので対象外):
+                                    // 境界をまたいでも、Up の 3 音が抜けも重複もなく続く
+                                    const auto notes = h.recorder.notes();
+                                    bool order = true;
+                                    for (size_t i = 1; (restartOnNote || ! host) && i < notes.size(); ++i)
+                                        order = order && notes[i] == (notes[i - 1] == 60 ? 64 : (notes[i - 1] == 64 ? 67 : 60));
+                                    orderBroken += order ? 0 : 1;
+                                }
+                        }
+
+            expectEquals (cases, 2 * 2 * 12 * 8 * 3);
+            expectEquals (wrong, 0, "a doubled, missing or misplaced note around the boundary");
+            expectEquals (orderBroken, 0, "the Up order continues across the change");
+        }
+
+        beginTest ("Rate change with a long gate and with Swing: on the swung grid of the new rate, no overlap (M9-Bugfix-2)");
+        {
+            int cases = 0, wrong = 0;
+            for (const bool host : { false, true })
+                for (const float gate : { 0.5f, 1.0f })
+                    for (const float swing : { 0.0f, 0.3f, 0.5f })
+                        for (const double from : { 1.0, 0.5, 0.25, 0.125, 1.0 / 3.0, 1.0 / 6.0 })
+                            for (const double to : { 1.0, 0.5, 0.25, 0.125, 1.0 / 3.0, 1.0 / 6.0 })
+                            {
+                                if (from == to)
+                                    continue;
+
+                                for (const int changeAt : { 96000, 110848, 147392 })
+                                {
+                                    ArpHarness h;
+                                    h.hostPlaying = host;
+                                    h.params.rateBeats = from;
+                                    h.params.gate = gate;
+                                    h.params.swing = swing;
+                                    h.apply();
+                                    h.down (60);
+                                    h.down (64);
+                                    h.down (67);
+                                    h.run (changeAt, 64);
+                                    h.params.rateBeats = to;
+                                    h.apply();
+                                    h.run (static_cast<int> (16 * to * 24000.0), 64);
+                                    h.up (60);
+                                    h.up (64);
+                                    h.up (67);
+                                    h.run (1000, 64);
+                                    ++cases;
+
+                                    const double tolerance = 3.0 / 24000.0;
+                                    bool ok = h.recorder.sounding.empty();
+                                    int sounding = 0, after = 0;
+                                    double previousStart = -1.0;
+                                    for (const auto& e : h.recorder.events)
+                                    {
+                                        sounding += e.on ? 1 : -1;
+                                        ok = ok && sounding <= 1;
+                                        if (! e.on || e.sample < changeAt)
+                                            continue;
+
+                                        // Swing の付いた新しい格子のステップの頭で、1 ステップに 1 音
+                                        const double beat = e.sample / 24000.0;
+                                        const auto location = rhythm::locateStep (beat + tolerance, to, swing);
+                                        ok = ok && std::abs (beat - location.start) <= tolerance && location.start != previousStart;
+                                        previousStart = location.start;
+                                        ++after;
+                                    }
+                                    wrong += (ok && after >= 15 && after <= 17) ? 0 : 1;
+                                }
+                            }
+
+            expectEquals (cases, 2 * 2 * 3 * 30 * 3);
+            expectEquals (wrong, 0, "off the swung grid, overlapping, or the wrong number of notes");
+        }
+
+        beginTest ("Rate change with Latch and the pedal together, a tempo change, host stop / restart / loop (M9-Bugfix-2)");
+        {
+            const auto countFrom = [] (const ArpHarness& h, int from) { int n = 0; for (const int t : h.recorder.onTimes()) n += t >= from ? 1 : 0; return n; };
+
+            // Latch + ペダル: 全部離しても続く。Rate を変えても続く。ペダルを上げても Latch で続く。Latch を外すと止まる
+            {
+                ArpHarness h;
+                h.params.latch = true;
+                h.apply();
+                h.down (60);
+                h.down (67);
+                h.pedal (true);
+                h.run (24000, 64);
+                h.up (60);
+                h.up (67);
+                h.params.rateBeats = 1.0;
+                h.apply();
+                int mark = h.recorder.now;
+                h.run (4 * 24000 + 100, 64);
+                expectEquals (countFrom (h, mark), 5, "Latch + pedal: quarter notes after the change (the first one at the change)");
+                h.pedal (false);
+                h.params.rateBeats = 0.5;
+                h.apply();
+                mark = h.recorder.now;
+                h.run (4 * 12000 + 100, 64);
+                expectEquals (countFrom (h, mark), 4, "Latch alone still holds the chord");
+                h.params.latch = false;
+                h.apply();
+                expect (h.recorder.sounding.empty());
+                mark = h.recorder.now;
+                h.run (48000, 64);
+                expectEquals (countFrom (h, mark), 0);
+            }
+
+            // テンポの変更と同じブロックでの Rate の変更 (ホストの再生中): 新しいテンポでの新しい格子に乗る
+            {
+                ArpHarness h;
+                h.hostPlaying = true;
+                h.params.rateBeats = 0.25;
+                h.apply();
+                h.down (60);
+                h.down (64);
+                h.run (49984, 64);
+                h.bpm = 90.0;
+                h.params.rateBeats = 0.5;
+                h.apply();
+                const int changed = h.recorder.now;
+                h.run (8 * 16000 + 200, 64);          // 90 BPM の 1/8 = 16000 サンプル
+                int after = 0;
+                bool grid = true;
+                for (const auto& e : h.recorder.events)
+                    if (e.on && e.sample >= changed)
+                    {
+                        ++after;
+                        const double steps = (changed / 24000.0 + (e.sample - changed) / 32000.0) / 0.5;
+                        grid = grid && std::abs (steps - std::round (steps)) < 0.001;
+                    }
+                expect (after >= 7 && after <= 9, "notes after the tempo and rate change: " + juce::String (after));
+                expect (grid, "on the eighth-note grid of the host position");
+            }
+
+            // 停止 → 再開 → ループ (位置が戻る)。どの区間でも新しい Rate で続き、音が重ならず、残らない
+            {
+                ArpHarness h;
+                h.hostPlaying = true;
+                h.hostPpq = 8.0;
+                h.params.rateBeats = 0.25;
+                h.apply();
+                h.down (60);
+                h.down (64);
+                h.down (67);
+                h.run (48000, 64);
+                h.params.rateBeats = 0.5;                 // 再生中に 1/16 → 1/8
+                h.apply();
+                int mark = h.recorder.now;
+                h.run (48000, 64);
+                expect (countFrom (h, mark) >= 3 && countFrom (h, mark) <= 5, "playing: eighth notes: " + juce::String (countFrom (h, mark)));
+
+                mark = h.recorder.now;
+                h.hostPlaying = false;                    // 停止: 押さえた鍵は内部クロックで続く
+                h.clock.setTransport ({ h.bpm, false, false, 0.0 });
+                h.run (48000, 64);
+                expect (countFrom (h, mark) >= 3 && countFrom (h, mark) <= 5, "stopped: eighth notes on the internal clock: " + juce::String (countFrom (h, mark)));
+
+                mark = h.recorder.now;
+                h.params.rateBeats = 1.0;                 // 停止中に 1/8 → 1/4
+                h.apply();
+                h.run (96000, 64);
+                expect (countFrom (h, mark) >= 3 && countFrom (h, mark) <= 5, "stopped: quarter notes after the change: " + juce::String (countFrom (h, mark)));
+
+                mark = h.recorder.now;
+                h.hostPlaying = true;                     // 再開
+                h.hostPpq = 20.0;
+                h.run (96000, 64);
+                expect (countFrom (h, mark) >= 3 && countFrom (h, mark) <= 5, "restarted: quarter notes: " + juce::String (countFrom (h, mark)));
+
+                mark = h.recorder.now;
+                h.hostPpq = 16.0;                         // ループ: 位置が戻る。同じブロックで Rate も変える
+                h.params.rateBeats = 0.25;
+                h.apply();
+                h.run (48000, 64);
+                expect (countFrom (h, mark) >= 7 && countFrom (h, mark) <= 9, "after the loop jump: sixteenth notes: " + juce::String (countFrom (h, mark)));
+
+                int sounding = 0;
+                bool overlap = false;
+                for (const auto& e : h.recorder.events)
+                {
+                    sounding += e.on ? 1 : -1;
+                    overlap = overlap || sounding > 1;
+                }
+                expect (! overlap);
+                h.up (60);
+                h.up (64);
+                h.up (67);
+                expect (h.recorder.sounding.empty());
+            }
+        }
+
         beginTest ("Engine: arp replaces direct notes, releases cleanly, and leaves no voices behind");
         {
             SynthEngine engine;

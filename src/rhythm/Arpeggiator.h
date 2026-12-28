@@ -94,6 +94,8 @@ private:
     bool needsSync = true;          // 次の advance で、いまいるステップを鳴らすか待つかを決める
     bool hasStep = false;
     std::int64_t currentStep = 0;   // 最後に発音したステップ番号
+    double lastStepStart = -1.0e300;    // 最後に発音したステップの頭 (拍。locateStep と同じ座標)。フレーズの開始・位置の飛びで消す
+    double playedUntil = -1.0e300;      // Rate の変更の後の同期: ここまでに頭があるステップは、もう鳴らしたものとして待つ
     std::int64_t phraseCounter = 0; // フレーズ開始からの発音回数
 
     std::uint32_t soundingId = 0;   // 発音中の生成ノート (0 = なし)

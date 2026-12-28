@@ -44,6 +44,8 @@ void Arpeggiator::reset (ArpSink& sink) noexcept
     needsSync = true;
     hasStep = false;
     phraseCounter = 0;
+    lastStepStart = -1.0e300;
+    playedUntil = -1.0e300;
 }
 
 void Arpeggiator::startPhrase (double position) noexcept
@@ -52,6 +54,8 @@ void Arpeggiator::startPhrase (double position) noexcept
     needsSync = true;
     hasStep = false;
     phraseCounter = 0;
+    lastStepStart = -1.0e300;
+    playedUntil = -1.0e300;
 }
 
 void Arpeggiator::setParams (const ArpParams& newParams, ArpSink& sink) noexcept
@@ -66,10 +70,14 @@ void Arpeggiator::setParams (const ArpParams& newParams, ArpSink& sink) noexcept
     // (Gate の位置を過ぎていれば、すぐ次のサンプルで切れる)。フレーズの開始と同じ手順で同期し直す:
     // ステップの途中なら次の境界を待ち、頭にいればすぐ鳴らす。押鍵、発音の順番 (phraseCounter)、
     // 鳴っている音とその Note Off の位置は変えない。
+    // 頭にいるかどうかは 2 サンプルの幅で見るので、ステップを鳴らした直後 (1〜2 サンプル後) に Rate が変わると、
+    // 新しい格子の同じ位置のステップを「頭にいる」と見て、同じ位置でもう 1 音鳴らしてしまう。最後に鳴らした
+    // ステップの頭 (lastStepStart) までに頭がある新しいステップは、鳴らし済みとして次の境界を待つ (M9-Bugfix-2)。
     if (rateChanged && wasEnabled && params.enabled)
     {
         needsSync = true;
         hasStep = false;
+        playedUntil = lastStepStart;
     }
 
     if (wasEnabled && ! params.enabled)
@@ -79,6 +87,8 @@ void Arpeggiator::setParams (const ArpParams& newParams, ArpSink& sink) noexcept
         removeReleasedKeys (sink);
         needsSync = true;
         hasStep = false;
+        lastStepStart = -1.0e300;
+        playedUntil = -1.0e300;
     }
     else if (wasLatched && ! params.latch)
     {
@@ -105,6 +115,8 @@ void Arpeggiator::removeReleasedKeys (ArpSink& sink) noexcept
         stopSounding (sink);
         hasStep = false;
         needsSync = true;
+        lastStepStart = -1.0e300;
+        playedUntil = -1.0e300;
     }
 }
 
@@ -176,6 +188,8 @@ void Arpeggiator::handleDiscontinuity (double position, ArpSink& sink) noexcept
     origin = position;
     needsSync = true;
     hasStep = false;
+    lastStepStart = -1.0e300;
+    playedUntil = -1.0e300;
 }
 
 void Arpeggiator::handleHostStop (double position, ArpSink& sink) noexcept
@@ -287,11 +301,13 @@ int Arpeggiator::advance (const double* beats, int numSamples, bool hostDriven, 
             // フレーズの開始・再同期。ステップの頭にいればすぐ鳴らし、途中なら次の境界を待つ
             needsSync = false;
 
-            if (b - location.start > 2.0 * beatsPerSample)
+            if (b - location.start > 2.0 * beatsPerSample || location.start <= playedUntil + 1.0e-7)
             {
                 hasStep = true;
                 currentStep = location.index;
             }
+
+            playedUntil = -1.0e300;
         }
 
         const bool noteOffDue = soundingId != 0 && b + rhythm::boundaryTolerance >= noteOffBeats;
@@ -317,6 +333,7 @@ int Arpeggiator::advance (const double* beats, int numSamples, bool hostDriven, 
 
             hasStep = true;
             currentStep = location.index;
+            lastStepStart = location.start;
 
             if (length > 0)
             {
