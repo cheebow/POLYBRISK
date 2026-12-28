@@ -32,6 +32,15 @@
 ;   RestartApplications=no, also in silent mode, and there is no CloseApplicationsFilter, so that the Restart
 ;   Manager is never pointed at the plug-in, whatever the command line says. If a host loads the plug-in in the
 ;   moment between the check and the copy, that one file cannot be replaced and Setup stops with an error.
+; What is already there, and what the plug-in needs (in-use-guard.iss; all of it only reads, before any change)
+;   A POLYBRISK.vst3 that this product's own installation did not put there is never replaced and never removed:
+;   Setup stops and says so. "Its own" means: an installation of this AppId is registered for the fixed folder
+;   (the one registry value Setup itself wrote), the bundle names POLYBRISK, and its binary has a version.
+;   A plug-in that is newer than this Setup is never replaced by the older one.
+;   The Microsoft Visual C++ runtime (x64) is not in this installer. Setup looks for its three files in the
+;   system folder, with at least the version package-win.ps1 read from the binary (MinRuntime), and when one is
+;   missing it stops and names the page where Microsoft offers the Redistributable. It downloads and starts
+;   nothing.
 ;
 ; The rule of the CHEEBOW plug-in series for installers (2026-12-26): never delete in bulk. No folder, no
 ; wildcard, no recursive deletion, no removal of the old version before an update; the uninstaller removes only
@@ -57,6 +66,9 @@
 #endif
 #ifndef VersionLabel
   #define VersionLabel AppVersion
+#endif
+#ifndef MinRuntime
+  #error MinRuntime is not defined: use scripts\package-win.ps1
 #endif
 
 #define AppName "POLYBRISK"
@@ -102,6 +114,12 @@ english.PluginInUse=POLYBRISK is in use by another program (a DAW or another plu
 japanese.PluginInUse=POLYBRISK が、ほかのプログラム（DAW などのホスト）で使用中です。%n%n作業を保存してそのプログラムを終了してから、もう一度実行してください。%n%n何も変更していません。
 english.InstallDirChanged=POLYBRISK is installed into a fixed folder. Another folder (/DIR=) cannot be chosen.%n%nRun this again without it.%n%nNothing has been changed.
 japanese.InstallDirChanged=POLYBRISK は、決まったフォルダーにインストールします。インストール先の指定（/DIR=）はできません。%n%n指定を外して、もう一度実行してください。%n%n何も変更していません。
+english.UnknownBundle=A POLYBRISK.vst3 that this installer did not install is already in the VST3 folder:%n%n%1%n%nSetup does not replace or remove it. If you no longer need it, move it to another place yourself, and then run this again.%n%nNothing has been changed.
+japanese.UnknownBundle=このインストーラーが入れたものではない POLYBRISK.vst3 が、VST3 のフォルダーにあります:%n%n%1%n%nセットアップは、これを置き換えたり削除したりしません。不要な場合は、ご自身で別の場所へ移動してから、もう一度実行してください。%n%n何も変更していません。
+english.NewerInstalled=A newer version of POLYBRISK is already installed (installed: %1, this installer: %2).%n%nSetup does not replace it with an older version. To go back to an older version on purpose, uninstall POLYBRISK first (Settings > Apps > Installed apps), and then run this again.%n%nNothing has been changed.
+japanese.NewerInstalled=より新しいバージョンの POLYBRISK が、すでにインストールされています（インストール済み: %1、このインストーラー: %2）。%n%nセットアップは、古いバージョンで置き換えません。意図して古いバージョンに戻す場合は、先に POLYBRISK をアンインストール（設定 > アプリ > インストールされているアプリ）してから、もう一度実行してください。%n%n何も変更していません。
+english.RuntimeMissing=POLYBRISK needs the Microsoft Visual C++ Redistributable (x64), version %1 or later, and it was not found on this PC (or it is older).%n%nInstall the latest "Visual C++ Redistributable" for X64 from Microsoft (https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist), and then run this again.%n%nNothing has been changed.
+japanese.RuntimeMissing=POLYBRISK には、Microsoft Visual C++ 再頒布可能パッケージ（x64）のバージョン %1 以降が必要です。この PC には見つかりませんでした（または、古いバージョンです）。%n%nMicrosoft のサイト（https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist）から、X64 用の最新の「Visual C++ 再頒布可能パッケージ」をインストールしてから、もう一度実行してください。%n%n何も変更していません。
 
 [Dirs]
 ; The bundle folder has the System attribute, as the build leaves it (Explorer then reads desktop.ini for the icon).
@@ -126,6 +144,50 @@ begin
   Result := ExpandConstant('{autopf}\CHEEBOW\{#AppName}');
 end;
 
-// PrepareToInstall and InitializeUninstall: stop before any change while a host has the plug-in loaded, or
-// when another folder was given on the command line.
+// The folder of the plug-in bundle (the same text as in [Dirs] and [Files]).
+function BundleFolder(): String;
+begin
+  Result := ExpandConstant('{commoncf64}\VST3\{#BundleName}');
+end;
+
+// The file of the bundle that names the product, and what it says in a bundle of this product. The development
+// build says "POLYBRISK Dev" there, and it has another folder name anyway.
+function BundleMarkerFile(): String;
+begin
+  Result := ExpandConstant('{commoncf64}\VST3\{#BundleName}\Contents\Resources\moduleinfo.json');
+end;
+
+function BundleMarkerText(): String;
+begin
+  Result := '"Name": "{#AppName}",';
+end;
+
+// The folder an earlier installation of this product registered: Setup writes it under the AppId of [Setup]
+// when an installation ends. Read only. '' when this product is not installed.
+function RegisteredFolder(): String;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C854B1D9-CCE3-40EB-B330-EEA6935459A1}_is1', 'Inno Setup: App Path', Result) then
+    Result := '';
+end;
+
+function IncomingVersion(): String;
+begin
+  Result := '{#AppVersion}';
+end;
+
+// The 64-bit system folder: where the Microsoft Visual C++ Redistributable (x64) puts its files.
+function RuntimeFolder(): String;
+begin
+  Result := ExpandConstant('{sys}');
+end;
+
+function MinRuntimeVersion(): String;
+begin
+  Result := '{#MinRuntime}';
+end;
+
+// PrepareToInstall and InitializeUninstall: stop before any change while a host has the plug-in loaded, when
+// another folder was given on the command line, when a bundle that is not this product's own is in the way,
+// when a newer version is installed, or when the Microsoft Visual C++ runtime is missing.
 #include "in-use-guard.iss"

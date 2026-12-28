@@ -31,10 +31,13 @@
                   values below; #include "in-use-guard.iss", once, in [Code]. {#...} only with these names.
                   No #if, #ifdef, #else, #undef, #expr, #for, #sub, ...: no line can be switched off and no
                   name can change its meaning after this check has read it. Nothing is evaluated here.
-    [Code]        only the names in the list below (the functions of the guard and what they call). Anything
-                  else is refused: every other support function (deleting, writing, running a program, the
-                  registry), every other event function, DLL imports, COM. Comments are // only. A string
-                  that holds a constant must be one of the three paths the code needs.
+    [Code]        only the names in the list below (the functions of the guards and what they call). Anything
+                  else is refused: every other support function (deleting, writing, running a program, writing
+                  to the registry), every other event function, DLL imports, COM. Comments are // only. A
+                  string that holds a constant must be one of the fixed texts the code needs. The guards only
+                  read: whether a file or a folder is there, the version of a file, one small text file of the
+                  bundle, and one value of the registry (the folder this product's own installation
+                  registered, under the AppId of [Setup]).
 
     It cannot see: what Inno Setup itself does with the allowed lines, a mistake in the allowed code (the test
     runs that code), the values package-win.ps1 passes on the ISCC command line, a changed copy of this file,
@@ -56,7 +59,7 @@ $bundleName = 'POLYBRISK.vst3'
 $bundleRoot = '{commoncf64}\VST3\{#BundleName}'     # the one folder of the plug-in
 $appRoot = '{app}'                                  # the one folder of the documents and the uninstaller
 $guardFile = 'in-use-guard.iss'
-$passedNames = 'BundleDir', 'DocsDir', 'AppVersion', 'OutputName', 'VersionLabel'   # /D on the ISCC command line
+$passedNames = 'BundleDir', 'DocsDir', 'AppVersion', 'OutputName', 'VersionLabel', 'MinRuntime'   # /D on the ISCC command line
 $knownNames = $passedNames + 'AppName', 'BundleName'
 $setupExpected = [ordered]@{
     AppId = '{{C854B1D9-CCE3-40EB-B330-EEA6935459A1}'
@@ -88,23 +91,41 @@ $setupExpected = [ordered]@{
     RestartApplications = 'no'
 }
 $languages = @{ english = 'compiler:Default.isl'; japanese = 'compiler:Languages\Japanese.isl' }
-$messages = 'PluginInUse', 'InstallDirChanged'
+$messages = 'PluginInUse', 'InstallDirChanged', 'UnknownBundle', 'NewerInstalled', 'RuntimeMissing'
 $fileFlags = 'ignoreversion', 'recursesubdirs', 'createallsubdirs'
 $attributes = , 'system'
 # [Code]: Pascal words, the types, support functions and constants the guard uses, and the names it defines
 $codeNames = 'function', 'procedure', 'var', 'begin', 'end', 'if', 'then', 'else', 'not', 'or', 'and', 'try', 'except', 'exit', 'result', 'true', 'false',
-             'string', 'boolean', 'tfilestream', 'create', 'free',
+             'string', 'boolean', 'tfilestream', 'create', 'free', 'ansistring', 'int64',
              'expandconstant', 'fileexists', 'log', 'getexceptionmessage', 'custommessage', 'suppressiblemsgbox', 'comparetext',
+             'direxists', 'loadstringfromfile', 'pos', 'fmtmessage',                                # read only
+             'getpackedversion', 'strtoversion', 'versiontostr', 'comparepackedversion',            # versions: read and compare
+             'regquerystringvalue', 'hklm',                                                         # the registry: one value is read
              'fmopenreadwrite', 'fmshareexclusive', 'mberror', 'mb_ok', 'idok',
              'guardedbinary', 'expectedinstalldir', 'guardedbinaryinuse', 'installdirchanged', 'preparetoinstall', 'initializeuninstall',
-             'needsrestart', 'binary', 'stream'
-$codeFunctions = @{ main = 'guardedbinary', 'expectedinstalldir'; guard = 'guardedbinaryinuse', 'installdirchanged', 'preparetoinstall', 'initializeuninstall' }
-$codeConstantStrings = ($bundleRoot + '\Contents\x86_64-win\{#BundleName}'), '{autopf}\CHEEBOW\{#AppName}', '{app}'
+             'bundlefolder', 'bundlemarkerfile', 'bundlemarkertext', 'registeredfolder', 'incomingversion', 'runtimefolder', 'minruntimeversion',
+             'existingbundleunknown', 'newerversioninstalled', 'runtimefileunusable', 'runtimeunusable',
+             'needsrestart', 'binary', 'stream', 'folder', 'content', 'version', 'installed', 'incoming', 'installedtext', 'name', 'path', 'found', 'needed'
+$codeFunctions = @{ main = 'guardedbinary', 'expectedinstalldir', 'bundlefolder', 'bundlemarkerfile', 'bundlemarkertext', 'registeredfolder', 'incomingversion', 'runtimefolder', 'minruntimeversion'
+                    guard = 'guardedbinaryinuse', 'installdirchanged', 'existingbundleunknown', 'newerversioninstalled', 'runtimefileunusable', 'runtimeunusable', 'preparetoinstall', 'initializeuninstall' }
+# The one registry value the code reads: what Setup itself wrote for this product (the AppId of [Setup] without its first brace)
+$uninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $setupExpected['AppId'].Substring(1) + '_is1'
+$codeConstantStrings = ($bundleRoot + '\Contents\x86_64-win\{#BundleName}'), '{autopf}\CHEEBOW\{#AppName}', '{app}',
+                       $bundleRoot, ($bundleRoot + '\Contents\Resources\moduleinfo.json'), '"Name": "{#AppName}",', $uninstallKey, '{#AppVersion}', '{#MinRuntime}', '{sys}'
+# Setup must ask every guard before it installs: these lines of PrepareToInstall, each one once, in this order
+$guardCalls = 'if InstallDirChanged() then', 'else if ExistingBundleUnknown() then', 'else if NewerVersionInstalled(InstalledText) then',
+              'else if RuntimeUnusable() then', 'else if GuardedBinaryInUse() then'
+# and the three files of the Microsoft Visual C++ runtime the plug-in loads
+$runtimeFiles = 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'
+# A string that names the registry must be the key above or the one value name
+$codeRegistryStrings = $uninstallKey, 'Inno Setup: App Path'
 # Named in the message when one of them is found, comments included (they are refused anyway: not in the list)
 $codeWords = 'DelTree', 'DeleteFile', 'RemoveDir', 'RenameFile', 'RestartReplace', 'Exec', 'ExecAsOriginalUser', 'ShellExec',
              'ShellExecAsOriginalUser', 'ExecAndLogOutput', 'ExecAndCaptureOutput', 'CreateOleObject', 'GetActiveOleObject', 'external',
              'RegDeleteKeyIncludingSubkeys', 'RegDeleteKeyIfEmpty', 'RegDeleteValue', 'SaveStringToFile', 'SaveStringsToFile',
-             'SaveStringsToUTF8File', 'SaveStringsToUTF8FileWithoutBOM', 'fmCreate', 'UnloadDLL', 'DeleteIniSection', 'DeleteIniEntry'
+             'SaveStringsToUTF8File', 'SaveStringsToUTF8FileWithoutBOM', 'fmCreate', 'UnloadDLL', 'DeleteIniSection', 'DeleteIniEntry',
+             'RegWriteStringValue', 'RegWriteExpandStringValue', 'RegWriteMultiStringValue', 'RegWriteDWordValue', 'RegWriteBinaryValue',
+             'CreateDir', 'ForceDirectories', 'FileCopy', 'CopyFile', 'DownloadTemporaryFile', 'SetIniString', 'CreateShellLink'
 $codePattern = '(?i)(?<![A-Za-z0-9_])(' + ($codeWords -join '|') + ')(?![A-Za-z0-9_])'
 $plainTail = '^(\\[A-Za-z0-9_][A-Za-z0-9 ._-]*)*$'   # folder and file names after a fixed root: nothing that is expanded later
 
@@ -114,6 +135,7 @@ $folder = Split-Path -Parent $main
 $problems = [Collections.Generic.List[string]]::new()
 $functions = @{}
 $script:lineCount = 0
+$script:registryReads = 0
 
 # A fixed root followed by plain names
 function Test-OwnPath([string] $value, [string] $root) {
@@ -173,6 +195,13 @@ function Test-CodeLine([string] $at, [string] $text, [string] $part) {
     foreach ($value in $strings) {
         if ($value.Contains('{') -and $codeConstantStrings -cnotcontains $value) { $problems.Add("$at : [Code] has a string with a constant that is not one of the fixed paths: '$value'") }
     }
+    # The registry: read once, the one value Setup wrote for this product, from the 64-bit view of this machine
+    if ($plain -match '(?i)regquerystringvalue') {
+        if ($plain -notmatch '(?i)^\s*if\s+not\s+RegQueryStringValue\s*\(\s*HKLM\s*,\s*,\s*,\s*Result\s*\)\s*then\s*$' -or $strings.Count -ne 2 -or $strings[0] -cne $codeRegistryStrings[0] -or $strings[1] -cne $codeRegistryStrings[1]) {
+            $problems.Add("$at : [Code] may read one registry value only, the folder of this product's own installation ($uninstallKey, 'Inno Setup: App Path'): $text")
+        }
+        $script:registryReads++
+    }
     if ($plain -match '(?i)^\s*(?:function|procedure)\s+([A-Za-z0-9_]+)') {
         $name = $Matches[1].ToLowerInvariant()
         if ($functions.ContainsKey($name)) { $problems.Add("$at : [Code] defines $($Matches[1]) twice") }
@@ -183,7 +212,14 @@ function Test-CodeLine([string] $at, [string] $text, [string] $part) {
 # The included guard: [Code] only, no sections, no preprocessor lines
 function Test-GuardFile([string] $path) {
     $number = 0
-    foreach ($raw in [IO.File]::ReadAllLines($path)) {
+    $calls = [Collections.Generic.List[string]]::new()
+    $all = [IO.File]::ReadAllLines($path)
+    foreach ($raw in $all) { if ($guardCalls -ccontains $raw.Trim()) { $calls.Add($raw.Trim()) } }
+    if (($calls -join '|') -cne ($guardCalls -join '|')) { $problems.Add("$(Split-Path -Leaf $path) : PrepareToInstall must ask every guard, once and in this order: $($guardCalls -join ' / ')") }
+    foreach ($file in $runtimeFiles) {
+        if (@($all | Where-Object { $_.Contains("RuntimeFileUnusable('$file')") }).Count -ne 1) { $problems.Add("$(Split-Path -Leaf $path) : the runtime guard must look at $file, once") }
+    }
+    foreach ($raw in $all) {
         $number++; $script:lineCount++
         $text = $raw.Trim()
         $at = '{0}:{1}' -f (Split-Path -Leaf $path), $number
@@ -278,6 +314,7 @@ foreach ($raw in [IO.File]::ReadAllLines($main)) {
 if ($null -ne $pending) { $problems.Add("#ifndef $($pending.Name) is not closed") }
 foreach ($key in $setupExpected.Keys) { if (-not $setup.ContainsKey($key)) { $problems.Add("[Setup] $key is missing (it must be $($setupExpected[$key]))") } }
 foreach ($name in 'AppName', 'BundleName') { if (-not $defined.ContainsKey($name)) { $problems.Add("$name is not defined as this product's name, before the first section") } }
+if ($script:registryReads -ne 1) { $problems.Add("[Code] must read the registry exactly once (the folder of this product's own installation), found $($script:registryReads)") }
 if ($guardIncluded -ne 1) { $problems.Add("the in-use guard is missing (#include ""$guardFile"" in [Code])") }
 foreach ($part in $codeFunctions.Keys) {
     foreach ($name in $codeFunctions[$part]) { if (-not $functions.ContainsKey($name) -or $functions[$name] -ne $part) { $problems.Add("[Code] the function $name of the guard is missing") } }

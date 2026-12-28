@@ -9,7 +9,8 @@
     Everything happens in one new folder under the user's temporary folder (its name has a space and Japanese
     characters on purpose). Nothing is written to Program Files, to the plug-in folders, to the registry or to
     the user's presets; no host is started; no administrator rights are needed; no product is built and no
-    product installer is compiled or run.
+    product installer is made or run (the product script is compiled once with made-up files and with the
+    output switched off, to see that its code compiles: no installer file comes out of that).
 
     1. Static check. Copies of polybrisk.iss, each with one line changed or added (a deletion, a path that
        leaves the product's folders or is decided at run time, a preprocessor line, a flag, a [Setup] value,
@@ -252,6 +253,36 @@ Test-Case 'the guard file deletes the binary' $false $null { param($g) $g.Replac
 Test-Case 'the guard file opens the binary for creating' $false $null { param($g) $g.Replace('fmOpenReadWrite or fmShareExclusive', 'fmCreate') }
 Test-Case 'no in-use guard' $false { param($t) & $setLine $t '#include "in-use-guard.iss"' '' }
 Test-Case 'the guard without its install folder check' $false $null { param($g) $g.Replace('function InstallDirChanged(): Boolean;', 'function SomethingElse(): Boolean;') }
+# The guards of M11.1-8b: whose bundle it is, the version, the Microsoft Visual C++ runtime. They only read.
+$dropCall = { param($g, $line) $g.Replace('  ' + $line + $lf, '  ' + ($line -replace '\(.*\)', '(X)' -replace '^(else )?if \w+', '$1if False') + $lf) }
+Test-Case 'PrepareToInstall does not ask whose bundle it is' $false $null { param($g) $g.Replace("  else if ExistingBundleUnknown() then$lf    Result := FmtMessage(CustomMessage('UnknownBundle'), [BundleFolder()])$lf", '') }
+Test-Case 'PrepareToInstall does not ask for the installed version' $false $null { param($g) $g.Replace("  else if NewerVersionInstalled(InstalledText) then$lf    Result := FmtMessage(CustomMessage('NewerInstalled'), [InstalledText, IncomingVersion()])$lf", '') }
+Test-Case 'PrepareToInstall does not ask for the runtime' $false $null { param($g) $g.Replace("  else if RuntimeUnusable() then$lf    Result := FmtMessage(CustomMessage('RuntimeMissing'), [MinRuntimeVersion()])$lf", '') }
+Test-Case 'PrepareToInstall does not ask whether the plug-in is in use' $false $null { param($g) $g.Replace("  else if GuardedBinaryInUse() then$lf    Result := CustomMessage('PluginInUse');", ';') }
+Test-Case 'PrepareToInstall asks the guards in another order' $false $null { param($g) $g.Replace('else if ExistingBundleUnknown() then', 'else if TEMP() then').Replace('else if RuntimeUnusable() then', 'else if ExistingBundleUnknown() then').Replace('else if TEMP() then', 'else if RuntimeUnusable() then') }
+Test-Case 'the ownership guard is missing' $false $null { param($g) $g.Replace('function ExistingBundleUnknown(): Boolean;', 'function SomethingElse(): Boolean;') }
+Test-Case 'the runtime guard skips one file of the runtime' $false $null { param($g) $g.Replace("  if RuntimeFileUnusable('msvcp140.dll') then$lf    Result := True;$lf", '') }
+Test-Case 'the runtime guard looks at another file' $false $null { param($g) $g.Replace("RuntimeFileUnusable('vcruntime140_1.dll')", "RuntimeFileUnusable('kernel32.dll')") }
+Test-Case 'the ownership guard moves the unknown bundle away' $false $null { param($g) $g.Replace("  Result := True;$lf  if not DirExists(Folder) then", "  Result := True;$lf  RenameFile(Folder, Folder + '.old');$lf  if not DirExists(Folder) then") }
+Test-Case 'the ownership guard deletes the unknown bundle' $false $null { param($g) $g.Replace("  Result := True;$lf  if not DirExists(Folder) then", "  Result := True;$lf  DelTree(Folder, True, True, True);$lf  if not DirExists(Folder) then") }
+Test-Case 'the runtime guard downloads the runtime' $false $null { param($g) $g.Replace("  Result := RuntimeFileUnusable('vcruntime140.dll');", "  DownloadTemporaryFile('https://example.invalid/vc_redist.x64.exe', 'vc.exe', '', nil);$lf  Result := RuntimeFileUnusable('vcruntime140.dll');") }
+Test-Case 'the runtime guard starts a program' $false $null { param($g) $g.Replace("  Result := RuntimeFileUnusable('vcruntime140.dll');", "  ShellExec('open', 'https://example.invalid/', '', '', SW_SHOW, ewNoWait, ErrorCode);$lf  Result := RuntimeFileUnusable('vcruntime140.dll');") }
+Test-Case 'the runtime is looked for in a folder decided at run time' $false { param($t) $t.Replace("ExpandConstant('{sys}')", "ExpandConstant('{param:SYS}')") }
+Test-Case 'the runtime is looked for in the 32-bit system folder' $false { param($t) $t.Replace("ExpandConstant('{sys}')", "ExpandConstant('{syswow64}')") }
+$registryLine = "  if not RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C854B1D9-CCE3-40EB-B330-EEA6935459A1}_is1', 'Inno Setup: App Path', Result) then"
+Add-Result 'static: the registry line of the test is the line of the product' ([IO.File]::ReadAllText($productScript).Contains($lf + $registryLine + $lf))
+Test-Case 'the registry is read under another product' $false { param($t) $t.Replace('{C854B1D9-CCE3-40EB-B330-EEA6935459A1}_is1', '{00000000-0000-0000-0000-000000000000}_is1') }
+Test-Case 'the registry is read under a key without the AppId' $false { param($t) $t.Replace('\{C854B1D9-CCE3-40EB-B330-EEA6935459A1}_is1', '') }
+Test-Case 'another value of the registry is read' $false { param($t) $t.Replace("'Inno Setup: App Path'", "'UninstallString'") }
+Test-Case 'the registry of the user is read (HKCU)' $false { param($t) $t.Replace('RegQueryStringValue(HKLM, ', 'RegQueryStringValue(HKCU, ') }
+Test-Case 'the registry is read a second time' $false { param($t) $t.Replace($registryLine + $lf, $registryLine + $lf + "    Result := '';" + $lf + $registryLine + $lf) }
+Test-Case 'the registry is not read (every bundle would count as unknown, or none)' $false { param($t) $t.Replace($registryLine + $lf + "    Result := '';" + $lf, '') }
+Test-Case 'the registry is written' $false { param($t) $t.Replace($registryLine + $lf, "  RegWriteStringValue(HKLM, 'Software\X', 'a', 'b');" + $lf + $registryLine + $lf) }
+Test-Case 'a registry key is deleted' $false { param($t) $t.Replace($registryLine + $lf, "  RegDeleteKeyIncludingSubkeys(HKLM, 'Software\X');" + $lf + $registryLine + $lf) }
+Test-Case 'the bundle is recognised by another text' $false { param($t) $t.Replace("Result := '""Name"": ""{#AppName}"",';", "Result := '{#AppName}';") }
+Test-Case 'the bundle folder of the guard is another folder' $false { param($t) $t.Replace("  Result := ExpandConstant('{commoncf64}\VST3\{#BundleName}');", "  Result := ExpandConstant('{commoncf64}\VST3');") }
+Test-Case 'the needed runtime version is not passed (MinRuntime with a default)' $false { param($t) & $setLine $t '  #error MinRuntime is not defined: use scripts\package-win.ps1' '  #define MinRuntime "0"' }
+Test-Case 'a message this installer does not have' $false { param($t) & $setLine $t '[Dirs]' ('english.Extra=x' + $lf + $lf + '[Dirs]') }
 
 # package-win.ps1 must stop on a refused script before it looks at anything else (a copy, never the real one)
 $packageCase = Join-Path $work 'package-case'
@@ -293,6 +324,10 @@ if (-not $OnlyStatic) {
         New-Item -ItemType Directory -Path $payload | Out-Null
         Copy-Item -LiteralPath $newSource -Destination (Join-Path $payload 'Guarded.vst3')
         [IO.File]::WriteAllText((Join-Path $payload 'second.txt'), 'NEW second file', $utf8)
+        [IO.File]::WriteAllText((Join-Path $payload 'moduleinfo.json'), '{ "Name": "GUARDTEST", "Version": "new", }', $utf8)
+        # The versions of the two dummy files, as Setup reads them (four numbers)
+        $versionOf = { param($path) $v = (Get-Item -LiteralPath $path).VersionInfo; [int[]] @($v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart) }
+        $oldVersion = & $versionOf $oldSource
         $newHash = Sha256 (Join-Path $payload 'Guarded.vst3')
         $oldHash = Sha256 $oldSource
         $setupDir = Join-Path $work 'setup'
@@ -304,14 +339,40 @@ if (-not $OnlyStatic) {
         & $Iscc "/DPayloadDir=$payload" '/DGuardOffForTest' "/O$setupOffDir" $testScript *> (Join-Path $work 'iscc-guard-off.log')
         $setupOff = Join-Path $setupOffDir 'in-use-guard-test.exe'
         Add-Result 'guard: the second test setup compiles (in-use check looking the wrong way, for the last part)' ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $setupOff))
+        # The product script itself: does its code compile? Made-up files, and /O- (no output): no installer file is
+        # written, so nothing that could install into the real plug-in folder exists afterwards.
+        $productTry = Join-Path $work 'product compile'
+        New-Item -ItemType Directory -Path (Join-Path $productTry 'bundle\Contents\x86_64-win'), (Join-Path $productTry 'bundle\Contents\Resources'), (Join-Path $productTry 'docs\licenses'), (Join-Path $productTry 'out') -Force | Out-Null
+        foreach ($madeUp in 'bundle\Contents\x86_64-win\POLYBRISK.vst3', 'bundle\Contents\Resources\moduleinfo.json', 'bundle\Plugin.ico', 'bundle\desktop.ini', 'docs\LICENSE.txt', 'docs\README-Windows.md', 'docs\licenses\notices.txt') {
+            [IO.File]::WriteAllText((Join-Path $productTry $madeUp), 'made up for the compile test', $utf8)
+        }
+        $productLog = Join-Path $work 'iscc-product.log'
+        & $Iscc "/DBundleDir=$(Join-Path $productTry 'bundle')" "/DDocsDir=$(Join-Path $productTry 'docs')" '/DAppVersion=0.0.0' '/DVersionLabel=0.0.0 (compile test)' '/DMinRuntime=14.0' '/DOutputName=compile-test' '/O-' $productScript *> $productLog
+        $productCode = $LASTEXITCODE
+        Add-Result 'product script: polybrisk.iss compiles with the guards (made-up files, output off: no installer file is written)' ($productCode -eq 0 -and (Get-Content -LiteralPath $productLog -Raw) -match 'Successful compile' -and
+            @(Get-ChildItem -LiteralPath $work -Recurse -Filter 'compile-test*').Count -eq 0 -and @(Get-ChildItem -LiteralPath (Join-Path $installerDir '.') -Recurse -Filter '*.exe').Count -eq 0) "exit $productCode"
+        & $Iscc "/DBundleDir=$(Join-Path $productTry 'bundle')" "/DDocsDir=$(Join-Path $productTry 'docs')" '/DAppVersion=0.0.0' '/DOutputName=compile-test' '/O-' $productScript *> (Join-Path $work 'iscc-product-no-runtime.log')
+        Add-Result 'product script: without the needed runtime version (MinRuntime) it does not compile' ($LASTEXITCODE -ne 0 -and (Get-Content -LiteralPath (Join-Path $work 'iscc-product-no-runtime.log') -Raw) -match 'MinRuntime is not defined')
 
         if (Test-Path -LiteralPath $setup) {
             $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+            # <root>.aux stands for what the product reads from Windows: the runtime files (here: copies of a Windows
+            # DLL under the three names, so the test does not depend on what this PC has installed) and the folder
+            # an earlier installation registered. It lies next to the root, so that Get-Tree of the root shows only
+            # what a setup may change.
+            $runtimeNames = 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'
+            function Get-Aux([string] $root) { $root + '.aux' }
+            # the registered folder is given as a name under the root, in plain letters (see the test setup)
+            function Set-Registered([string] $root, [string] $name) { [IO.File]::WriteAllText((Join-Path (Get-Aux $root) 'registered.txt'), $name + "`r`n", $utf8) }
             function New-Root([string] $name, [bool] $withOldFiles) {
                 $root = Join-Path $work "root $name"
                 New-Item -ItemType Directory -Path $root | Out-Null
+                New-Item -ItemType Directory -Path (Join-Path (Get-Aux $root) 'sys') -Force | Out-Null
+                foreach ($runtimeName in $runtimeNames) { Copy-Item -LiteralPath $oldSource -Destination (Join-Path (Get-Aux $root) "sys\$runtimeName") }
                 if ($withOldFiles) {
-                    New-Item -ItemType Directory -Path (Join-Path $root 'app\Contents\x86_64-win') -Force | Out-Null
+                    Set-Registered $root 'app'
+                    New-Item -ItemType Directory -Path (Join-Path $root 'app\Contents\x86_64-win'), (Join-Path $root 'app\Contents\Resources') -Force | Out-Null
+                    [IO.File]::WriteAllText((Join-Path $root 'app\Contents\Resources\moduleinfo.json'), '{ "Name": "GUARDTEST", "Version": "old", }', $utf8)
                     Copy-Item -LiteralPath $oldSource -Destination (Join-Path $root 'app\Contents\x86_64-win\Guarded.vst3')
                     [IO.File]::WriteAllText((Join-Path $root 'app\second.txt'), 'OLD second file', $utf8)
                     [IO.File]::WriteAllText((Join-Path $root 'app\user-note.txt'), 'a file the installer does not know', $utf8)
@@ -320,7 +381,12 @@ if (-not $OnlyStatic) {
                 return $root
             }
             function Get-Target([string] $root) { Join-Path $root 'app\Contents\x86_64-win\Guarded.vst3' }
-            function Invoke-Setup([string] $root, [string] $log) { Invoke-Program $setup ($silent + "/TESTROOT=$root" + "/LOG=$(Join-Path $work $log)") }
+            # the fake runtime files have the version of a Windows DLL, so "needed" is 1.0 unless a test says otherwise
+            function Invoke-Setup([string] $root, [string] $log, [string[]] $extra = @()) {
+                $arguments = $silent + "/TESTROOT=$root" + "/LOG=$(Join-Path $work $log)"
+                if (@($extra | Where-Object { $_ -like '/TESTMINRUNTIME=*' }).Count -eq 0) { $arguments += '/TESTMINRUNTIME=1.0' }
+                Invoke-Program $setup ($arguments + $extra)
+            }
             function Invoke-Uninstall([string] $root, [string] $log) {
                 $code = Invoke-Program (Join-Path $root 'app\unins000.exe') ($silent + "/LOG=$(Join-Path $work $log)")
                 Start-Sleep -Milliseconds 1500   # the uninstaller works from a copy of itself; let that end
@@ -354,10 +420,10 @@ if (-not $OnlyStatic) {
             [IO.File]::WriteAllText((Join-Path $elsewhere 'mine.txt'), 'unrelated', $utf8)
             $before = Get-Tree $root
             $elsewhereBefore = Get-Tree $elsewhere
-            $code = Invoke-Program $setup ($silent + "/TESTROOT=$root" + "/DIR=$elsewhere" + "/LOG=$(Join-Path $work 'DIR-install.log')")
+            $code = Invoke-Program $setup ($silent + "/TESTROOT=$root" + '/TESTMINRUNTIME=1.0' + "/DIR=$elsewhere" + "/LOG=$(Join-Path $work 'DIR-install.log')")
             Add-Result 'DIR. another folder given with /DIR=: refused, nothing written there or in the fixed folder' ($code -ne 0 -and (Get-Tree $root) -eq $before -and
                 (Read-Log 'DIR-install.log') -match 'install folder guard: not the fixed folder' -and (Read-Log 'DIR-install.log') -notmatch 'Starting the installation process') "exit $code"
-            $code = Invoke-Program $setup ($silent + "/TESTROOT=$root" + "/DIR=$(Join-Path $root 'app')" + "/LOG=$(Join-Path $work 'DIR-same-install.log')")
+            $code = Invoke-Program $setup ($silent + "/TESTROOT=$root" + '/TESTMINRUNTIME=1.0' + "/DIR=$(Join-Path $root 'app')" + "/LOG=$(Join-Path $work 'DIR-same-install.log')")
             Add-Result 'DIR. the fixed folder itself given with /DIR=: installs' ($code -eq 0 -and (Test-Path -LiteralPath (Get-Target $root)) -and (Get-Tree $elsewhere) -eq $elsewhereBefore -and
                 (Read-Log 'DIR-same-install.log') -match 'install folder guard: the fixed folder') "exit $code"
 
@@ -417,6 +483,138 @@ if (-not $OnlyStatic) {
             Add-Result 'E. file cannot be opened for writing (read-only): stops on the safe side, nothing changed' ($code -ne 0 -and $before -eq $after -and (Read-Log 'E-install.log') -match 'in-use guard: IN USE') "exit $code"
             (Get-Item -LiteralPath (Get-Target $root)).IsReadOnly = $false
 
+            # ---- M11.1-8b: whose bundle it is, the installed version, the Microsoft Visual C++ runtime ----
+            # Each refusal: Setup ends with an error, the root is exactly as before, the installation never started.
+            function Test-Refused([string] $name, [string] $root, [string] $log, [string] $expect, [string[]] $extra = @()) {
+                $before = Get-Tree $root
+                $auxBefore = Get-Tree (Get-Aux $root)
+                $code = Invoke-Setup $root $log $extra
+                $text = Read-Log $log
+                Add-Result $name ($code -ne 0 -and (Get-Tree $root) -eq $before -and (Get-Tree (Get-Aux $root)) -eq $auxBefore -and $text -match $expect -and $text -notmatch 'Starting the installation process' -and
+                    $text -notmatch 'in-use guard:') "exit $code"
+            }
+            function Test-Installed([string] $name, [string] $root, [string] $log, [string] $expect, [string[]] $extra = @()) {
+                $code = Invoke-Setup $root $log $extra
+                Add-Result $name ($code -eq 0 -and (Sha256 (Get-Target $root)) -eq $newHash -and (Read-Log $log) -match $expect) "exit $code"
+            }
+            $bundleFiles = 'app\Contents\x86_64-win\Guarded.vst3', 'app\Contents\Resources\moduleinfo.json'
+
+            # O. Whose bundle is it? A bundle that cannot be shown to be this product's own is never replaced.
+            $root = New-Root 'O1 not registered' $true
+            Remove-Item -LiteralPath (Join-Path (Get-Aux $root) 'registered.txt')
+            Test-Refused 'O1. a bundle is there and no installation of this product is registered: refused, nothing changed' $root 'O1-install.log' 'ownership guard: UNKNOWN, no installation of this product is registered'
+            $root = New-Root 'O2 other folder' $true
+            Set-Registered $root 'another place'
+            Test-Refused 'O2. a bundle is there and the registered installation is in another folder: refused' $root 'O2-install.log' 'ownership guard: UNKNOWN, no installation of this product is registered'
+            $root = New-Root 'O3 no marker' $true
+            Remove-Item -LiteralPath (Join-Path $root 'app\Contents\Resources\moduleinfo.json')
+            Test-Refused 'O3. registered, but the bundle has no file that names the product: refused' $root 'O3-install.log' 'ownership guard: UNKNOWN, the bundle has no file that names the product'
+            $root = New-Root 'O4 other product' $true
+            [IO.File]::WriteAllText((Join-Path $root 'app\Contents\Resources\moduleinfo.json'), '{ "Name": "GUARDTEST Dev", "Version": "old", }', $utf8)
+            Test-Refused 'O4. registered, but the bundle names another product (a name that only begins like ours): refused' $root 'O4-install.log' 'ownership guard: UNKNOWN, the bundle does not name this product'
+            $root = New-Root 'O5 a file' $false
+            [IO.File]::WriteAllText((Join-Path $root 'app'), 'a file where the bundle folder would be', $utf8)
+            Test-Refused 'O5. a file is in the place of the bundle folder: refused' $root 'O5-install.log' 'ownership guard: UNKNOWN, a file is in the place of the bundle folder'
+            $root = New-Root 'O6 empty folder' $false
+            New-Item -ItemType Directory -Path (Join-Path $root 'app') | Out-Null
+            Test-Refused 'O6. an empty bundle folder nobody registered: refused (the safe side; the user removes the empty folder)' $root 'O6-install.log' 'ownership guard: UNKNOWN, no installation of this product is registered'
+            $root = New-Root 'O7 no version' $true
+            [IO.File]::WriteAllText((Get-Target $root), 'not a program file', $utf8)
+            Test-Refused 'O7. registered and named, but the binary has no version (not a program file): refused' $root 'O7-install.log' 'ownership guard: UNKNOWN, the binary of the bundle has no version'
+            $root = New-Root 'O8 someone elses files' $true
+            Remove-Item -LiteralPath (Join-Path (Get-Aux $root) 'registered.txt')
+            $elseBefore = ($bundleFiles | ForEach-Object { Sha256 (Join-Path $root $_) }) -join ';'
+            Test-Refused 'O8. an unregistered bundle with files of the same names: none of them is replaced' $root 'O8-install.log' 'ownership guard: UNKNOWN'
+            Add-Result 'O8. the files of the unregistered bundle have their content' ((($bundleFiles | ForEach-Object { Sha256 (Join-Path $root $_) }) -join ';') -eq $elseBefore)
+            Add-Result 'O8. the message names the folder and says nothing was changed' ((Read-Log 'O8-install.log') -match 'TEST: a bundle that is not this product''s own is there: .*root O8 someone elses files\\app\. Nothing has been changed')
+            # ours: registered for the fixed folder (written in another case), named, with a version
+            $root = New-Root 'O9 ours' $true
+            Set-Registered $root 'APP'
+            Test-Installed 'O9. registered (folder written in capitals), named, with a version: it is updated' $root 'O9-install.log' 'ownership guard: installed by this product'
+            $root = New-Root 'O10 binary gone' $true
+            Remove-Item -LiteralPath (Get-Target $root)
+            Test-Installed 'O10. our bundle whose binary is gone: it is installed again' $root 'O10-install.log' 'ownership guard: installed by this product'
+            $root = New-Root 'O11 registered only' $false
+            Set-Registered $root 'app'
+            Test-Installed 'O11. registered, but no bundle folder (removed by hand): it is installed' $root 'O11-install.log' 'ownership guard: nothing there yet'
+            # the uninstaller is not hindered by a lost registration or a missing runtime: it removes what it installed
+            $root = New-Root 'O12 uninstall' $false
+            $code = Invoke-Setup $root 'O12-install.log'
+            Remove-Item -LiteralPath (Join-Path (Get-Aux $root) 'sys\msvcp140.dll')
+            $code2 = Invoke-Uninstall $root 'O12-uninstall.log'
+            Add-Result 'O12. the uninstaller works without a registration and without the runtime' ($code -eq 0 -and $code2 -eq 0 -and -not (Test-Path -LiteralPath (Get-Target $root))) "exit $code, $code2"
+
+            # V. An older Setup never replaces a newer plug-in. The installed dummy has the version of a Windows DLL.
+            $oldText = $oldVersion -join '.'
+            Add-Result "V. the installed dummy has a version the test can go below ($oldText)" ($oldVersion[0] -ge 1 -and $oldVersion[0] -lt 30000)
+            $lower = @((@(($oldVersion[0] - 1), 65535, 65535, 65535) -join '.'), "$($oldVersion[0]).0", '0.0.1')
+            if ($oldVersion[3] -gt 0) { $lower += (@($oldVersion[0], $oldVersion[1], $oldVersion[2], ($oldVersion[3] - 1)) -join '.') }
+            if ($oldVersion[2] -gt 0) { $lower += (@($oldVersion[0], $oldVersion[1], ($oldVersion[2] - 1), 65535) -join '.') }
+            $number = 0
+            foreach ($version in $lower) {
+                $number++
+                $root = New-Root "V1 lower $number" $true
+                Test-Refused "V1. this setup is version $version, installed is $oldText : refused (no downgrade), nothing changed" $root "V1-$number-install.log" 'version guard: NEWER INSTALLED' @("/TESTVERSION=$version")
+            }
+            Add-Result 'V1. the message names both versions' ((Read-Log 'V1-1-install.log') -match ('TEST: a newer version is installed \(installed: ' + [regex]::Escape($oldText) + ', this setup: ' + [regex]::Escape($lower[0]) + '\)'))
+            $root = New-Root 'V2 same' $true
+            Test-Installed "V2. the same version ($oldText): installed again" $root 'V2-install.log' 'version guard: installed .* not a downgrade' @("/TESTVERSION=$oldText")
+            $higher = @((@($oldVersion[0], $oldVersion[1], $oldVersion[2], ($oldVersion[3] + 1)) -join '.'), "$($oldVersion[0] + 1).0.0")
+            $number = 0
+            foreach ($version in $higher) {
+                $number++
+                $root = New-Root "V3 higher $number" $true
+                Test-Installed "V3. this setup is version $version, installed is $oldText : updated" $root "V3-$number-install.log" 'version guard: installed .* not a downgrade' @("/TESTVERSION=$version")
+            }
+            $root = New-Root 'V4 unreadable' $true
+            Test-Refused 'V4. the version of this setup cannot be read: refused (the safe side)' $root 'V4-install.log' 'version guard: the version of this Setup cannot be read' @('/TESTVERSION=1.x.0')
+            # A first number of 32768 or more: Setup compares the packed versions as signed numbers, so such a
+            # version counts as lower than every ordinary one. An installed plug-in then looks newer and Setup
+            # stops: the safe side. (No version of this product comes near that number.)
+            $root = New-Root 'V4b huge' $true
+            Test-Refused 'V4b. this setup has a first version number of 40000: refused (compared as a signed number; the safe side)' $root 'V4b-install.log' 'version guard: NEWER INSTALLED' @('/TESTVERSION=40000.0.0')
+            $root = New-Root 'V5 new' $false
+            Test-Installed 'V5. nothing installed: any version is installed (a low one here)' $root 'V5-install.log' 'version guard: not installed' @('/TESTVERSION=0.0.1')
+            # after a newer setup, the older one is refused; the newer file stays
+            $root = New-Root 'V6 round' $false
+            $newVersion = & $versionOf $newSource
+            $code = Invoke-Setup $root 'V6-install.log' @("/TESTVERSION=$($newVersion -join '.')")
+            Set-Registered $root 'app'
+            Test-Refused "V6. installed by a setup of $($newVersion -join '.'), then a setup of 0.9.0: refused, the newer file stays" $root 'V6-older-install.log' 'version guard: NEWER INSTALLED' @('/TESTVERSION=0.9.0')
+            Add-Result 'V6. the newer file is still there' ($code -eq 0 -and (Sha256 (Get-Target $root)) -eq $newHash)
+
+            # R. The Microsoft Visual C++ runtime: Setup looks, says what is missing and installs nothing.
+            foreach ($runtimeName in $runtimeNames) {
+                foreach ($fresh in $true, $false) {
+                    $kind = if ($fresh) { 'new' } else { 'update' }
+                    $root = New-Root "R1 $runtimeName $kind" (-not $fresh)
+                    Remove-Item -LiteralPath (Join-Path (Get-Aux $root) "sys\$runtimeName")
+                    Test-Refused "R1. $runtimeName is missing ($kind installation): refused, nothing written" $root "R1-$runtimeName-$kind-install.log" ('runtime guard: MISSING: .*' + [regex]::Escape($runtimeName))
+                }
+            }
+            $root = New-Root 'R2 none' $false
+            foreach ($runtimeName in $runtimeNames) { Remove-Item -LiteralPath (Join-Path (Get-Aux $root) "sys\$runtimeName") }
+            Test-Refused 'R2. no runtime at all: refused' $root 'R2-install.log' 'runtime guard: MISSING'
+            Add-Result 'R2. the log names each of the three files; the message names the needed version' (@([regex]::Matches((Read-Log 'R2-install.log'), 'runtime guard: MISSING')).Count -eq 3 -and
+                (Read-Log 'R2-install.log') -match 'TEST: the runtime 1\.0 or later was not found' -and -not (Test-Path -LiteralPath (Join-Path $root 'app')))
+            $root = New-Root 'R3 too old' $false
+            $tooNew = "$($oldVersion[0]).$($oldVersion[1]).$($oldVersion[2]).$($oldVersion[3] + 1)"
+            Test-Refused "R3. the runtime is older than needed (needed $tooNew, found $oldText): refused" $root 'R3-install.log' 'runtime guard: TOO OLD' @("/TESTMINRUNTIME=$tooNew")
+            $root = New-Root 'R4 exact' $false
+            Test-Installed "R4. the runtime is exactly the needed version ($oldText): installed" $root 'R4-install.log' 'runtime guard: found' @("/TESTMINRUNTIME=$oldText")
+            $root = New-Root 'R5 no version' $false
+            [IO.File]::WriteAllText((Join-Path (Get-Aux $root) 'sys\vcruntime140.dll'), 'not a program file', $utf8)
+            Test-Refused 'R5. a runtime file without a version (not a program file): refused' $root 'R5-install.log' 'runtime guard: NO VERSION'
+            $root = New-Root 'R6 unreadable need' $false
+            Test-Refused 'R6. the needed version cannot be read: refused (the safe side)' $root 'R6-install.log' 'runtime guard: the needed version cannot be read' @('/TESTMINRUNTIME=fourteen')
+            $root = New-Root 'R7 then installed' $false
+            Remove-Item -LiteralPath (Join-Path (Get-Aux $root) 'sys\msvcp140.dll')
+            Test-Refused 'R7. the runtime is missing: refused' $root 'R7-first-install.log' 'runtime guard: MISSING'
+            Copy-Item -LiteralPath $oldSource -Destination (Join-Path (Get-Aux $root) 'sys\msvcp140.dll')
+            Test-Installed 'R7. after the runtime was installed: the same setup installs' $root 'R7-second-install.log' 'runtime guard: found'
+            # nothing is downloaded or started: the log of a refusal has no trace of either
+            Add-Result 'R. a refused setup downloads nothing and starts nothing' ((Read-Log 'R2-install.log') -notmatch '(?i)download|Exec|ShellExec|Spawning')
+
             # H. The in-use check did not notice (as when a host loads the plug-in between the check and the copy):
             # Setup must fail on the file and must not close the other process, whatever the command line says.
             if (Test-Path -LiteralPath $setupOff) {
@@ -425,7 +623,7 @@ if (-not $OnlyStatic) {
                     $root = New-Root "H $tag" $true
                     $holder = Start-Holder (Get-Target $root) 'image' "race-$tag"
                     $unrelatedBefore = Get-Unrelated $root
-                    $arguments = $silent + "/TESTROOT=$root" + "/LOG=$(Join-Path $work "H-$tag-install.log")"
+                    $arguments = $silent + "/TESTROOT=$root" + '/TESTMINRUNTIME=1.0' + "/LOG=$(Join-Path $work "H-$tag-install.log")"
                     if ($extra) { $arguments += $extra }
                     $code = Invoke-Program $setupOff $arguments
                     $log = Read-Log "H-$tag-install.log"
@@ -464,6 +662,9 @@ if ($gitFound) {
         [IO.File]::WriteAllText((Join-Path $dir 'LICENSE'), "a licence for the test`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $dir 'THIRD_PARTY_NOTICES.md'), "notices for the test`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $dir 'licenses\ADDITIONAL_THIRD_PARTY_NOTICES.txt'), "more notices`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $dir 'licenses\WINDOWS_INSTALLER_NOTICES.txt'), "notices of the installer`n", $utf8)
+        New-Item -ItemType Directory -Path (Join-Path $dir 'docs') -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'docs\WINDOWS_INSTALL.md'), "how to install`n", $utf8)
         Invoke-Git $dir @('init', '-q')
         Invoke-Git $dir @('add', '-A')
         Invoke-Git $dir @('commit', '-q', '-m', 'test source')
@@ -488,6 +689,28 @@ if ($gitFound) {
                               sourceCommit = $commit; sourceTree = ('0' * 40); aboutCommit = $commit.Substring(0, 7); shared = [ordered]@{ kind = 'sdk'; version = '0.0.0'; commit = $pin; head = $pin }; files = $files }
         [IO.File]::WriteAllText((Join-Path $dir 'polybrisk-distribution-build.json'), ($record | ConvertTo-Json -Depth 5), $utf8)
         return $bundle
+    }
+    # What scripts\verify-win.ps1 leaves after pluginval passed on this binary: summary.json and the log next to it
+    function New-FakeSummary([string] $dir, [string] $binary) {
+        New-Item -ItemType Directory -Path (Join-Path $dir 'pluginval') -Force | Out-Null
+        [IO.File]::WriteAllLines((Join-Path $dir 'pluginval\stdout.txt'), @('Started validating: POLYBRISK.vst3', 'Random seed: 0x1', 'Validation started', 'Strictness level: 10', 'Starting tests in: pluginval / Editor...', 'Completed tests in pluginval / Editor', '', 'SUCCESS', ''), $utf8)
+        $pv = [ordered]@{ ok = $true; version = '1.0.4'; expectedVersion = '1.0.4'; pluginval = 'pluginval.exe'; pluginvalFoundBy = 'test'; pluginvalSha256 = ('c' * 64); target = 'POLYBRISK.vst3'; targetBinary = $binary
+                          targetSha256 = (Sha256 $binary); plugin = 'VST3-POLYBRISK'; strictness = 10; guiTestsRequested = $true; guiTestsRun = $true; randomSeed = '0x1'; testsStarted = 25; testsCompleted = 25
+                          tests = @('Editor'); skippedByPluginval = @(); failures = 0; timedOut = $false; timeoutSec = 1800; exit = 0; seconds = 16; reasons = @(); logFolder = (Join-Path $dir 'pluginval') }
+        $summary = [ordered]@{ level = 'Deep'; onlyPluginval = $true; steps = @(); pluginval = $pv; userDataUnchanged = $true; pluginvalOwnFilesUnchanged = $true; allPassed = $true }
+        [IO.File]::WriteAllText((Join-Path $dir 'summary.json'), ($summary | ConvertTo-Json -Depth 6), $utf8)
+        return (Join-Path $dir 'summary.json')
+    }
+    function Edit-Summary([string] $path, [scriptblock] $change) {
+        $summary = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        & $change $summary
+        [IO.File]::WriteAllText($path, ($summary | ConvertTo-Json -Depth 6), $utf8)
+    }
+    # A made-up build of the kind Release: the record, the cache and the About information all say so
+    function Set-ReleaseKind($c) {
+        Edit-Record $c.Build { param($r) $r['buildKind'] = 'Release' }
+        Edit-Lines (Join-Path $c.Build 'CMakeCache.txt') 'CHEEBOW_BUILD_KIND:STRING=Trial' 'CHEEBOW_BUILD_KIND:STRING=Release'
+        Edit-Lines (Join-Path $c.Build 'cheebow-build-info\CheebowBuildInfo.h') '#define CHEEBOW_BUILD_KIND "Trial"' '#define CHEEBOW_BUILD_KIND "Release"'
     }
     function Edit-Lines([string] $path, [string] $old, [string] $new) {
         $lines = @(Get-Content -LiteralPath $path)
@@ -515,12 +738,16 @@ if ($gitFound) {
         $useSource = $source
         if ($with.ContainsKey('OwnSource')) { $useSource = Join-Path $dir 'source'; Copy-Item -LiteralPath $source -Destination $useSource -Recurse }
         $out = Join-Path $dir 'out'
-        $context = @{ Dir = $dir; Build = $build; Bundle = $bundle; Source = $useSource; Out = $out }
+        $context = @{ Dir = $dir; Build = $build; Bundle = $bundle; Source = $useSource; Out = $out; Binary = (Join-Path $bundle 'Contents\x86_64-win\POLYBRISK.vst3') }
+        $context.Summary = New-FakeSummary (Join-Path $dir 'verify') $context.Binary
         if ($change) { & $change $context }
         $kept = if (Test-Path -LiteralPath $out) { Get-Tree $out } else { $null }
         $useCommit = if ($with.ContainsKey('Commit')) { $with['Commit'] } else { $short }
         $logFile = Join-Path $dir 'package-output.txt'
-        & $pwsh -NoProfile -File $packageScript -Vst3Path $context.Bundle -Commit $useCommit -OutDir $out -Source $useSource *> $logFile
+        $arguments = @('-Vst3Path', $context.Bundle, '-Commit', $useCommit, '-OutDir', $out, '-Source', $useSource)
+        if ($context.Summary) { $arguments += @('-PluginvalSummary', $context.Summary) }
+        if ($with.ContainsKey('Extra')) { $arguments += $with['Extra'] }
+        & $pwsh -NoProfile -File $packageScript @arguments *> $logFile
         $code = $LASTEXITCODE
         $text = (Get-Content -LiteralPath $logFile -Raw) -replace '\s+', ' '
         $untouched = if ($null -eq $kept) { -not (Test-Path -LiteralPath $out) } else { (Get-Tree $out) -eq $kept }
@@ -528,7 +755,46 @@ if ($gitFound) {
         Add-Result "package: $name" ($code -eq 1 -and $text -match $expect -and $untouched -and @(Get-ChildItem -LiteralPath $dir -Recurse -Filter *.exe).Count -eq $(if ($with.ContainsKey('ExeThere')) { 1 } else { 0 })) $line.Substring(0, [Math]::Min(110, $line.Length))
     }
     # the control: nothing wrong with the record, so the script goes on to the bundle itself, which is a Windows DLL
-    Test-Package 'a made-up build that fits its record gets past the build record (and stops at the bundle, a Windows DLL)' 'files : 4, sizes and SHA-256 as recorded by the build.*licence files unchanged.*not POLYBRISK by CHEEBOW'
+    Test-Package 'a made-up build that fits its record and its pluginval record gets past both (and stops at the bundle, a Windows DLL)' 'files : 4, sizes and SHA-256 as recorded by the build.*licence files unchanged.*pluginval : 1\.0\.4, strictness 10, passed with the editor tests, on the binary of this bundle.*not POLYBRISK by CHEEBOW'
+    # ---- the pluginval record (M11.1-8b): the binary that is packaged is the binary pluginval passed ----
+    $unchecked = 'cannot be shown to have passed pluginval, so nothing is packaged'
+    Test-Package 'no pluginval record given' "no pluginval record was given.*$unchecked" { param($c) $c.Summary = '' }
+    Test-Package 'the pluginval record does not exist' "the pluginval record was not found.*$unchecked" { param($c) $c.Summary = Join-Path $c.Dir 'no such\summary.json' }
+    Test-Package 'the pluginval record is not JSON' "the pluginval record cannot be read.*$unchecked" { param($c) [IO.File]::WriteAllText($c.Summary, 'passed, honestly', $utf8) }
+    Test-Package 'the verification ran without pluginval' "has no pluginval part.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval'] = $null } }
+    Test-Package 'the pluginval record is of another binary' "is of another binary.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['targetSha256'] = 'd' * 64 } }
+    Test-Package 'the binary was built again after pluginval (the build record fits the new binary, the pluginval record the old one)' "is of another binary.*$unchecked" { param($c)
+        [IO.File]::AppendAllText($c.Binary, 'rebuilt')
+        Edit-Record $c.Build { param($r) foreach ($f in $r['files']) { if ($f['path'] -ceq 'Contents/x86_64-win/POLYBRISK.vst3') { $f['bytes'] = (Get-Item -LiteralPath $c.Binary).Length; $f['sha256'] = Sha256 $c.Binary } } }.GetNewClosure() }
+    Test-Package 'the pluginval record of the development build (another binary of the same source)' "is of another binary.*$unchecked" { param($c)
+        $other = Join-Path $c.Dir 'POLYBRISK Dev.vst3'; Copy-Item -LiteralPath (Join-Path $env:WINDIR 'System32\wsock32.dll') -Destination $other
+        $c.Summary = New-FakeSummary (Join-Path $c.Dir 'verify dev') $other }
+    Test-Package 'pluginval failed' "is not of a run that passed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['ok'] = $false } }
+    Test-Package 'pluginval ended with an error code' "is not of a run that passed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['exit'] = 1 } }
+    Test-Package 'pluginval did not run (no exit code)' "is not of a run that passed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['exit'] = $null } }
+    Test-Package 'pluginval was stopped after the time limit' "is not of a run that passed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['timedOut'] = $true } }
+    Test-Package 'pluginval had a failure line' "is not of a run that passed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['failures'] = 1 } }
+    Test-Package 'ok written as a word, not as true' "is not of a run that passed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['ok'] = 'true' } }
+    Test-Package 'the verification as a whole did not pass' "did not pass as a whole.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['allPassed'] = $false } }
+    Test-Package 'the user''s data changed during the verification' "does not say that the user's data was unchanged.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['userDataUnchanged'] = $false } }
+    Test-Package 'pluginval at strictness 5' "is of strictness 5; 10 is needed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['strictness'] = 5 } }
+    Test-Package 'pluginval at strictness 9' "is of strictness 9; 10 is needed.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['strictness'] = 9 } }
+    Test-Package 'pluginval without the editor tests' "without the editor tests.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['guiTestsRun'] = $false } }
+    Test-Package 'pluginval started more tests than it completed' "not of a complete run.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['testsCompleted'] = 24 } }
+    Test-Package 'another version of pluginval than expected' "does not name the expected version of pluginval.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['version'] = '1.0.3' } }
+    Test-Package 'the record does not name the pluginval program' "does not name the pluginval program.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval']['pluginvalSha256'] = $null } }
+    Test-Package 'the record without its strictness' "has no 'strictness'.*$unchecked" { param($c) Edit-Summary $c.Summary { param($s) $s['pluginval'].Remove('strictness') } }
+    Test-Package 'the log of pluginval is not next to the record' "the log of pluginval is not next to its record.*$unchecked" { param($c) Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $c.Summary) 'pluginval\stdout.txt') }
+    Test-Package 'the log of pluginval does not end with SUCCESS' "does not show that run passing.*$unchecked" { param($c) [IO.File]::AppendAllText((Join-Path (Split-Path -Parent $c.Summary) 'pluginval\stdout.txt'), "FAILURE`n") }
+    Test-Package 'the log of pluginval is of another strictness' "does not show that run passing.*$unchecked" { param($c) $p = Join-Path (Split-Path -Parent $c.Summary) 'pluginval\stdout.txt'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('Strictness level: 10', 'Strictness level: 5'), $utf8) }
+    Test-Package 'the log of pluginval has a failure line' "does not show that run passing.*$unchecked" { param($c) $p = Join-Path (Split-Path -Parent $c.Summary) 'pluginval\stdout.txt'; [IO.File]::WriteAllText($p, "!!! Test 1 failed`n" + [IO.File]::ReadAllText($p), $utf8) }
+    # ---- the name of a published installer (-Public) ----
+    Test-Package '-Public with a Trial build' '-Public is for a build of the kind Release; this one is Trial' $null @{ Extra = @('-Public') }
+    Test-Package '-Public with -Label' '-Label belongs to a trial installer: not with -Public' $null @{ Extra = @('-Public', '-Label', 'x') }
+    Test-Package '-Public with a Release build gets past the records (and stops at the bundle, a Windows DLL)' 'record : Release, Release, release identity.*pluginval : 1\.0\.4.*not POLYBRISK by CHEEBOW' { param($c) Set-ReleaseKind $c } @{ Extra = @('-Public') }
+    Test-Package '-Public with a Release build, but no pluginval record' "no pluginval record was given.*$unchecked" { param($c) Set-ReleaseKind $c; $c.Summary = '' } @{ Extra = @('-Public') }
+    Test-Package '-Public: an installer of the published name is already in the output folder' 'the output folder is not empty' { param($c) Set-ReleaseKind $c; New-Item -ItemType Directory -Path $c.Out | Out-Null; [IO.File]::WriteAllText((Join-Path $c.Out 'POLYBRISK-0.2.0-Windows-x64-Setup.exe'), 'an earlier result', $utf8) } @{ Extra = @('-Public'); ExeThere = $true }
+    Test-Package 'the guide of the product folder was changed (it goes into the installer)' 'licence files of the product folder are not the ones of commit' { param($c) [IO.File]::AppendAllText((Join-Path $c.Source 'docs\WINDOWS_INSTALL.md'), 'changed') } @{ OwnSource = $true }
     Test-Package 'no build record' 'has no polybrisk-distribution-build\.json' { param($c) Remove-Item -LiteralPath (Join-Path $c.Build 'polybrisk-distribution-build.json') }
     Test-Package 'the record of another build next to this bundle (the binary differs)' 'is not the file the build recorded' { param($c) [IO.File]::AppendAllText((Join-Path $c.Bundle 'Contents\x86_64-win\POLYBRISK.vst3'), 'x') }
     Test-Package 'another file of the bundle differs from the record' 'is not the file the build recorded' { param($c) [IO.File]::WriteAllText((Join-Path $c.Bundle 'Plugin.ico'), 'another icon', $utf8) }

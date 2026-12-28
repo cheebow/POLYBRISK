@@ -4,7 +4,13 @@
 ;
 ; Without /TESTROOT=<folder> it refuses to start, and it installs into <TESTROOT>\app only (the same guard as the
 ; product refuses another /DIR=). It needs no administrator rights, so it cannot write to Program Files; it
-; writes no uninstall entry into the registry and makes no shortcuts.
+; writes no uninstall entry into the registry, reads nothing from it, and makes no shortcuts.
+;
+; What the product reads from Windows, this setup reads from <TESTROOT>.aux, a folder the test fills:
+;   registered.txt   the folder "an earlier installation registered", as a name under <TESTROOT> in plain
+;                    letters (the product reads the whole path from the registry)
+;   sys\             the files of the Microsoft Visual C++ runtime (the product reads the system folder)
+; and from the command line: /TESTVERSION= (the version this setup installs) and /TESTMINRUNTIME=.
 ;
 ; /DGuardOffForTest compiles a second setup whose in-use check looks at a file that is never there. The test
 ; uses it to see what Setup itself does when a file is in use and the check did not notice (a host that loads
@@ -37,9 +43,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 english.PluginInUse=TEST: the guarded file is in use. Nothing has been changed.
 english.InstallDirChanged=TEST: another folder was given. Nothing has been changed.
+english.UnknownBundle=TEST: a bundle that is not this product's own is there: %1. Nothing has been changed.
+english.NewerInstalled=TEST: a newer version is installed (installed: %1, this setup: %2). Nothing has been changed.
+english.RuntimeMissing=TEST: the runtime %1 or later was not found. Nothing has been changed.
 
 [Files]
 Source: "{#PayloadDir}\Guarded.vst3"; DestDir: "{app}\Contents\x86_64-win"; Flags: ignoreversion
+Source: "{#PayloadDir}\moduleinfo.json"; DestDir: "{app}\Contents\Resources"; Flags: ignoreversion
 Source: "{#PayloadDir}\second.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
@@ -55,6 +65,47 @@ end;
 function ExpectedInstallDir(): String;
 begin
   Result := ExpandConstant('{param:TESTROOT}\app');
+end;
+
+function BundleFolder(): String;
+begin
+  Result := ExpandConstant('{param:TESTROOT}\app');
+end;
+
+function BundleMarkerFile(): String;
+begin
+  Result := ExpandConstant('{param:TESTROOT}\app\Contents\Resources\moduleinfo.json');
+end;
+
+function BundleMarkerText(): String;
+begin
+  Result := '"Name": "GUARDTEST",';
+end;
+
+// In place of the registry: <TESTROOT>\<the text of <TESTROOT>.aux\registered.txt>, '' when there is no such file.
+// The file holds plain letters only: a text file read this way does not keep other characters.
+function RegisteredFolder(): String;
+var
+  Text: AnsiString;
+begin
+  Result := '';
+  if LoadStringFromFile(ExpandConstant('{param:TESTROOT}.aux\registered.txt'), Text) then
+    Result := ExpandConstant('{param:TESTROOT}') + '\' + Trim(String(Text));
+end;
+
+function IncomingVersion(): String;
+begin
+  Result := ExpandConstant('{param:TESTVERSION|30000.0.0}');
+end;
+
+function RuntimeFolder(): String;
+begin
+  Result := ExpandConstant('{param:TESTROOT}.aux\sys');
+end;
+
+function MinRuntimeVersion(): String;
+begin
+  Result := ExpandConstant('{param:TESTMINRUNTIME|14.0}');
 end;
 
 #include "..\in-use-guard.iss"
