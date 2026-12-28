@@ -596,6 +596,182 @@ public:
             }
         }
 
+        beginTest ("Rate change with keys held: the next step of the new grid, no extra note, nothing hangs (M9-Bugfix-1)");
+        {
+            const double rates[] = { 1.0, 0.5, 0.25, 0.125, 1.0 / 3.0, 1.0 / 6.0 };   // Rate の選択肢の全部
+            int cases = 0, noNotes = 0, offGrid = 0, wrongLength = 0, unevenSteps = 0, lateStart = 0, overlap = 0, hung = 0;
+
+            for (const bool host : { false, true })
+                for (const bool restartOnNote : { true, false })
+                    for (const int block : { 32, 128, 333, 1024 })
+                        for (const double from : rates)
+                            for (const double to : rates)
+                            {
+                                if (from == to)
+                                    continue;
+
+                                for (const int changeAt : { 96000, 110880, 147360 })    // ステップの頭と、途中
+                                    for (const int numKeys : { 1, 3, 4 })
+                                    {
+                                        ArpHarness h;
+                                        h.hostPlaying = host;
+                                        h.hostPpq = 64.0;
+                                        h.params.rateBeats = from;
+                                        h.params.gate = 0.5f;
+                                        h.params.restartOnNote = restartOnNote;
+                                        h.apply();
+
+                                        const int keys[] = { 60, 64, 67, 71 };
+                                        for (int i = 0; i < numKeys; ++i)
+                                            h.down (keys[i]);
+
+                                        const int changeTime = (changeAt / block) * block;
+                                        h.run (changeTime, block);
+                                        h.params.rateBeats = to;
+                                        h.apply();
+
+                                        const int step = h.stepSamples();
+                                        h.run (12 * step, block);
+                                        for (int i = 0; i < numKeys; ++i)
+                                            h.up (keys[i]);
+                                        const int releaseTime = h.recorder.now;
+                                        h.run (2 * step, block);
+                                        ++cases;
+
+                                        // 格子の起点: Note On 起点・内部クロックは押鍵 (サンプル 0)、Transport は拍 0
+                                        const bool relative = restartOnNote || ! host;
+                                        const std::int64_t origin = relative ? 0 : -static_cast<std::int64_t> (64 * 24000);
+                                        std::vector<int> ons;
+                                        bool badLength = false;
+                                        int sounding = 0, maxSounding = 0;
+                                        const auto& ev = h.recorder.events;
+
+                                        for (size_t i = 0; i < ev.size(); ++i)
+                                        {
+                                            sounding += ev[i].on ? 1 : -1;
+                                            maxSounding = std::max (maxSounding, sounding);
+
+                                            if (! ev[i].on || ev[i].sample < changeTime)
+                                                continue;
+
+                                            ons.push_back (ev[i].sample);
+                                            for (size_t k = i + 1; k < ev.size(); ++k)
+                                                if (! ev[k].on && ev[k].id == ev[i].id)
+                                                {
+                                                    // 変更後の音の長さは、新しいステップ × Gate (離鍵で切られた最後の音を除く)
+                                                    if (ev[k].sample < releaseTime && std::abs ((ev[k].sample - ev[i].sample) - step / 2) > 2)
+                                                        badLength = true;
+                                                    break;
+                                                }
+                                        }
+
+                                        bool grid = true, even = true;
+                                        for (size_t i = 0; i < ons.size(); ++i)
+                                        {
+                                            const auto phase = (((ons[i] - origin) % step) + step) % step;
+                                            grid = grid && (phase <= 2 || phase >= step - 2);
+                                            even = even && (i == 0 || std::abs ((ons[i] - ons[i - 1]) - step) <= 2);
+                                        }
+
+                                        noNotes += ons.size() < 11 ? 1 : 0;       // 変更後も新しい発音が続く
+                                        offGrid += grid ? 0 : 1;                  // 変更の瞬間の余分な音がない
+                                        wrongLength += badLength ? 1 : 0;         // ごく短い音がない
+                                        unevenSteps += even ? 0 : 1;              // 二重・抜けがない
+                                        lateStart += (! ons.empty() && ons[0] - changeTime <= step + 2) ? 0 : 1;
+                                        overlap += maxSounding > 1 ? 1 : 0;
+                                        hung += (h.recorder.sounding.empty() && (ons.empty() || ons.back() < releaseTime)) ? 0 : 1;
+                                    }
+                            }
+
+            expectEquals (cases, 2 * 2 * 4 * 6 * 5 * 3 * 3);
+            expectEquals (noNotes, 0, "no new notes after the change");
+            expectEquals (offGrid, 0, "a note off the new grid");
+            expectEquals (wrongLength, 0, "a note of the wrong length");
+            expectEquals (unevenSteps, 0, "doubled or missing steps");
+            expectEquals (lateStart, 0, "the new rate starts late");
+            expectEquals (overlap, 0, "overlapping notes");
+            expectEquals (hung, 0, "a note after all keys are up");
+        }
+
+        beginTest ("Rate change: quick changes, Latch, pedal, a key added and released (M9-Bugfix-1)");
+        {
+            for (const bool host : { false, true })
+            {
+                // 選択肢を次々に通る (ドラッグ)。最後は遅い Rate
+                ArpHarness h;
+                h.hostPlaying = host;
+                h.hostPpq = 32.0;
+                h.params.rateBeats = 0.25;
+                h.apply();
+                h.down (60);
+                h.down (64);
+                h.down (67);
+                h.run (48000, 64);
+                const size_t before = h.recorder.onTimes().size();
+                for (const double r : { 0.5, 1.0, 0.5, 0.25, 0.125, 1.0 / 6.0, 1.0 })
+                {
+                    h.params.rateBeats = r;
+                    h.apply();
+                    h.run (192, 64);
+                }
+                const int changed = h.recorder.now;
+                const size_t during = h.recorder.onTimes().size() - before;
+                expect (during <= 2, "quick changes must not machine-gun notes: " + juce::String (static_cast<int> (during)));
+                h.run (8 * 24000, 64);
+                const auto ons = h.recorder.onTimes();
+                int after = 0;
+                for (const int t : ons)
+                    after += t >= changed ? 1 : 0;
+                expect (after >= 7 && after <= 9, "quarter notes go on after the changes: " + juce::String (after));
+
+                // 鍵を足す・一部を離す: 新しい Rate のまま、押さえている鍵で続く
+                h.down (72);
+                h.run (5 * 24000, 64);
+                h.up (60);
+                h.run (24000, 64);
+                const size_t mark = h.recorder.events.size();
+                h.run (6 * 24000, 64);
+                bool has72 = false, has60 = false;
+                for (size_t i = mark; i < h.recorder.events.size(); ++i)
+                    if (h.recorder.events[i].on)
+                    {
+                        has72 = has72 || h.recorder.events[i].note == 72;
+                        has60 = has60 || h.recorder.events[i].note == 60;
+                    }
+                expect (has72 && ! has60);
+
+                // Latch: 全部離しても続き、Rate を変えても続く。Latch を外すと止まる
+                h.params.latch = true;
+                h.apply();
+                h.up (64);
+                h.up (67);
+                h.up (72);
+                h.params.rateBeats = 0.5;
+                h.apply();
+                const size_t latched = h.recorder.onTimes().size();
+                h.run (6 * 12000, 64);
+                expect (h.recorder.onTimes().size() - latched >= 5, "Latch keeps playing after a rate change");
+                h.params.latch = false;
+                h.apply();
+                expect (h.recorder.sounding.empty());
+                const size_t stopped = h.recorder.onTimes().size();
+                h.run (48000, 64);
+                expectEquals (static_cast<int> (h.recorder.onTimes().size() - stopped), 0);
+
+                // ペダル: 踏んだまま離しても続き、Rate を変えても続く。ペダルを上げると止まる
+                h.down (60);
+                h.pedal (true);
+                h.up (60);
+                h.params.rateBeats = 1.0;
+                h.apply();
+                const size_t pedalled = h.recorder.onTimes().size();
+                h.run (5 * 24000, 64);
+                expect (h.recorder.onTimes().size() - pedalled >= 4, "the pedal keeps the arp playing after a rate change");
+                h.pedal (false);
+                expect (h.recorder.sounding.empty());
+            }
+        }
+
         beginTest ("Engine: arp replaces direct notes, releases cleanly, and leaves no voices behind");
         {
             SynthEngine engine;

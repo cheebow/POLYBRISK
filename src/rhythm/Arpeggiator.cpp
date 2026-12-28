@@ -58,7 +58,19 @@ void Arpeggiator::setParams (const ArpParams& newParams, ArpSink& sink) noexcept
 {
     const bool wasEnabled = params.enabled;
     const bool wasLatched = params.latch;
+    const bool rateChanged = params.rateBeats != newParams.rateBeats;
     params = newParams;
+
+    // ステップ番号 (currentStep) は Rate で数えた値なので、Rate が変わると新しい格子の番号と比べられない。
+    // そのままにすると、変更の瞬間に「別のステップに入った」と判定され、格子の途中で余分な 1 音が鳴る
+    // (Gate の位置を過ぎていれば、すぐ次のサンプルで切れる)。フレーズの開始と同じ手順で同期し直す:
+    // ステップの途中なら次の境界を待ち、頭にいればすぐ鳴らす。押鍵、発音の順番 (phraseCounter)、
+    // 鳴っている音とその Note Off の位置は変えない。
+    if (rateChanged && wasEnabled && params.enabled)
+    {
+        needsSync = true;
+        hasStep = false;
+    }
 
     if (wasEnabled && ! params.enabled)
     {
