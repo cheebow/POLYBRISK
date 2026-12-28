@@ -143,7 +143,7 @@ scripts/package.sh          # インストーラー（Universal の .pkg）を b
 
 ## Windows でのビルド（開発者向け。試験段階）
 
-**Windows 版は、まだ配布していません。** ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 にあります。
+**Windows 版は、まだ配布していません。**（配布のときにインストーラーといっしょに届ける案内の原稿は [`docs/WINDOWS_INSTALL.md`](docs/WINDOWS_INSTALL.md)。）ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 と D-110 にあります。
 
 ```
 pwsh -NoProfile -File scripts\build-win.ps1
@@ -160,7 +160,7 @@ pwsh -NoProfile -File scripts\verify-win.ps1 -Level Quick
 ```
 pwsh -NoProfile -File scripts\build-win.ps1 -Distribution -BuildKind Trial -Target PolyBrisk_VST3
 pwsh -NoProfile -File scripts\verify-win.ps1 -OnlyPluginval -Level Deep -BuildDir build\wd -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3
-pwsh -NoProfile -File scripts\package-win.ps1 -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3 -Commit <ビルドしたコミット> -OutDir <リポジトリーの外の、新しいフォルダー>
+pwsh -NoProfile -File scripts\package-win.ps1 -Vst3Path build\wd\PolyBrisk_artefacts\Release\VST3\POLYBRISK.vst3 -Commit <ビルドしたコミット> -OutDir <リポジトリーの外の、新しいフォルダー> -PluginvalSummary <verify-win.ps1 が書いた summary.json>
 pwsh -NoProfile -File scripts\test-win-installer.ps1
 ```
 
@@ -169,7 +169,10 @@ pwsh -NoProfile -File scripts\test-win-installer.ps1
 - `package-win.ps1` は、ビルド済みの VST3 を、ビルドし直さずに Inno Setup 6（`ISCC.exe`）でインストーラーにします。バンドルは、ビルドフォルダーの中のものをそのまま指定します。ビルドの記録と照らして、配布用の Release ビルドであること、`-Commit` のコミットからのものであること、ファイルが記録と同じであることを確かめ、確かめられなければ止まります。スクリプトと違う作業ツリーでビルドしたときは、`build-win.ps1` にも `package-win.ps1` にも `-Source <その作業ツリー>` を付けます。出力先は、新しい（または空の）フォルダーにします。インストーラーの実行、インストール、署名はしません。できるファイルの名前には `TEST` と `UNSIGNED` が入ります。**試作なので、配布しないでください。**
 - インストーラーは、まとめて消す処理も、名前を指して消す処理も持ちません（更新はファイルごとの置き換え、アンインストールは入れたファイルだけ）。インストール先は決まっていて、変えられません。プラグインを DAW が使っているあいだは、何も変えずに止まり、DAW を閉じることはしません。この決まりは `scripts\win-installer\check-installer-safety.ps1` が、インストーラーを作る前に確かめます。
 - `test-win-installer.ps1` は、その検査、インストーラーの確認、ビルドとパッケージのスクリプトの取り違えの防止を、何もインストールせず、何もビルドせずに確かめます（一時フォルダーの中だけ。管理者の権限は要りません。インストーラーの確認のテストには Inno Setup 6 が要ります。なければ `-OnlyStatic`）。
-- できた VST3 は Microsoft Visual C++ のランタイム（x64）を使います。Visual Studio のない PC では、Microsoft Visual C++ 再頒布可能パッケージが要ります。
+- `package-win.ps1` は、pluginval の合格の記録（`verify-win.ps1` が書く `summary.json`。強さ 10 以上、エディターのテストあり）を必ず求めます。記録の SHA-256 が、包むバイナリーのものと同じでなければ止まります。pluginval を通していないバイナリー、通した後でビルドし直したバイナリーは、インストーラーにできません。
+- インストーラーは、変更の前に次も確かめ、当てはまれば何も変えずに止まって案内を出します（D-110）: このインストーラーが入れたものではない `POLYBRISK.vst3` がすでにある（置き換えも削除もしない）、より新しいバージョンが入っている（古いバージョンで上書きしない）、Microsoft Visual C++ のランタイムがない・古い。
+- できた VST3 は Microsoft Visual C++ のランタイム（x64）を使います。ランタイムはインストーラーに入れません。インストーラーは有無を確かめるだけで、ない PC では Microsoft の入手先を案内します（ダウンロードも実行もしません）。必要な版は、`package-win.ps1` がバイナリーから読んでインストーラーに渡します。
+- `package-win.ps1 -Public` は、公開するときの名前（`POLYBRISK-<バージョン>-Windows-x64-Setup.exe`）と表示でインストーラーを作ります（種別 `Release` のビルドだけ）。付けなければ、今までどおり `TEST`・`UNSIGNED` の付いた手元の試作です。どちらも署名はなく、このスクリプトは何も公開しません。
 
 ## アイコン・ロゴ・紹介ページ
 
