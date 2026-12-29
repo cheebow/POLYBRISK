@@ -12,7 +12,7 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 
 [最新のリリース](https://github.com/cheebow/POLYBRISK/releases/latest) からインストーラ（`.pkg`）をダウンロードして開き、画面の案内に沿って進めてください。VST3、Audio Unit、スタンドアロンアプリの中から、入れたいものを選べます。
 
-最新版は **0.2.0**（2026-12-15。自由に組めるモジュレーション（Mod Matrix）を加えたアップデート。変更点は [リリースノート](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.0)）。前の版の上からそのままインストールできます。0.1.x で保存したプロジェクトとプリセットは、そのまま開けます。
+最新版は **0.2.1**（2026-12-29。不具合の修正のアップデート: アルペジエーターの Rate を変えたときの発音、バッファーサイズによって一部の音色の波形が変わる問題、インストーラーの安全。一部の音色は、DAW のバッファーサイズによって 0.2.0 と音が変わります。変更点は [リリースノート](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.1)）。前の版の上からそのままインストールできます。0.1.x で保存したプロジェクトとプリセットは、そのまま開けます。
 
 - macOS 12 以降
 - Apple Silicon と Intel の両方のコードを含みます（Universal）。Intel 向けのコードは Apple Silicon の Mac の Rosetta 2 でテストしましたが、Intel Mac の実機ではまだ試せていません。
@@ -22,15 +22,15 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 
 | ファイル | 内容 |
 |---|---|
-| `POLYBRISK-0.2.0-macOS.pkg` | インストーラー（Developer ID で署名し、Apple の公証を受けています） |
-| `POLYBRISK-0.2.0-source-with-dependencies.tar.gz` | 依存するソフトウェアを含むソース一式 |
-| `POLYBRISK-0.2.0-LICENSES.txt` | ライセンスと、第三者のソフトウェアの表記とライセンスの全文（インストーラーに表示されるものと同じ） |
-| `POLYBRISK-0.2.0-SHA256SUMS.txt` | 上の 3 つのファイルの SHA-256 |
+| `POLYBRISK-0.2.1-macOS.pkg` | インストーラー（Developer ID で署名し、Apple の公証を受けています） |
+| `POLYBRISK-0.2.1-source-with-dependencies.tar.gz` | 依存するソフトウェアを含むソース一式 |
+| `POLYBRISK-0.2.1-LICENSES.txt` | ライセンスと、第三者のソフトウェアの表記とライセンスの全文（インストーラーに表示されるものと同じ） |
+| `POLYBRISK-0.2.1-SHA256SUMS.txt` | 上の 3 つのファイルの SHA-256 |
 
-ダウンロードしたファイルが元のままであることは、`POLYBRISK-0.2.0-SHA256SUMS.txt` を同じフォルダーに置いて、ターミナルで確かめられます（ダウンロードしていないファイルは飛ばします）。
+ダウンロードしたファイルが元のままであることは、`POLYBRISK-0.2.1-SHA256SUMS.txt` を同じフォルダーに置いて、ターミナルで確かめられます（ダウンロードしていないファイルは飛ばします）。
 
 ```sh
-shasum -a 256 --ignore-missing -c POLYBRISK-0.2.0-SHA256SUMS.txt
+shasum -a 256 --ignore-missing -c POLYBRISK-0.2.1-SHA256SUMS.txt
 ```
 
 ### アンインストール
@@ -53,7 +53,7 @@ shasum -a 256 --ignore-missing -c POLYBRISK-0.2.0-SHA256SUMS.txt
 - 開発ルール: [`AGENTS.md`](AGENTS.md)（[`CLAUDE.md`](CLAUDE.md) はこれを読み込みます）
 - 設計: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) / パラメーター: [`docs/PARAMETER_IDS.md`](docs/PARAMETER_IDS.md) / 判断ログ: [`docs/DECISIONS.md`](docs/DECISIONS.md) / テスト: [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) / 配布の手順: [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md)
 
-**現在の状態: 0.2.0 を公開しました（2026-12-15）。** 0.2.0 は、自動検証（製品のテスト、pluginval の strictness 10、PluginLab、auval。製品のテストと pluginval は、Apple Silicon と、Rosetta 2 で動かした Intel 向けのコードの両方）と、署名・公証したインストーラーをインストールした後の確認（インストールされたファイルの照合、Audio Unit の auval と pluginval の strictness 10）で確かめました。DAW では、Cubase で動作を確認しました。Logic Pro と Intel Mac の実機では、まだ試せていません。
+**現在の状態: 0.2.1 を公開しました（2026-12-29）。** 0.2.1 は、自動検証（製品のテスト、pluginval の strictness 10、PluginLab、auval。製品のテストと pluginval は、Apple Silicon と、Rosetta 2 で動かした Intel 向けのコードの両方）と、署名・公証したインストーラーをインストールした後の確認（インストールされたファイルの照合、Audio Unit の auval と pluginval の strictness 10）で確かめました。DAW では、Cubase で、画面の操作と表示で確かめました（前の版のころのプロジェクトが開けること、再生中にアルペジエーターの Rate を変えても出力が続くこと。音は耳では確かめていません）。Logic Pro と Intel Mac の実機では、まだ試せていません。
 
 これまでの版では、次のことを確かめています。0.1.2 は、自動検証（製品のテスト、PluginLab、pluginval、auval）と、Cubase（VST3）での発音・プリセットの切り替え・プロジェクトの保存と復元で確かめました。0.1.0 では、Cubase（VST3）で発音・プロジェクトの保存と復元・テンポ同期・オートメーション・書き出しを、Logic Pro（Audio Unit）で読み込みと発音を確認しました。0.1.1 では、Cubase（VST3）で 0.1.0 のプロジェクトを開いて書き出せることを確かめ、Audio Unit は auval と pluginval で検証しました（Logic Pro では未確認）。Intel Mac の実機と、残りの DAW の確認項目（`docs/TEST_PLAN.md`）は未確認です。
 
@@ -181,4 +181,4 @@ pwsh -NoProfile -File scripts\test-win-installer.ps1
 
 POLYBRISK は [GNU Affero General Public License v3.0](LICENSE) で公開しています。使っているソフトウェアは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にまとめてあります。JUCE 本体はこのリポジトリに含めず、ビルド時に取得します。
 
-0.2.0 のインストーラーに対応するソースコードは、このリポジトリーのタグ `v0.2.0` のコミットです。0.2.0 のリリースのページには、依存するソフトウェアを含むソース一式（`POLYBRISK-0.2.0-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`POLYBRISK-0.2.0-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
+0.2.1 のインストーラーに対応するソースコードは、このリポジトリーのタグ `v0.2.1` のコミットです。0.2.1 のリリースのページには、依存するソフトウェアを含むソース一式（`POLYBRISK-0.2.1-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`POLYBRISK-0.2.1-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
