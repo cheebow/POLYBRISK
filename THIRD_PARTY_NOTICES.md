@@ -40,8 +40,8 @@ JUCE's code for LV2, ARA, AAX, VST2 and Unity plug-ins is not used.
 
 The full licence texts of the software listed above are in
 `licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`. That file is, without any change,
-the part that the installer of POLYBRISK 0.2.0 shows after the licence of POLYBRISK and
-its third-party notices, and that ends the file `POLYBRISK-0.2.0-LICENSES.txt` on the
+the part that the installer of POLYBRISK 0.2.1 shows after the licence of POLYBRISK and
+its third-party notices, and that ends the file `POLYBRISK-0.2.1-LICENSES.txt` on the
 release page. Where it says "the list above", it means the table at the top of this
 document.
 
