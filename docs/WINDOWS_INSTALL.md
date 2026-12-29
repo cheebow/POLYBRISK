@@ -4,10 +4,6 @@ Windows 版（x64、VST3）のインストーラーの案内です。インス�
 
 This is the guide to the Windows installer (x64, VST3). The installer puts it next to the uninstaller as `README-Windows.md`. How to use the plug-in: the [User Guide](https://github.com/cheebow/POLYBRISK/blob/main/docs/USER_GUIDE.md) (Japanese).
 
-> **インストーラーとプラグインは、コード署名のない先行公開です。** Windows の保護機能が警告を表示したり、実行を止めたりすることがあります。保護機能を無効にしないでください（下の「インストーラーは署名されていません」）。
->
-> **The installer and the plug-in are an early release without a code signature.** Windows may warn about them or refuse to run them. Do not turn your protection off (see "The installer is not signed" below).
-
 [日本語](#日本語) / [English](#english)
 
 ---
@@ -20,45 +16,30 @@ This is the guide to the Windows installer (x64, VST3). The installer puts it ne
 - VST3 に対応したホスト（DAW）。インストーラーが入れるのは VST3 プラグインだけです（スタンドアロンアプリは入りません）
 - Microsoft Visual C++ 再頒布可能パッケージ（X64）。多くの PC には、すでに入っています。入っていないときは、インストーラーが知らせます（下の「Visual C++ のランタイム」）
 
-### インストーラーは署名されていません
+### Windows 版のインストールについて
 
-POLYBRISK の Windows 用インストーラーとプラグインには、**コード署名がありません**。そのため、Windows が次のように表示することがあります。
+Windows 版は現在、コード署名を行っていないため、インストール時に「Windows によって PC が保護されました」と表示される場合があります。
 
-- ダウンロードしたとき、ブラウザーが「一般的にダウンロードされていません」などと表示する。
-- 実行したとき、Microsoft Defender SmartScreen が「Windows によって PC が保護されました」と表示する。
-- 管理者の確認（ユーザー アカウント制御）の画面で、発行元が「不明な発行元」と表示される。
+公式の配布元（GitHub の `cheebow/POLYBRISK` の Releases）からダウンロードしたファイルであることを確認し、信頼できる場合は「詳細情報」→「実行」の順にクリックしてください。
 
-これらは、署名がないことを知らせる表示です。先へ進む前に、**ファイルが本物であることを自分で確かめてください。**
+署名がないため、ダウンロードのときにブラウザーが確認を求めたり、管理者の確認（ユーザー アカウント制御）の画面に「不明な発行元」と表示されたりすることもあります。
 
-1. 公式の配布ページ（GitHub の `cheebow/POLYBRISK` の Releases）からダウンロードする。ほかの場所で手に入れたファイルは使わない。
-2. 配布ページにある SHA-256 の値と、ダウンロードしたファイルの値を比べる。PowerShell で次を実行すると、ファイルの値が表示されます。
+※ スマート アプリ コントロールなどの設定によっては、インストールできない場合があります。 組織が管理している PC や、ウイルス対策ソフトの設定でも、同じことがあります。
 
-   ```powershell
-   Get-FileHash .\POLYBRISK-<バージョン>-Windows-x64-Setup.exe -Algorithm SHA256
-   ```
+### ダウンロードしたファイルの確認（SHA-256）
 
-3. 値が同じときだけ、実行する。違うときは、実行しないでファイルを捨てる。
+配布ページにある SHA-256 の値と比べると、ダウンロードしたファイルが配布されているものと同じであることを確かめられます。PowerShell で次を実行すると、ファイルの値が表示されます。
 
-**ウイルス対策ソフト、SmartScreen、スマート アプリ コントロールなどの保護を、無効にしないでください。** このインストーラーのために保護を切る必要はありません。
+```powershell
+Get-FileHash .\POLYBRISK-<バージョン>-Windows-x64-Setup.exe -Algorithm SHA256
+```
 
-**保護機能によって、実行できない場合があります。** スマート アプリ コントロールがオンの PC や、組織が管理している PC では、署名のないプログラムの実行が止められることがあります。ウイルス対策ソフトが、署名のないインストーラーやプラグインを止めることもあります。その場合、その PC には、今のインストーラーではインストールできません。保護を切って入れることは、勧めません。
-
-### 「Windows によって PC が保護されました」と表示されたとき
-
-インストーラーを起動すると、Microsoft Defender SmartScreen が「Windows によって PC が保護されました」という画面を表示することがあります。コード署名がないために出る表示です。次の順に進めます。
-
-1. 公式の配布ページからダウンロードしたファイルであり、公開されている SHA-256 と一致することを確かめる（上の手順）。
-2. 警告の画面の「**詳細情報**」をクリックする。
-3. 「**実行**」ボタンが表示されます。配布元とファイルを信頼できる場合は、「実行」をクリックする。
-
-「実行」ボタンが表示されない場合や、スマート アプリ コントロールなどによって実行が禁止されている場合は、**インストールを中止してください。** その PC には、今のインストーラーではインストールできません。
-
-Windows のセキュリティ機能やウイルス対策ソフトを、無効にしないでください。
+値が違うときは、実行せずに、配布ページからダウンロードし直してください。
 
 ### インストール
 
 1. プラグインを使っているホスト（DAW）を、すべて終了する。
-2. インストーラー（`POLYBRISK-<バージョン>-Windows-x64-Setup.exe`）を実行する。「Windows によって PC が保護されました」と表示されたら、上の節の順に進める。管理者の確認が出ます。
+2. インストーラー（`POLYBRISK-<バージョン>-Windows-x64-Setup.exe`）を実行する。「Windows によって PC が保護されました」と表示されたら、「詳細情報」→「実行」の順にクリックする（上の「Windows 版のインストールについて」）。管理者の確認が出ます。
 3. 画面の案内に沿って進める。インストール先は決まっていて、選べません。
 4. ホストを起動して、プラグインを読み込み直す（再スキャン）。
 
@@ -121,45 +102,30 @@ POLYBRISK は GNU Affero General Public License v3.0 のフリーソフトウェ
 - A host (DAW) that loads VST3 plug-ins. The installer installs the VST3 plug-in only (no standalone app)
 - The Microsoft Visual C++ Redistributable (X64). Most PCs already have it. If yours does not, the installer tells you (see "The Visual C++ runtime" below)
 
-### The installer is not signed
+### Installing the Windows version
 
-The Windows installer and the plug-in of POLYBRISK have **no code signature**. Windows may therefore show one of these:
+The Windows version is not code-signed at present, so Windows may show "Windows protected your PC" when you run the installer.
 
-- When you download the file, the browser says that it is not commonly downloaded.
-- When you run it, Microsoft Defender SmartScreen says "Windows protected your PC".
-- The administrator prompt (User Account Control) shows "Unknown publisher".
+Check that you downloaded the file from the official source (the Releases of `cheebow/POLYBRISK` on GitHub). If you trust it, click "More info" and then "Run anyway".
 
-These notices tell you that the file is not signed. Before you go on, **check for yourself that the file is the real one.**
+Because there is no signature, your browser may ask you to confirm the download, and the administrator prompt (User Account Control) may show "Unknown publisher".
 
-1. Download it from the official place only (the Releases of `cheebow/POLYBRISK` on GitHub). Do not use a file from anywhere else.
-2. Compare the SHA-256 value on the release page with the value of the file you downloaded. In PowerShell:
+Note: depending on settings such as Smart App Control, you may not be able to install it. The same can happen on a PC that an organisation manages, or with some antivirus settings.
 
-   ```powershell
-   Get-FileHash .\POLYBRISK-<version>-Windows-x64-Setup.exe -Algorithm SHA256
-   ```
+### Checking the downloaded file (SHA-256)
 
-3. Run the file only when the two values are the same. If they differ, do not run it; delete it.
+Compare the SHA-256 value on the release page with the value of the file you downloaded to see that it is the published file. In PowerShell:
 
-**Do not turn off your antivirus software, SmartScreen, Smart App Control or any other protection.** This installer never needs that.
+```powershell
+Get-FileHash .\POLYBRISK-<version>-Windows-x64-Setup.exe -Algorithm SHA256
+```
 
-**Your protection may not let it run.** On a PC where Smart App Control is on, or on a PC that an organisation manages, a program without a signature may be blocked. Antivirus software may also stop an unsigned installer or plug-in. In that case the present installer cannot be used on that PC. We do not recommend turning protection off to install it.
-
-### When Windows says "Windows protected your PC"
-
-When you start the installer, Microsoft Defender SmartScreen may show a window that says "Windows protected your PC". It appears because the installer has no code signature. Go on like this:
-
-1. Make sure that the file was downloaded from the official release page and that its SHA-256 matches the published one (the steps above).
-2. In the warning window, click "**More info**".
-3. A "**Run anyway**" button appears. If you trust the source and the file, click "Run anyway".
-
-If there is no "Run anyway" button, or if Smart App Control or another protection does not allow the file to run, **stop the installation.** The present installer cannot be used on that PC.
-
-Do not turn off the security features of Windows or your antivirus software.
+If the values differ, do not run the file; download it again from the release page.
 
 ### Installing
 
 1. Quit every host (DAW) that uses the plug-in.
-2. Run the installer (`POLYBRISK-<version>-Windows-x64-Setup.exe`). If "Windows protected your PC" appears, follow the section above. Windows asks for administrator approval.
+2. Run the installer (`POLYBRISK-<version>-Windows-x64-Setup.exe`). If "Windows protected your PC" appears, click "More info" and then "Run anyway" (see "Installing the Windows version" above). Windows asks for administrator approval.
 3. Follow the pages. The folders are fixed and cannot be chosen.
 4. Start your host and let it scan its plug-ins again.
 
