@@ -1,7 +1,7 @@
 # POLYBRISK ユーザーガイド
 
 POLYBRISK（ポリブリスク）は、SuperSAW・Synth Brass・Stab を速く作るための macOS 用ポリフォニック・シンセサイザーです。2 つのオシレーター、アタックを足す Transient、3 種類の性格を持つフィルター、7 種類のエフェクト、トランスゲート、アルペジエーター、音色ごとに中身が変わる 4 つのマクロ、自由に組めるモジュレーション（16 ルート）を備えています。152 の音色を選んで、4 つのノブで曲に合わせれば、すぐに使えます。
-このガイドは v0.2.0 に対応しています。0.2.0 で加わったモジュレーションは、6 章の「Modulation」で説明します。
+このガイドは v0.2.1 に対応しています（0.2.1 は不具合の修正の版で、操作は 0.2.0 と同じです）。0.2.0 で加わったモジュレーションは、6 章の「Modulation」で説明します。
 
 ## 1. 動作環境
 
@@ -12,7 +12,7 @@ POLYBRISK（ポリブリスク）は、SuperSAW・Synth Brass・Stab を速く�
 | 形式 | Audio Unit（Logic Pro など）、VST3（Cubase など）、Standalone アプリ |
 | 入出力 | MIDI 入力、ステレオ出力（音声入力なし） |
 | サンプルレート | 44.1 / 48 / 88.2 / 96 kHz |
-| 動作を確認した DAW | Cubase（VST3）。Logic Pro（Audio Unit）は、v0.1.0 で読み込みと発音を確認しましたが、v0.2.0 ではまだ確認していません |
+| 動作を確認した DAW | Cubase（VST3）。Logic Pro（Audio Unit）は、v0.1.0 で読み込みと発音を確認しましたが、v0.2.0 以降ではまだ確認していません |
 
 Cubase は Audio Unit に対応していないため、Cubase では VST3 を使います。
 ライセンスは GNU AGPL v3.0 です。
@@ -79,11 +79,11 @@ Cubase は Audio Unit に対応していないため、Cubase では VST3 を使
 
 上部のバーの**ロゴか製品名をクリック**すると、About の画面が出ます（Esc、画面の外のクリック、Close で閉じます）。
 
-- **版**: `Version 0.2.0`。正式版では版だけが出ます。試用版と開発版では、版の後ろに `Trial build`・`Dev build` と、ビルドを特定する記号が出ます。
+- **版**: `Version 0.2.1`。正式版では版だけが出ます。試用版と開発版では、版の後ろに `Trial build`・`Dev build` と、ビルドを特定する記号が出ます。
 - **動作中の形式**（VST3 / AU / Standalone）、Mac の種類（arm64 / x86_64。Rosetta 2 で動いていればそう出ます）、macOS の版。
 - ライセンス、著作権、使っているライブラリー、**Product Site**（製品サイト）と **User Guide**（このガイド）へのリンク。
 - **Copy Version Info**: 上の情報をクリップボードにコピーします（不具合の報告に貼れます）。
-- **Check for Updates**: 押したときだけ、シリーズの公開情報をインターネットから取得して、新しい版があるかを確かめます。最新なら `You have the latest version (0.2.0).`、新しい版があれば `Version … is available. You have 0.2.0.` と、**Get It**（入手のページをブラウザーで開く）と **Release Notes** のボタンが出ます。
+- **Check for Updates**: 押したときだけ、シリーズの公開情報をインターネットから取得して、新しい版があるかを確かめます。最新なら `You have the latest version (0.2.1).`、新しい版があれば `Version … is available. You have 0.2.1.` と、**Get It**（入手のページをブラウザーで開く）と **Release Notes** のボタンが出ます。
 
 ![About の画面（VST3 で開いたところ）](images/guide/polybrisk-about.png)
 

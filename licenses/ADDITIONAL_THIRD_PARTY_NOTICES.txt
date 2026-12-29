@@ -1,5 +1,5 @@
 ==========================================================================
-Additional third-party notices and licence texts for POLYBRISK 0.2.0
+Additional third-party notices and licence texts for POLYBRISK 0.2.1
 ==========================================================================
 
 This part completes the list above. POLYBRISK is built with JUCE 9.0.6
@@ -28,7 +28,7 @@ This software is based in part on the work of the Independent JPEG Group.
 JUCE's code for LV2, ARA, AAX, VST2 and Unity plug-ins is not used.
 
 The complete corresponding source code of this version of POLYBRISK is at
-https://github.com/cheebow/POLYBRISK (the commit of the tag v0.2.0); the build fetches JUCE and the
+https://github.com/cheebow/POLYBRISK (the commit of the tag v0.2.1); the build fetches JUCE and the
 other software at the exact commits pinned in CMakeLists.txt. The release page also carries
 an archive with the source of POLYBRISK and of the software it is built with.
 
