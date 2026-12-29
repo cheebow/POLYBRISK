@@ -17,11 +17,13 @@ kit::ProductInfo PolyBriskAudioProcessorEditor::productInfo (juce::AudioProcesso
     info.copyright = juce::String (juce::CharPointer_UTF8 ("\xc2\xa9")) + " 2026 CHEEBOW";
     info.productUrl = "https://cheebow.info/AudioPlugins/polybrisk/";
     info.guideUrl = "https://github.com/cheebow/POLYBRISK/blob/main/docs/USER_GUIDE.md";
-    // THIRD_PARTY_NOTICES.md と同じ内容
+    // THIRD_PARTY_NOTICES.md と同じ内容。Audio Unit は macOS だけの形式なので、ほかの環境のビルドには入らない (D-115)
     info.thirdParty = { { "JUCE 9", "AGPL-3.0" },
                         { "CheebowAudioKit-Shared", "AGPL-3.0+" },
-                        { "VST3 SDK (Steinberg)", "in JUCE" },
-                        { "Audio Unit SDK (Apple)", "in JUCE" } };
+                        { "VST3 SDK (Steinberg)", "in JUCE" } };
+   #if JUCE_MAC
+    info.thirdParty.push_back ({ "Audio Unit SDK (Apple)", "in JUCE" });
+   #endif
     return info;
 }
 

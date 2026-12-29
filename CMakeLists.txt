@@ -50,10 +50,12 @@ option(POLYBRISK_BUILD_TESTS "Build the unit test runner" ON)
 # 配布 (-DPOLYBRISK_DISTRIBUTION_BUILD=ON、scripts/package.sh): 手元の Kit を使わない (キャッシュに残ったものも)、FetchContent の
 # 切り離しを使わない、製品版の識別子、自動コピーなし。取得したあと、固定した SDK のコミットそのもので、変更・追加・欠けがないこと
 # (SDK-MANIFEST.json) を確かめる。
-# 0.17.0: published (tag v0.17.0). The first pinned version with the Windows file layer (FileStamp::sameFileAs, D-102, D-106).
-set(POLYBRISK_KIT_SDK_VERSION "0.17.0")
-set(POLYBRISK_KIT_SDK_COMMIT "799ea470d9a7fb7efd0e72e42f1858677497a402")
-set(POLYBRISK_KIT_SOURCE_COMMIT "ceb964b6d96a2a82f28637897a89c10e2c23a40f")
+# 0.18.0: published (tag v0.18.0). About and the update check know Windows: the process architecture with MSVC, the
+# Windows version, and the "platforms" part of versions.json (a Windows build never shows the macOS release). D-115.
+# (0.17.0 was the first pinned version with the Windows file layer: FileStamp::sameFileAs, D-102, D-106.)
+set(POLYBRISK_KIT_SDK_VERSION "0.18.0")
+set(POLYBRISK_KIT_SDK_COMMIT "4addbaed33e6206f3584ee6d977cac66530a5f57")
+set(POLYBRISK_KIT_SOURCE_COMMIT "1a3c16af4ba7d5b632411fc843ff1104c89ba0c4")
 # The public repository was renamed from CheebowAudioKit-SDK to CheebowAudioKit-Shared (2026-12-07); the old URL
 # redirects, history, tags and commit SHAs are the same. The name inside SDK-MANIFEST.json ("CheebowAudioKit-SDK",
 # checked below) identifies the manifest and was not renamed.

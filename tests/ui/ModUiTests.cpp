@@ -1004,6 +1004,43 @@ public:
                     "a development or trial build of the released version says so (never 'up to date')");
             expect (ui::kit::evaluateVersions (R"({"schemaVersion":1,"products":{}})", info, system).state == ui::kit::UpdateState::productMissing);
 
+           #if JUCE_WINDOWS
+            // Windows (M11.1-8f、D-115): About と更新の確認は、この環境のものを言う。macOS の版の情報を Windows で案内しない
+            {
+                const auto here = ui::kit::SystemInfo::current();
+                expectEquals (here.platform, juce::String ("Windows"));
+                expectEquals (here.architecture, juce::String ("x86_64"), "the process architecture is known with MSVC too");
+                expect (here.osVersion.startsWith ("10.0."), "the Windows version is read: " + here.osVersion);
+                const auto text = ui::kit::versionInfoText (info);
+                expect (text.contains ("Windows 1") && text.contains ("x86_64") && ! text.contains ("macOS") && ! text.contains ("unknown"), text);
+
+                for (const auto& notice : info.thirdParty)
+                    expect (! notice.name.contains ("Audio Unit"), "the Audio Unit SDK is not in a Windows build");
+
+                // 今の本番と同じ形 (macOS の情報だけ): 新しい macOS の版があっても、Windows では「この環境の情報がない」
+                const auto macOnly = ui::kit::evaluateVersions (json ("9.0.0"), info, here);
+                expect (macOnly.state == ui::kit::UpdateState::productMissing, "a macOS release is never offered on Windows");
+                expect (macOnly.latestVersion.isEmpty() && macOnly.downloadUrl.isEmpty() && macOnly.releaseNotesUrl.isEmpty());
+                expect (macOnly.message().contains ("on Windows") && ! macOnly.message().containsIgnoreCase ("mac"), macOnly.message());
+
+                // Windows の項目がある形: その項目だけで判定する (直下の macOS の値は使わない)
+                const auto withWindows = [] (const juce::String& macVersion, const juce::String& windowsVersion)
+                {
+                    return juce::String (R"({"schemaVersion":1,"products":{"polybrisk":{"name":"POLYBRISK","version":")") + macVersion
+                         + R"(","releaseDate":"2027-01-01","minimumMacOS":"12.0","architectures":["arm64","x86_64"],)"
+                           R"("productUrl":"https://cheebow.info/AudioPlugins/polybrisk/","downloadUrl":"https://cheebow.info/AudioPlugins/polybrisk/",)"
+                           R"("platforms":{"windows":{"version":")" + windowsVersion
+                         + R"(","releaseDate":"2027-01-01","minimumOS":"10.0.19045","architectures":["x86_64"],)"
+                           R"("downloadUrl":"https://github.com/cheebow/POLYBRISK/releases/tag/v9-windows"}}}}})";
+                };
+                const auto newer = ui::kit::evaluateVersions (withWindows ("0.0.1", "9.0.0"), info, here);
+                expect (newer.state == ui::kit::UpdateState::updateAvailable && newer.latestVersion == "9.0.0" && newer.platform == "Windows", newer.message());
+                expect (newer.downloadUrl.contains ("v9-windows") && ! newer.message().containsIgnoreCase ("mac"));
+                const auto same = ui::kit::evaluateVersions (withWindows ("9.0.0", info.version), info, here);
+                expect (same.state == ui::kit::UpdateState::releaseOfThisVersion, "a newer macOS release does not count on Windows: " + same.message());
+            }
+           #endif
+
             // 確認中に閉じても (Escape、エディターを閉じる) 安全。状態には触れない
             const auto stateBefore = [&processor] { juce::MemoryBlock b; processor.getStateInformation (b); return b; }();
             panel->checkNow();
