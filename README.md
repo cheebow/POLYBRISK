@@ -143,7 +143,7 @@ scripts/package.sh          # インストーラー（Universal の .pkg）を b
 
 ## Windows でのビルド（開発者向け。試験段階）
 
-**Windows 版は、まだ配布していません。**（配布のときにインストーラーといっしょに届ける案内の原稿は [`docs/WINDOWS_INSTALL.md`](docs/WINDOWS_INSTALL.md)。）ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 と D-113 にあります。
+**Windows 版は、まだ配布していません。**（インストーラーといっしょに届ける案内は [`docs/WINDOWS_INSTALL.md`](docs/WINDOWS_INSTALL.md)。）ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 と D-113 にあります。
 
 ```
 pwsh -NoProfile -File scripts\build-win.ps1

@@ -1,8 +1,12 @@
 # POLYBRISK for Windows: インストールの案内 / Installation guide
 
-> **Windows 版は、まだ配布していません（準備中）。** この文書は、配布を始めるときにインストーラーといっしょに届ける案内の原稿です。インストーラーは、この文書を `README-Windows.md` という名前でインストール先に置きます。
+Windows 版（x64、VST3）のインストーラーの案内です。インストーラーは、この文書を `README-Windows.md` という名前でインストール先に置きます。プラグインの使い方は[ユーザーガイド](https://github.com/cheebow/POLYBRISK/blob/main/docs/USER_GUIDE.md)にあります。
+
+This is the guide to the Windows installer (x64, VST3). The installer puts it next to the uninstaller as `README-Windows.md`. How to use the plug-in: the [User Guide](https://github.com/cheebow/POLYBRISK/blob/main/docs/USER_GUIDE.md) (Japanese).
+
+> **インストーラーとプラグインは、コード署名のない先行公開です。** Windows の保護機能が警告を表示したり、実行を止めたりすることがあります。保護機能を無効にしないでください（下の「インストーラーは署名されていません」）。
 >
-> **The Windows version has not been released yet.** This is the guide that will come with the installer. The installer puts it next to the uninstaller as `README-Windows.md`.
+> **The installer and the plug-in are an early release without a code signature.** Windows may warn about them or refuse to run them. Do not turn your protection off (see "The installer is not signed" below).
 
 [日本語](#日本語) / [English](#english)
 
@@ -35,7 +39,9 @@ POLYBRISK の Windows 用インストーラーとプラグインには、**コ�
 
 3. 値が同じときだけ、実行する。違うときは、実行しないでファイルを捨てる。
 
-**ウイルス対策ソフト、SmartScreen、スマート アプリ コントロールなどの保護を、無効にしないでください。** このインストーラーのために保護を切る必要はありません。スマート アプリ コントロールがオンの PC では、署名のないプログラムは実行できないことがあります。その場合、この PC には、今のインストーラーではインストールできません。
+**ウイルス対策ソフト、SmartScreen、スマート アプリ コントロールなどの保護を、無効にしないでください。** このインストーラーのために保護を切る必要はありません。
+
+**保護機能によって、実行できない場合があります。** スマート アプリ コントロールがオンの PC や、組織が管理している PC では、署名のないプログラムの実行が止められることがあります。ウイルス対策ソフトが、署名のないインストーラーやプラグインを止めることもあります。その場合、その PC には、今のインストーラーではインストールできません。保護を切って入れることは、勧めません。
 
 ### インストール
 
@@ -122,7 +128,9 @@ These notices tell you that the file is not signed. Before you go on, **check fo
 
 3. Run the file only when the two values are the same. If they differ, do not run it; delete it.
 
-**Do not turn off your antivirus software, SmartScreen, Smart App Control or any other protection.** This installer never needs that. On a PC where Smart App Control is on, a program without a signature may not be allowed to run; in that case the present installer cannot be used on that PC.
+**Do not turn off your antivirus software, SmartScreen, Smart App Control or any other protection.** This installer never needs that.
+
+**Your protection may not let it run.** On a PC where Smart App Control is on, or on a PC that an organisation manages, a program without a signature may be blocked. Antivirus software may also stop an unsigned installer or plug-in. In that case the present installer cannot be used on that PC. We do not recommend turning protection off to install it.
 
 ### Installing
 
