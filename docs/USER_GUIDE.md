@@ -1,15 +1,15 @@
 # POLYBRISK ユーザーガイド
 
-POLYBRISK（ポリブリスク）は、SuperSAW・Synth Brass・Stab を速く作るための macOS 用ポリフォニック・シンセサイザーです。2 つのオシレーター、アタックを足す Transient、3 種類の性格を持つフィルター、7 種類のエフェクト、トランスゲート、アルペジエーター、音色ごとに中身が変わる 4 つのマクロ、自由に組めるモジュレーション（16 ルート）を備えています。152 の音色を選んで、4 つのノブで曲に合わせれば、すぐに使えます。
+POLYBRISK（ポリブリスク）は、SuperSAW・Synth Brass・Stab を速く作るためのポリフォニック・シンセサイザーです（macOS と Windows）。2 つのオシレーター、アタックを足す Transient、3 種類の性格を持つフィルター、7 種類のエフェクト、トランスゲート、アルペジエーター、音色ごとに中身が変わる 4 つのマクロ、自由に組めるモジュレーション（16 ルート）を備えています。152 の音色を選んで、4 つのノブで曲に合わせれば、すぐに使えます。
 このガイドは v0.2.1 に対応しています（0.2.1 は不具合の修正の版で、操作は 0.2.0 と同じです）。0.2.0 で加わったモジュレーションは、6 章の「Modulation」で説明します。
 
 ## 1. 動作環境
 
 | 項目 | 内容 |
 |---|---|
-| OS | macOS 12 以降 |
+| OS | macOS 12 以降。Windows 10 / 11（64 ビット、x64） |
 | CPU | Apple Silicon。Intel Mac でも動くように作っています（Universal ビルド）が、実機ではまだ試せていません |
-| 形式 | Audio Unit（Logic Pro など）、VST3（Cubase など）、Standalone アプリ |
+| 形式 | macOS: Audio Unit（Logic Pro など）、VST3（Cubase など）、Standalone アプリ。Windows: VST3 だけ |
 | 入出力 | MIDI 入力、ステレオ出力（音声入力なし） |
 | サンプルレート | 44.1 / 48 / 88.2 / 96 kHz |
 | 動作を確認した DAW | Cubase（VST3）。Logic Pro（Audio Unit）は、v0.1.0 で読み込みと発音を確認しましたが、v0.2.0 以降ではまだ確認していません |
@@ -29,9 +29,13 @@ Cubase は Audio Unit に対応していないため、Cubase では VST3 を使
 
 インストーラーは Apple の公証を受けています。前の版（v0.1.x）が入っていても、上からそのままインストールできます。0.1.x で作ったプロジェクトと音色は、そのまま開けます（9 章の「0.1.x との互換」）。
 
+**Windows** では、同じリリースの一覧にある「POLYBRISK 0.2.1 for Windows」のインストーラー（`POLYBRISK-0.2.1-Windows-x64-Setup.exe`）を実行します。入るのは VST3（`C:\Program Files\Common Files\VST3\POLYBRISK.vst3`）だけです。Windows 版のインストーラーとプラグインにはコード署名がなく、Windows の保護機能が警告を表示したり、実行を止めたりすることがあります（保護を無効にしないでください）。ダウンロードしたファイルの確かめ方、更新、アンインストール、インストーラーが止まったときの対処は、[Windows のインストールの案内](WINDOWS_INSTALL.md)にあります。
+
 インストール後、DAW でプラグインを再スキャンしてください。メーカー名は **CHEEBOW**、種類はインストゥルメントです。
 
-アンインストールは、目的に合わせて次のどちらかを行います。
+Windows でのアンインストールは、「設定」>「アプリ」>「インストールされているアプリ」から行います。自分で保存した音色と設定（`%APPDATA%\CHEEBOW\POLYBRISK`）は残ります。それも消すときは、このフォルダーを自分で削除します。
+
+macOS でのアンインストールは、目的に合わせて次のどちらかを行います。
 
 - **本体だけを消す**（自分で保存した音色と設定を残す）: 上の表の 3 つ（`POLYBRISK.component`、`POLYBRISK.vst3`、`POLYBRISK.app`）を削除します。インストールしなかった形式のファイルは、もともとありません。あとで入れ直すと、残したユーザープリセットと設定がそのまま使えます。
 - **ユーザーデータも消す**: 上の 3 つに加えて、フォルダー `~/Library/Application Support/POLYBRISK/` を削除します。この中には、自分で保存した音色（`Presets/User/` の `.json`）と、お気に入りや Performance Lock の設定（`settings.json`）が入っています。Standalone アプリを使った場合は、オーディオ / MIDI デバイスの設定が `~/Library/Application Support/POLYBRISK.settings` に残るので、これも削除します。
@@ -80,7 +84,7 @@ Cubase は Audio Unit に対応していないため、Cubase では VST3 を使
 上部のバーの**ロゴか製品名をクリック**すると、About の画面が出ます（Esc、画面の外のクリック、Close で閉じます）。
 
 - **版**: `Version 0.2.1`。正式版では版だけが出ます。試用版と開発版では、版の後ろに `Trial build`・`Dev build` と、ビルドを特定する記号が出ます。
-- **動作中の形式**（VST3 / AU / Standalone）、Mac の種類（arm64 / x86_64。Rosetta 2 で動いていればそう出ます）、macOS の版。
+- **動作中の形式**（VST3 / AU / Standalone）、CPU の種類（arm64 / x86_64。Mac で Rosetta 2 で動いていればそう出ます）、OS の版。
 - ライセンス、著作権、使っているライブラリー、**Product Site**（製品サイト）と **User Guide**（このガイド）へのリンク。
 - **Copy Version Info**: 上の情報をクリップボードにコピーします（不具合の報告に貼れます）。
 - **Check for Updates**: 押したときだけ、シリーズの公開情報をインターネットから取得して、新しい版があるかを確かめます。最新なら `You have the latest version (0.2.1).`、新しい版があれば `Version … is available. You have 0.2.1.` と、**Get It**（入手のページをブラウザーで開く）と **Release Notes** のボタンが出ます。
@@ -695,7 +699,7 @@ MPE には対応していません。MIDI チャンネルは区別しません�
 - **DAW に公開されるパラメーター**: 画面のつまみ・スイッチ・選択欄の設定（OSC、Transient、Sub / Noise、Filter、エンベロープ、LFO、Performance、Voice、FX の各設定と ON / OFF、FX Bypass、Trance Gate と Arpeggiator の設定、Macro 1〜4、Preset Level、OUT、LFO 2 と Mod Envelope 1・2 の設定）は、すべて DAW のパラメーターとして公開され、オートメーションできます。全部で 154 個です（0.2.0 で、LFO 2 と Mod Envelope 1・2 の 14 個が一覧の末尾に加わりました。それまでの 140 個は、名前も並びも変わっていません）。Wave、Filter の Mode、Gate の Steps と Rate、Arp の Mode のような選択式の設定も、段階的に切り替わるパラメーターとして公開されます。DAW のオートメーションの一覧での名前は英語です（例: `Filter Cutoff`、`Macro 1`）。
 - **オートメーションできない設定**: **モジュレーションのルート（ソース、行き先、Amount、Uni / Bi、ON / OFF）**、Trance Gate のパターン（各ステップの ON / OFF と高さ）とパターン名、マクロの名前と割り当て（対象・LOW・HIGH・カーブ）と MIDI Learn の CC、音色の名前・カテゴリ・タグ・説明は、DAW のパラメーターではありません。プリセットと DAW のプロジェクトには保存されますが、オートメーションでは動かせません。
 - **モジュレーションとオートメーション**: モジュレーションは、ノブの値（DAW に見えている値）を書き換えません。オートメーションで動かしたノブの値に、モジュレーションが足されます。ルートの深さ（Amount）はオートメーションできないので、曲の途中で動かすのはソースの側の値です（ホイールの CC1、または、ソースを Macro 1〜4 にしたルートのマクロ）。LFO のルートの揺れの深さを、マクロやオートメーションで変える方法はありません。オートメーションできる揺れの深さは、LFO 1 の決まった 4 つの行き先のノブ（`LFO to Cutoff`、`LFO to Pulse Width`、`LFO to Pitch`、`LFO to Amp`）だけです（6 章の Modulation の「知っておくこと」、15 章）。
-- お気に入りと Performance Lock は、音色やプロジェクトではなく、この Mac の POLYBRISK 全体の設定として保存されます。Simple / Advanced の表示の切り替えも、オートメーションの対象ではありません。
+- お気に入りと Performance Lock は、音色やプロジェクトではなく、このコンピューターの POLYBRISK 全体の設定として保存されます。Simple / Advanced の表示の切り替えも、オートメーションの対象ではありません。
 
 ### 0.1.x との互換
 
@@ -725,7 +729,7 @@ MPE には対応していません。MIDI チャンネルは区別しません�
 
 ## 11. 現在の制限
 
-- Windows、AAX、CLAP、AUv3 には対応していません。Intel Mac は実機で確かめていません。
+- AAX、CLAP、AUv3 には対応していません。Windows 版は VST3 だけで、Standalone アプリはありません。Windows 版にはコード署名がありません。Intel Mac は実機で確かめていません。
 - MPE には対応していません。アフタータッチは鍵盤全体で 1 つの値として効きます。
 - モジュレーションのルートは 1 つの音色に 16 個までです。ルート（Amount を含む）は DAW のオートメーションでは動かせません。LFO のルートの揺れの深さを、マクロやほかのソースで変える仕組みはありません。ルートの編集の取り消し（Undo）はありません。LFO の波形を自分で描くことはできません。Simple 表示では、ルートを編集できません。
 - モジュレーションを使った音色やプロジェクトを、モジュレーションのない前の版（0.1.2 以前）で開くと、モジュレーションなしで鳴ります。そのまま前の版で保存し直すと、モジュレーションの設定は失われます。
