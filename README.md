@@ -40,6 +40,8 @@ shasum -a 256 --ignore-missing -c POLYBRISK-0.2.1-SHA256SUMS.txt
 - Windows 11（64 ビット、x64）で確かめています。Windows 10（64 ビット）でも動くように作っていますが、実機ではまだ試せていません。入るのは VST3 プラグインだけです（スタンドアロンアプリはありません）
 - **インストーラーとプラグインには、コード署名がありません。** Windows が警告（「Windows によって PC が保護されました」、「不明な発行元」など）を表示することがあります。スマート アプリ コントロールがオンの PC や、組織が管理している PC では、実行できない場合があります。**ウイルス対策ソフトや SmartScreen などの保護を、無効にしないでください。**
 - 必ずリリースのページからダウンロードして、ページにある SHA-256 と同じであることを確かめてください。PowerShell で `Get-FileHash .\POLYBRISK-0.2.1-Windows-x64-Setup.exe -Algorithm SHA256` を実行すると、ファイルの値が表示されます。
+- **「Windows によって PC が保護されました」と表示されたとき**: (1) 公式の配布ページからダウンロードしたファイルで、SHA-256 が一致することを確かめる。(2) 警告の画面の「詳細情報」をクリックする。(3) 「実行」ボタンが表示されるので、配布元とファイルを信頼できる場合は「実行」をクリックする。「実行」ボタンが表示されない場合や、スマート アプリ コントロールなどによって実行が禁止されている場合は、インストールを中止してください。
+  - English: if "Windows protected your PC" appears, (1) make sure the file comes from the official release page and its SHA-256 matches, (2) click "More info", (3) click "Run anyway" if you trust the source and the file. If there is no "Run anyway" button, or the file is not allowed to run (Smart App Control and the like), stop the installation. Do not turn off the security features of Windows or your antivirus software. Details: [installation guide](docs/WINDOWS_INSTALL.md#english).
 - Microsoft Visual C++ 再頒布可能パッケージ（X64）が要ります。入っていないときは、インストーラーが知らせます（インストーラーには入っていません）。
 - 更新、アンインストール、インストーラーが止まったときの対処は [Windows のインストールの案内](docs/WINDOWS_INSTALL.md) にあります。
 

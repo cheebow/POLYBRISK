@@ -43,10 +43,22 @@ POLYBRISK の Windows 用インストーラーとプラグインには、**コ�
 
 **保護機能によって、実行できない場合があります。** スマート アプリ コントロールがオンの PC や、組織が管理している PC では、署名のないプログラムの実行が止められることがあります。ウイルス対策ソフトが、署名のないインストーラーやプラグインを止めることもあります。その場合、その PC には、今のインストーラーではインストールできません。保護を切って入れることは、勧めません。
 
+### 「Windows によって PC が保護されました」と表示されたとき
+
+インストーラーを起動すると、Microsoft Defender SmartScreen が「Windows によって PC が保護されました」という画面を表示することがあります。コード署名がないために出る表示です。次の順に進めます。
+
+1. 公式の配布ページからダウンロードしたファイルであり、公開されている SHA-256 と一致することを確かめる（上の手順）。
+2. 警告の画面の「**詳細情報**」をクリックする。
+3. 「**実行**」ボタンが表示されます。配布元とファイルを信頼できる場合は、「実行」をクリックする。
+
+「実行」ボタンが表示されない場合や、スマート アプリ コントロールなどによって実行が禁止されている場合は、**インストールを中止してください。** その PC には、今のインストーラーではインストールできません。
+
+Windows のセキュリティ機能やウイルス対策ソフトを、無効にしないでください。
+
 ### インストール
 
 1. プラグインを使っているホスト（DAW）を、すべて終了する。
-2. インストーラー（`POLYBRISK-<バージョン>-Windows-x64-Setup.exe`）を実行する。管理者の確認が出ます。
+2. インストーラー（`POLYBRISK-<バージョン>-Windows-x64-Setup.exe`）を実行する。「Windows によって PC が保護されました」と表示されたら、上の節の順に進める。管理者の確認が出ます。
 3. 画面の案内に沿って進める。インストール先は決まっていて、選べません。
 4. ホストを起動して、プラグインを読み込み直す（再スキャン）。
 
@@ -132,10 +144,22 @@ These notices tell you that the file is not signed. Before you go on, **check fo
 
 **Your protection may not let it run.** On a PC where Smart App Control is on, or on a PC that an organisation manages, a program without a signature may be blocked. Antivirus software may also stop an unsigned installer or plug-in. In that case the present installer cannot be used on that PC. We do not recommend turning protection off to install it.
 
+### When Windows says "Windows protected your PC"
+
+When you start the installer, Microsoft Defender SmartScreen may show a window that says "Windows protected your PC". It appears because the installer has no code signature. Go on like this:
+
+1. Make sure that the file was downloaded from the official release page and that its SHA-256 matches the published one (the steps above).
+2. In the warning window, click "**More info**".
+3. A "**Run anyway**" button appears. If you trust the source and the file, click "Run anyway".
+
+If there is no "Run anyway" button, or if Smart App Control or another protection does not allow the file to run, **stop the installation.** The present installer cannot be used on that PC.
+
+Do not turn off the security features of Windows or your antivirus software.
+
 ### Installing
 
 1. Quit every host (DAW) that uses the plug-in.
-2. Run the installer (`POLYBRISK-<version>-Windows-x64-Setup.exe`). Windows asks for administrator approval.
+2. Run the installer (`POLYBRISK-<version>-Windows-x64-Setup.exe`). If "Windows protected your PC" appears, follow the section above. Windows asks for administrator approval.
 3. Follow the pages. The folders are fixed and cannot be chosen.
 4. Start your host and let it scan its plug-ins again.
 

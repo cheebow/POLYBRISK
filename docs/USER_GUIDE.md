@@ -29,7 +29,7 @@ Cubase は Audio Unit に対応していないため、Cubase では VST3 を使
 
 インストーラーは Apple の公証を受けています。前の版（v0.1.x）が入っていても、上からそのままインストールできます。0.1.x で作ったプロジェクトと音色は、そのまま開けます（9 章の「0.1.x との互換」）。
 
-**Windows** では、[POLYBRISK 0.2.1 for Windows のリリース](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.1-windows)にあるインストーラー（`POLYBRISK-0.2.1-Windows-x64-Setup.exe`）を実行します。入るのは VST3（`C:\Program Files\Common Files\VST3\POLYBRISK.vst3`）だけです。Windows 版のインストーラーとプラグインにはコード署名がなく、Windows の保護機能が警告を表示したり、実行を止めたりすることがあります（保護を無効にしないでください）。ダウンロードしたファイルの確かめ方、更新、アンインストール、インストーラーが止まったときの対処は、[Windows のインストールの案内](WINDOWS_INSTALL.md)にあります。
+**Windows** では、[POLYBRISK 0.2.1 for Windows のリリース](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.1-windows)にあるインストーラー（`POLYBRISK-0.2.1-Windows-x64-Setup.exe`）を実行します。入るのは VST3（`C:\Program Files\Common Files\VST3\POLYBRISK.vst3`）だけです。Windows 版のインストーラーとプラグインにはコード署名がなく、Windows の保護機能が警告を表示したり、実行を止めたりすることがあります（保護を無効にしないでください）。インストーラーを起動して「Windows によって PC が保護されました」と表示されたときは、公式の配布ページからダウンロードしたファイルで、公開されている SHA-256 と一致することを確かめてから、「詳細情報」をクリックし、表示された「実行」ボタンをクリックします（配布元とファイルを信頼できる場合）。「実行」ボタンが表示されない場合や、スマート アプリ コントロールなどによって実行が禁止されている場合は、インストールを中止してください。ダウンロードしたファイルの確かめ方、更新、アンインストール、インストーラーが止まったときの対処は、[Windows のインストールの案内](WINDOWS_INSTALL.md)にあります。
 
 インストール後、DAW でプラグインを再スキャンしてください。メーカー名は **CHEEBOW**、種類はインストゥルメントです。
 
