@@ -101,6 +101,11 @@ component "$APP"  "/Applications"                      app
     cat "$ROOT/THIRD_PARTY_NOTICES.md"
 } > "$OUT/resources/LICENSE.txt"
 
+# The installation check (scripts/installer_check.js, D-111): Installer runs it before anything is installed. It only reads,
+# and it stops when one of the three places holds something that is not this product (Installer would replace it).
+CHECK="$(sed -e "s/@NAME@/$NAME/g" -e "s/@BUNDLE_ID@/$BUNDLE_ID/g" "$ROOT/scripts/installer_check.js")"
+case "$CHECK" in *']]>'*|*'@NAME@'*|*'@BUNDLE_ID@'*|'') echo "scripts/installer_check.js cannot go into the installer as it is" >&2; exit 1;; esac
+
 cat > "$OUT/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
@@ -108,6 +113,10 @@ cat > "$OUT/distribution.xml" <<XML
     <license file="LICENSE.txt"/>
     <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <os-version min="12.0"/>
+    <installation-check script="polybriskInstallationCheck()"/>
+    <script><![CDATA[
+$CHECK
+]]></script>
     <choices-outline>
         <line choice="vst3"/>
         <line choice="au"/>

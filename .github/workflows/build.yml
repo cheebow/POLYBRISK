@@ -132,6 +132,9 @@ jobs:
 
       - name: Configuration guards
         run: scripts/test_cmake_guards.sh
+      # The installation check of the installer (scripts/installer_check.js), with made-up installed bundles
+      - name: Installer check
+        run: scripts/test_installer_check.sh
 
       - name: Compiler cache statistics
         if: steps.ccache.outputs.available == 'true'
