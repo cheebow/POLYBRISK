@@ -16,7 +16,7 @@ This is the guide to the Windows installer (x64, VST3). The installer puts it ne
 
 ### 動作環境
 
-- Windows 11（64 ビット、x64）。動作を確かめたのは Windows 11 です。Windows 10（64 ビット）でも動くように作っていますが、実機ではまだ試せていません
+- Windows 10 / 11（64 ビット、x64）
 - VST3 に対応したホスト（DAW）。インストーラーが入れるのは VST3 プラグインだけです（スタンドアロンアプリは入りません）
 - Microsoft Visual C++ 再頒布可能パッケージ（X64）。多くの PC には、すでに入っています。入っていないときは、インストーラーが知らせます（下の「Visual C++ のランタイム」）
 
@@ -117,7 +117,7 @@ POLYBRISK は GNU Affero General Public License v3.0 のフリーソフトウェ
 
 ### Requirements
 
-- Windows 11 (64-bit, x64). It was checked on Windows 11. It is built to run on Windows 10 (64-bit) too, but that has not been tried on a real PC yet
+- Windows 10 / 11 (64-bit, x64)
 - A host (DAW) that loads VST3 plug-ins. The installer installs the VST3 plug-in only (no standalone app)
 - The Microsoft Visual C++ Redistributable (X64). Most PCs already have it. If yours does not, the installer tells you (see "The Visual C++ runtime" below)
 

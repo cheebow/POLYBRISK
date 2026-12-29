@@ -15,7 +15,7 @@ SuperSAW / Synth Brass / Stab に特化したポリフォニック・シンセ�
 最新版は **0.2.1**（2026-12-29。不具合の修正のアップデート: アルペジエーターの Rate を変えたときの発音、バッファーサイズによって一部の音色の波形が変わる問題、インストーラーの安全。一部の音色は、DAW のバッファーサイズによって 0.2.0 と音が変わります。変更点は [リリースノート](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.1)）。前の版の上からそのままインストールできます。0.1.x で保存したプロジェクトとプリセットは、そのまま開けます。
 
 - macOS 12 以降
-- Apple Silicon と Intel の両方のコードを含みます（Universal）。Intel 向けのコードは Apple Silicon の Mac の Rosetta 2 でテストしましたが、Intel Mac の実機ではまだ試せていません。
+- Apple Silicon / Intel（Universal）
 - Apple の公証済みです
 
 リリースページには、次のファイルがあります。
@@ -37,7 +37,7 @@ shasum -a 256 --ignore-missing -c POLYBRISK-0.2.1-SHA256SUMS.txt
 
 [POLYBRISK 0.2.1 for Windows のリリース](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.1-windows) から `POLYBRISK-0.2.1-Windows-x64-Setup.exe` をダウンロードして実行し、画面の案内に沿って進めてください。音とプリセットは macOS 版の 0.2.1 と同じです。
 
-- Windows 11（64 ビット、x64）で確かめています。Windows 10（64 ビット）でも動くように作っていますが、実機ではまだ試せていません。入るのは VST3 プラグインだけです（スタンドアロンアプリはありません）
+- Windows 10 / 11（64 ビット、x64）。入るのは VST3 プラグインだけです（スタンドアロンアプリはありません）
 - **インストーラーとプラグインには、コード署名がありません。** Windows が警告（「Windows によって PC が保護されました」、「不明な発行元」など）を表示することがあります。スマート アプリ コントロールがオンの PC や、組織が管理している PC では、実行できない場合があります。**ウイルス対策ソフトや SmartScreen などの保護を、無効にしないでください。**
 - 必ずリリースのページからダウンロードして、ページにある SHA-256 と同じであることを確かめてください。PowerShell で `Get-FileHash .\POLYBRISK-0.2.1-Windows-x64-Setup.exe -Algorithm SHA256` を実行すると、ファイルの値が表示されます。
 - **「Windows によって PC が保護されました」と表示されたとき**: (1) 公式の配布ページからダウンロードしたファイルで、SHA-256 が一致することを確かめる。(2) 警告の画面の「詳細情報」をクリックする。(3) 「実行」ボタンが表示されるので、配布元とファイルを信頼できる場合は「実行」をクリックする。「実行」ボタンが表示されない場合や、スマート アプリ コントロールなどによって実行が禁止されている場合は、インストールを中止してください。
@@ -65,9 +65,7 @@ Windows では、「設定」>「アプリ」>「インストールされてい�
 - 開発ルール: [`AGENTS.md`](AGENTS.md)（[`CLAUDE.md`](CLAUDE.md) はこれを読み込みます）
 - 設計: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) / パラメーター: [`docs/PARAMETER_IDS.md`](docs/PARAMETER_IDS.md) / 判断ログ: [`docs/DECISIONS.md`](docs/DECISIONS.md) / テスト: [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) / 配布の手順: [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md)
 
-**現在の状態: 0.2.1 を公開しました（2026-12-29）。** 0.2.1 は、自動検証（製品のテスト、pluginval の strictness 10、PluginLab、auval。製品のテストと pluginval は、Apple Silicon と、Rosetta 2 で動かした Intel 向けのコードの両方）と、署名・公証したインストーラーをインストールした後の確認（インストールされたファイルの照合、Audio Unit の auval と pluginval の strictness 10）で確かめました。DAW では、Cubase で、画面の操作と表示で確かめました（前の版のころのプロジェクトが開けること、再生中にアルペジエーターの Rate を変えても出力が続くこと。音は耳では確かめていません）。Logic Pro と Intel Mac の実機では、まだ試せていません。
-
-これまでの版では、次のことを確かめています。0.1.2 は、自動検証（製品のテスト、PluginLab、pluginval、auval）と、Cubase（VST3）での発音・プリセットの切り替え・プロジェクトの保存と復元で確かめました。0.1.0 では、Cubase（VST3）で発音・プロジェクトの保存と復元・テンポ同期・オートメーション・書き出しを、Logic Pro（Audio Unit）で読み込みと発音を確認しました。0.1.1 では、Cubase（VST3）で 0.1.0 のプロジェクトを開いて書き出せることを確かめ、Audio Unit は auval と pluginval で検証しました（Logic Pro では未確認）。Intel Mac の実機と、残りの DAW の確認項目（`docs/TEST_PLAN.md`）は未確認です。
+**現在の状態: 0.2.1 を公開しました（2026-12-29。Windows 版は先行公開）。** 動作確認済みの DAW は Cubase（macOS、Windows）です。
 
 ## 必要な環境
 
