@@ -1,6 +1,6 @@
 # POLYBRISK
 
-SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・シンセサイザー（AU / VST3 / Standalone）。
+SuperSAW / Synth Brass / Stab に特化したポリフォニック・シンセサイザー（macOS: AU / VST3 / Standalone。Windows: VST3）。
 
 音色を選んで、4 つのノブで曲に合わせれば、すぐに使えます。152 のプリセットが入っています。
 
@@ -33,9 +33,19 @@ SuperSAW / Synth Brass / Stab に特化した macOS 用ポリフォニック・�
 shasum -a 256 --ignore-missing -c POLYBRISK-0.2.1-SHA256SUMS.txt
 ```
 
+### Windows（先行公開。VST3、x64。コード署名なし）
+
+[POLYBRISK 0.2.1 for Windows のリリース](https://github.com/cheebow/POLYBRISK/releases/tag/v0.2.1-windows) から `POLYBRISK-0.2.1-Windows-x64-Setup.exe` をダウンロードして実行し、画面の案内に沿って進めてください。音とプリセットは macOS 版の 0.2.1 と同じです。
+
+- Windows 11（64 ビット、x64）で確かめています。Windows 10（64 ビット）でも動くように作っていますが、実機ではまだ試せていません。入るのは VST3 プラグインだけです（スタンドアロンアプリはありません）
+- **インストーラーとプラグインには、コード署名がありません。** Windows が警告（「Windows によって PC が保護されました」、「不明な発行元」など）を表示することがあります。スマート アプリ コントロールがオンの PC や、組織が管理している PC では、実行できない場合があります。**ウイルス対策ソフトや SmartScreen などの保護を、無効にしないでください。**
+- 必ずリリースのページからダウンロードして、ページにある SHA-256 と同じであることを確かめてください。PowerShell で `Get-FileHash .\POLYBRISK-0.2.1-Windows-x64-Setup.exe -Algorithm SHA256` を実行すると、ファイルの値が表示されます。
+- Microsoft Visual C++ 再頒布可能パッケージ（X64）が要ります。入っていないときは、インストーラーが知らせます（インストーラーには入っていません）。
+- 更新、アンインストール、インストーラーが止まったときの対処は [Windows のインストールの案内](docs/WINDOWS_INSTALL.md) にあります。
+
 ### アンインストール
 
-次のものを削除します。自分で保存したプリセットと設定も消すなら、最後の 2 つも削除してください（`POLYBRISK.settings` は、スタンドアロンアプリを使ったときだけあります）。
+Windows では、「設定」>「アプリ」>「インストールされているアプリ」から POLYBRISK をアンインストールします（自分で保存したプリセットと設定は `%APPDATA%\CHEEBOW\POLYBRISK` に残ります）。macOS では、次のものを削除します。自分で保存したプリセットと設定も消すなら、最後の 2 つも削除してください（`POLYBRISK.settings` は、スタンドアロンアプリを使ったときだけあります）。
 
 ```text
 /Library/Audio/Plug-Ins/VST3/POLYBRISK.vst3
@@ -143,7 +153,7 @@ scripts/package.sh          # インストーラー（Universal の .pkg）を b
 
 ## Windows でのビルド（開発者向け。試験段階）
 
-**Windows 版は、まだ配布していません。**（インストーラーといっしょに届ける案内は [`docs/WINDOWS_INSTALL.md`](docs/WINDOWS_INSTALL.md)。）ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 と D-113 にあります。
+Windows 版（VST3）のインストールは、上の「インストール」と [`docs/WINDOWS_INSTALL.md`](docs/WINDOWS_INSTALL.md) を見てください。ここは、ソースから Windows（x64）でビルドして試す開発者のための手順です。確かめた環境は、Windows 11、Visual Studio Build Tools 2022（MSVC）、CMake 4.4、Ninja、PowerShell 7、Git for Windows です。判断と確かめたことは [`docs/DECISIONS.md`](docs/DECISIONS.md) の D-102〜D-108 と D-113 にあります。
 
 ```
 pwsh -NoProfile -File scripts\build-win.ps1
@@ -184,4 +194,4 @@ pwsh -NoProfile -File scripts\test-win-installer.ps1
 
 POLYBRISK は [GNU Affero General Public License v3.0](LICENSE) で公開しています。使っているソフトウェアは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にまとめてあります。JUCE 本体はこのリポジトリに含めず、ビルド時に取得します。
 
-0.2.1 のインストーラーに対応するソースコードは、このリポジトリーのタグ `v0.2.1` のコミットです。0.2.1 のリリースのページには、依存するソフトウェアを含むソース一式（`POLYBRISK-0.2.1-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`POLYBRISK-0.2.1-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
+0.2.1 のインストーラーに対応するソースコードは、macOS 版はこのリポジトリーのタグ `v0.2.1` のコミット、Windows 版（先行公開）はタグ `v0.2.1-windows` のコミットです（Windows 版のタグは、`v0.2.1` に Windows 用のインストーラーと、Windows での About の表示の対応を加えたもの。音源のコードは同じです）。それぞれのリリースのページに、そのコミットのソース一式とライセンスのファイルを置いています。0.2.1 のリリースのページには、依存するソフトウェアを含むソース一式（`POLYBRISK-0.2.1-source-with-dependencies.tar.gz`）と、ライセンスと第三者のソフトウェアの表記・ライセンスの全文（`POLYBRISK-0.2.1-LICENSES.txt`。インストーラーに表示されるものと同じ）も置いています。JUCE に含まれる第三者のソフトウェアの一覧は [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)、そのライセンスの全文は [`licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt`](licenses/ADDITIONAL_THIRD_PARTY_NOTICES.txt) にあります。
