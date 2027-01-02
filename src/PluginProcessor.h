@@ -28,6 +28,8 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using juce::AudioProcessor::processBlock;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -165,6 +167,10 @@ private:
     // オーディオスレッド専用: 画面内鍵盤の Note On をエンジンへ渡して、まだ Note Off を渡していない数 (ノートごと)。
     // 鍵は 1 つにつき押下と解放が 1 対 1 なので、ふつうは 0 か 1 (複数のチャンネルで同じ音を押したときだけ 2 以上)
     std::array<juce::uint8, 128> uiHeldNotes {};
+    // ホストのバイパスの間は processBlock が呼ばれず、その間の Note Off やペダルを離す操作はエンジンに届かない。
+    // バイパスから戻った最初のブロックで、鳴っていた音と押鍵・ペダル・Latch の保持を捨てる (鳴り続ける音を残さない)。
+    // 音声スレッドだけが読み書きする
+    bool bypassedSinceLastBlock = false;
 
     juce::AbstractFifo displayFifo { displayCapacity };         // オーディオスレッド → メッセージスレッド (鍵盤の表示)
     std::array<ShortMidi, displayCapacity> displayQueue {};

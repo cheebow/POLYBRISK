@@ -253,6 +253,66 @@ public:
             expectEquals (polybrisk::test::peakLevel (second), 0.0f);
         }
 
+        beginTest ("M10-RT: a note or pedal released while the host bypasses the plug-in does not hang afterwards");
+        {
+            // 直す前は、バイパスの間の Note Off・ペダルを離す操作が届かず、戻った後に音が鳴り続けた
+            // 0: 鍵だけ、1: 鍵 + ペダル、2: アルペジエーター、3: アルペジエーター + Latch
+            for (const int scenario : { 0, 1, 2, 3 })
+            {
+                PolyBriskAudioProcessor processor;
+                useShortEnvelope (processor);
+                setParam (processor, ids::arpEnabled, scenario >= 2 ? 1.0f : 0.0f);
+                setParam (processor, ids::arpLatch, scenario == 3 ? 1.0f : 0.0f);
+                processor.setRateAndBufferSizeDetails (48000.0, 256);
+                processor.prepareToPlay (48000.0, 256);
+                juce::AudioBuffer<float> buffer (2, 256);
+                juce::MidiBuffer midi;
+
+                const auto run = [&] (int blocks, bool bypassed)
+                {
+                    float peak = 0.0f;
+
+                    for (int block = 0; block < blocks; ++block)
+                    {
+                        if (bypassed)
+                            processor.processBlockBypassed (buffer, midi);
+                        else
+                            processor.processBlock (buffer, midi);
+
+                        midi.clear();
+                        peak = std::max (peak, buffer.getMagnitude (0, 256));
+                    }
+
+                    return peak;
+                };
+
+                midi.addEvent (juce::MidiMessage::noteOn (1, 60, 1.0f), 0);
+                midi.addEvent (juce::MidiMessage::noteOn (1, 67, 1.0f), 0);
+
+                if (scenario == 1)
+                    midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 1);
+
+                expectGreaterThan (run (100, false), 0.05f, "sounds before the bypass");
+
+                // バイパスの間に、鍵とペダルを離す
+                midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+                midi.addEvent (juce::MidiMessage::noteOff (1, 67), 0);
+                midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 1);
+                expectEquals (run (50, true), 0.0f, "bypassed: silent");
+
+                run (40, false);                                                 // 戻った直後 (0.2 秒)
+                expectEquals (run (400, false), 0.0f, "nothing keeps sounding after the bypass, scenario " + juce::String (scenario));
+
+                // 戻った後の演奏は、いつもどおり: 鳴って、離すと消える (ペダルも Latch の保持も残っていない)
+                setParam (processor, ids::arpLatch, 0.0f);
+                midi.addEvent (juce::MidiMessage::noteOn (1, 64, 1.0f), 0);
+                expectGreaterThan (run (100, false), 0.05f, "a new note sounds");
+                midi.addEvent (juce::MidiMessage::noteOff (1, 64), 0);
+                run (40, false);
+                expectEquals (run (200, false), 0.0f, "and ends when released, scenario " + juce::String (scenario));
+            }
+        }
+
         beginTest ("Empty and mono-channel buffers do not crash");
         {
             PolyBriskAudioProcessor processor;

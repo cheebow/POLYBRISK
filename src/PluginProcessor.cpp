@@ -896,9 +896,23 @@ void PolyBriskAudioProcessor::showExternalNotesOnKeyboard()
     showingExternalNotes = false;
 }
 
+void PolyBriskAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    bypassedSinceLastBlock = true;
+    juce::AudioProcessor::processBlockBypassed (buffer, midiMessages);   // 出力を無音にする (前と同じ)
+}
+
 void PolyBriskAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
+
+    if (std::exchange (bypassedSinceLastBlock, false))
+    {
+        // バイパスの間に届かなかった Note Off とペダルの分を片付ける。CC120 と同じ扱い (無音だったので、切っても音は飛ばない)
+        engine.allSoundOff();
+        engine.setSustainPedal (false);
+        uiHeldNotes.fill (0);
+    }
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
