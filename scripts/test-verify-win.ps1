@@ -68,13 +68,14 @@ New-Item -ItemType Directory -Force -Path (Join-Path $bundle 'Contents\x86_64-wi
 'not a plug-in' | Set-Content -LiteralPath (Join-Path $bundle 'Contents\x86_64-win\Mock Dev.vst3') -Encoding utf8
 
 $failed = 0
-function Case([string] $Name, [string] $Mode, [bool] $ShouldPass, [string] $ReasonPattern, [hashtable] $Extra) {
+# -Extra: parameters to set, or to leave out ($null). -ScriptPath: a copy of verify-win.ps1 in another folder. -Finds: the pluginval it must use.
+function Case([string] $Name, [string] $Mode, [bool] $ShouldPass, [string] $ReasonPattern, [hashtable] $Extra, [string] $ScriptPath = $script:script, [string] $Finds = '') {
     $out = Join-Path $work ('out ' + $Name)
     $seen = Join-Path $work ('args ' + $Name + '.txt')
     $env:VERIFY_MOCK_MODE = $Mode; $env:VERIFY_MOCK_ARGS = $seen
     $parameters = @{ OnlyPluginval = $true; PluginvalPath = $mock; Vst3Path = $bundle; Out = $out; BuildDir = $build; PluginvalTimeoutSec = 5 }
-    foreach ($key in $Extra.Keys) { $parameters[$key] = $Extra[$key] }
-    $arguments = @('-NoProfile', '-File', $script)
+    foreach ($key in $Extra.Keys) { if ($null -eq $Extra[$key]) { $parameters.Remove($key) } else { $parameters[$key] = $Extra[$key] } }
+    $arguments = @('-NoProfile', '-File', $ScriptPath)
     foreach ($key in $parameters.Keys) { if ($parameters[$key] -is [bool]) { if ($parameters[$key]) { $arguments += "-$key" } } else { $arguments += @("-$key", "$($parameters[$key])") } }
     & pwsh @arguments *> (Join-Path $work ('console ' + $Name + '.txt'))
     $code = $LASTEXITCODE
@@ -86,6 +87,7 @@ function Case([string] $Name, [string] $Mode, [bool] $ShouldPass, [string] $Reas
         if ([bool] $summary.allPassed -ne $ShouldPass) { $problems += "allPassed is $($summary.allPassed)" }
         if (($code -eq 0) -ne $ShouldPass) { $problems += "exit code $code" }
         if ($summary.pluginval.ok -ne $ShouldPass) { $problems += "pluginval.ok is $($summary.pluginval.ok)" }
+        if ($Finds -and $summary.pluginval.pluginval -ne $Finds) { $problems += "used $($summary.pluginval.pluginval), not $Finds" }
         if ($ReasonPattern -and -not (@($summary.pluginval.reasons) -match $ReasonPattern)) { $problems += "no reason like '$ReasonPattern' (reasons: $(@($summary.pluginval.reasons) -join '; '))" }
         if ($ShouldPass) {
             if (-not (Test-Path -LiteralPath (Join-Path $out 'pluginval\stdout.txt'))) { $problems += 'no log' }
@@ -109,6 +111,32 @@ Case 'another version of pluginval fails' 'oldversion' $false 'expected 1.0.4' @
 Case 'a missing VST3 fails' 'good' $false 'bundle was not found' @{ Vst3Path = (Join-Path $work 'nothing here.vst3') }
 Case 'a missing pluginval fails' 'good' $false 'pluginval was not found' @{ PluginvalPath = (Join-Path $work 'no pluginval.exe') }
 Case 'editor tests asked for but not run fails' 'noeditor' $false 'editor tests were asked' @{}
+
+# Where pluginval is looked for when -PluginvalPath is not given: a copy of the script in a product folder, and one in a
+# work tree under _work, in a stand-in for the series folder
+$series = Join-Path $work '製品 一式'
+$product = Join-Path $series 'POLYBRISK'; $tree = Join-Path $series '_work\pb'
+$tools = Join-Path $series '_tools\pluginval\1.0.4\pluginval.exe'; $nearTools = Join-Path $series '_work\_tools\pluginval\1.0.4\pluginval.exe'
+foreach ($folder in "$product\scripts", "$tree\scripts", (Split-Path -Parent $tools), (Split-Path -Parent $nearTools)) { New-Item -ItemType Directory -Force -Path $folder | Out-Null }
+foreach ($folder in $product, $tree) { Copy-Item -LiteralPath $script -Destination "$folder\scripts\verify-win.ps1" }
+$fromProduct = "$product\scripts\verify-win.ps1"; $fromTree = "$tree\scripts\verify-win.ps1"
+$savedPluginval = $env:PLUGINVAL; $env:PLUGINVAL = $null
+$noPath = @{ PluginvalPath = $null }
+Case 'no pluginval in the tools folders fails (product folder)' 'good' $false 'pluginval was not found' $noPath $fromProduct $tools
+Case 'no pluginval in the tools folders fails (work tree)' 'good' $false 'pluginval was not found' $noPath $fromTree $nearTools
+Copy-Item -LiteralPath $mock -Destination $tools
+Case 'found next to the product folder' 'good' $true '' $noPath $fromProduct $tools
+Case 'found from a work tree under _work' 'good' $true '' $noPath $fromTree $tools
+Case 'another version found from a work tree fails' 'oldversion' $false 'expected 1.0.4' $noPath $fromTree $tools
+Case 'a version that is not there is not replaced by another' 'good' $false 'pluginval was not found' @{ PluginvalPath = $null; PluginvalVersion = '1.0.3' } $fromTree
+Copy-Item -LiteralPath $mock -Destination $nearTools
+Case 'the nearer tools folder comes first' 'good' $true '' $noPath $fromTree $nearTools
+$env:PLUGINVAL = $mock
+Case 'PLUGINVAL comes before the tools folders' 'good' $true '' $noPath $fromTree $mock
+$env:PLUGINVAL = Join-Path $work 'no pluginval.exe'
+Case 'a wrong PLUGINVAL fails and the tools folders do not replace it' 'good' $false 'pluginval was not found' $noPath $fromTree $env:PLUGINVAL
+Case '-PluginvalPath comes before PLUGINVAL' 'good' $true '' @{} $fromTree $mock
+$env:PLUGINVAL = $savedPluginval
 
 $left = @(Get-Process -Name 'pluginval mock' -ErrorAction SilentlyContinue)
 if ($left.Count) { $failed++; Write-Host "FAIL a stand-in process is still running ($($left.Id -join ', '))" -ForegroundColor Red } else { Write-Host 'ok   no stand-in process is left' -ForegroundColor Green }

@@ -17,9 +17,10 @@
 
     pluginval loads the built VST3 itself, as a host does. It is an external tool and is not part of this
     repository. It is looked for in this order: -PluginvalPath, the environment variable PLUGINVAL, and the
-    series' tools folder next to the product folder (..\_tools\pluginval\<version>\pluginval.exe). The version
-    must be the one named by -PluginvalVersion, so that Windows and macOS check with the same tool. If pluginval
-    or the VST3 is missing, the step fails: Standard and Deep never pass without it.
+    series' tools folder next to the product folder (..\_tools\pluginval\<version>\pluginval.exe, or ..\..\_tools
+    for a work tree in ..\_work). The version must be the one named by -PluginvalVersion, so that Windows and
+    macOS check with the same tool. If pluginval or the VST3 is missing, the step fails: Standard and Deep never
+    pass without it.
 
     The plug-in inside pluginval uses the user's real preset folder (a host cannot redirect it). It only reads
     there: files are written by the Save, Rename, Delete, Import, Favourite and Performance Lock controls of the
@@ -149,9 +150,12 @@ function Invoke-Watched([string] $Exe, [string[]] $Arguments, [string] $WorkDir,
 function Find-Pluginval {
     if ($PluginvalPath) { return [pscustomobject] @{ path = $PluginvalPath; from = '-PluginvalPath' } }
     if ($env:PLUGINVAL) { return [pscustomobject] @{ path = $env:PLUGINVAL; from = 'PLUGINVAL' } }
-    $tools = Join-Path (Split-Path -Parent $repo) '_tools\pluginval'
-    $candidate = Join-Path (Join-Path $tools $PluginvalVersion) 'pluginval.exe'
-    [pscustomobject] @{ path = $candidate; from = 'series tools folder' }
+    # Next to the product, or one folder further up (a work tree in ..\_work\<name>)
+    $parent = Split-Path -Parent $repo
+    $candidates = @($parent, (Split-Path -Parent $parent)) | Where-Object { $_ } |
+        ForEach-Object { Join-Path $_ "_tools\pluginval\$PluginvalVersion\pluginval.exe" }
+    $existing = @($candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    [pscustomobject] @{ path = $(if ($existing.Count) { $existing[0] } else { @($candidates)[0] }); from = 'series tools folder' }
 }
 
 function Find-Vst3 {
