@@ -224,11 +224,13 @@ void SynthEngine::startVoice (int midiNote, float velocity, std::uint32_t noteId
 
 Voice* SynthEngine::findHeldDirectVoice() noexcept
 {
-    // 鍵盤から直接鳴らしている (Arp の生成ノートではない)、まだ保持されている最新のボイス
+    // 鍵盤から直接鳴らしている (Arp の生成ノートではない)、まだ保持されている最新のボイス。
+    // スティールのフェードの後に始まるのを待っているボイスも含める: 含めないと、その約 2 ms の間に来た次のノートが
+    // 別のボイスを取り、Mono / Legato で 2 つのボイスが鍵を持って、片方が離されずに鳴り続ける (D-117)
     Voice* found = nullptr;
 
     for (auto& v : voices)
-        if (v.isActive() && ! v.isFadingOut() && v.getNoteId() == 0 && (v.isKeyDown() || v.isSustained())
+        if (v.isActive() && (! v.isFadingOut() || v.isPendingStart()) && v.getNoteId() == 0 && (v.isKeyDown() || v.isSustained())
             && (found == nullptr || v.getAge() > found->getAge()))
             found = &v;
 

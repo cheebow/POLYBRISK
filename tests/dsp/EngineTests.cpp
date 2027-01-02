@@ -307,6 +307,137 @@ public:
             expectEquals (h.engine.getActiveVoiceCount(), 0);
         }
 
+        beginTest ("M10-RT-3A: Mono / Legato, a second note while a stolen voice waits to start does not leave a stuck note");
+        {
+            // 16 ボイスが全部 Release 中のとき、Mono / Legato の最初のノートはボイスをスティールし、約 2 ms のフェードの後に
+            // 始まる。その間に来た次のノートが別のボイスを取ると、2 つのボイスが鍵を持ち、後のノートを先に離したときに
+            // 片方が離されずに鳴り続けた (D-117)
+            const auto fillWithReleasingVoices = [] (Harness& h)
+            {
+                for (int i = 0; i < 20; ++i)
+                {
+                    h.engine.noteOn (60 + i % 5, 0.8f);
+                    h.render (3000);
+                    h.engine.noteOff (60 + i % 5);
+                    h.render (3000);
+                }
+            };
+
+            const auto heldNote = [] (const SynthEngine& engine)
+            {
+                for (int i = 0; i < polybrisk::maxPolyphony; ++i)
+                    if (engine.getVoice (i).isActive() && engine.getVoice (i).isKeyDown())
+                        return engine.getVoice (i).getNote();
+                return -1;
+            };
+
+            const auto tailPeak = [] (Harness& h, double seconds)
+            {
+                float peak = 0.0f;
+                for (int second = 0; second < static_cast<int> (seconds); ++second)
+                    peak = polybrisk::test::peakLevel (h.render (static_cast<int> (h.sampleRate), 4096));   // 最後の 1 秒の値が残る
+                return peak;
+            };
+
+            for (const auto mode : { polybrisk::VoiceMode::mono, polybrisk::VoiceMode::legato })
+            {
+                auto params = Harness::sineParams();
+                params.voiceMode = mode;
+                params.amp = { 0.002f, 0.1f, 0.8f, 4.0f };
+
+                // gapSamples: 2 つの Note On の間隔。0 と 48 (1 ms) はフェード (2 ms) の中、480 (10 ms) は外 (前から正しい)
+                for (const int gapSamples : { 0, 48, 480 })
+                    for (const bool laterNoteOffFirst : { true, false })
+                    {
+                        Harness h (48000.0, params);
+                        fillWithReleasingVoices (h);
+                        expectEquals (h.engine.getActiveVoiceCount(), 16);
+                        expectEquals (countKeyDown (h.engine), 0);
+
+                        h.engine.noteOn (48, 0.8f);
+                        if (gapSamples > 0)
+                            h.render (gapSamples, gapSamples);
+                        h.engine.noteOn (55, 0.8f);
+
+                        // 鍵を持つボイスは 1 つだけで、後のノートを鳴らす
+                        expectEquals (countKeyDown (h.engine), 1);
+                        expectEquals (heldNote (h.engine), 55);
+                        h.render (12000);
+                        expectEquals (countKeyDown (h.engine), 1);
+                        expectEquals (heldNote (h.engine), 55);
+
+                        if (laterNoteOffFirst)
+                        {
+                            h.engine.noteOff (55);
+                            expectEquals (countKeyDown (h.engine), 1);   // まだ押さえている 48 へ戻る
+                            expectEquals (heldNote (h.engine), 48);
+                            h.engine.noteOff (48);
+                        }
+                        else
+                        {
+                            h.engine.noteOff (48);
+                            expectEquals (heldNote (h.engine), 55);
+                            h.engine.noteOff (55);
+                        }
+
+                        expectEquals (countKeyDown (h.engine), 0);
+                        const float peak = tailPeak (h, 20.0);
+                        expectEquals (h.engine.getActiveVoiceCount(), 0);
+                        expectEquals (peak, 0.0f);
+                    }
+
+                // フェードの間に、後のノートを押して離す: 待っているボイスは、まだ押さえている最初のノートで始まる
+                {
+                    Harness h (48000.0, params);
+                    fillWithReleasingVoices (h);
+                    h.engine.noteOn (48, 0.8f);
+                    h.engine.noteOn (55, 0.8f);
+                    h.engine.noteOff (55);
+                    expectEquals (countKeyDown (h.engine), 1);
+                    expectEquals (heldNote (h.engine), 48);
+                    h.render (12000);
+                    expectEquals (heldNote (h.engine), 48);
+                    h.engine.noteOff (48);
+                    tailPeak (h, 20.0);
+                    expectEquals (h.engine.getActiveVoiceCount(), 0);
+                }
+
+                // 対照: 空きボイスがあるとき (スティールなし) は、同じ位置の 2 つのノートでも、前から 1 つのボイスで鳴る
+                {
+                    Harness h (48000.0, params);
+                    h.engine.noteOn (48, 0.8f);
+                    h.engine.noteOn (55, 0.8f);
+                    expectEquals (h.engine.getActiveVoiceCount(), 1);
+                    expectEquals (heldNote (h.engine), 55);
+                    h.render (12000);
+                    h.engine.noteOff (55);
+                    expectEquals (heldNote (h.engine), 48);
+                    h.engine.noteOff (48);
+                    tailPeak (h, 20.0);
+                    expectEquals (h.engine.getActiveVoiceCount(), 0);
+                }
+            }
+
+            // 対照: Poly では、同じ位置の 2 つのノートは別々のボイスで鳴り、それぞれの Note Off で離れる (変えていない)
+            {
+                auto params = Harness::sineParams();
+                params.amp = { 0.002f, 0.1f, 0.8f, 4.0f };
+                Harness h (48000.0, params);
+                fillWithReleasingVoices (h);
+                h.engine.noteOn (48, 0.8f);
+                h.engine.noteOn (55, 0.8f);
+                expectEquals (countKeyDown (h.engine), 2);
+                h.render (12000);
+                expectEquals (h.engine.getActiveVoiceCount(), 16);
+                h.engine.noteOff (55);
+                expectEquals (countKeyDown (h.engine), 1);
+                h.engine.noteOff (48);
+                expectEquals (countKeyDown (h.engine), 0);
+                tailPeak (h, 20.0);
+                expectEquals (h.engine.getActiveVoiceCount(), 0);
+            }
+        }
+
         beginTest ("OSC A / B mixing, levels and enable switches");
         {
             const auto level = [] (bool a, bool b, float levelA, float levelB)

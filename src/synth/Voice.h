@@ -185,6 +185,9 @@ public:
     bool isSustained() const noexcept { return sustained; }
     bool isFadingOut() const noexcept { return fadeSamplesLeft > 0; }
 
+    /** スティールされ、短いフェードの後に新しいノートを始める待ちの間か (この間も isFadingOut() は true)。 */
+    bool isPendingStart() const noexcept { return pendingStart; }
+
     /** スティール候補として「Release 中」とみなせるか。 */
     bool isReleasing() const noexcept { return active && ! isFadingOut() && amp.isReleasing(); }
 
